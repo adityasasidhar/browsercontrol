@@ -8,6 +8,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Stable element IDs: an element keeps its number across clicks, typing, scrolls, and screenshots
+  while it stays on the page, including when a framework re-renders it as a new node. New elements
+  get the next unused number, and numbering restarts on a new page. An action whose element moved
+  or was re-rendered since the screenshot now finds it again by its ID instead of failing as stale,
+  and `act` steps can use IDs after earlier steps changed the page. In the `diff` response mode,
+  results list only new and gone elements.
+
 - Response modes, to spend fewer tokens on screenshots: `set_response_mode(mode)` per session, or
   `BROWSER_RESPONSE_MODE` for the server. `image` (the default) is unchanged; `text` returns the URL
   and element list without an image; `diff` sends a screenshot only when the URL changes or most

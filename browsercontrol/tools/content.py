@@ -206,8 +206,9 @@ def register_content_tools(mcp: FastMCP) -> None:
         - image: annotated screenshot plus element list (default).
         - text: element list and URL only, no image. Cheapest way to work on forms and
           text pages.
-        - diff: a new screenshot only when the URL changes or most elements changed;
-          otherwise the element list with new elements marked "+" and gone ones listed.
+        - diff: a new screenshot only on a new page or when most elements changed;
+          otherwise only the changes: new elements (+) and gone ones (-). The rest
+          keep their IDs.
         - none: just an element count. Call screenshot() to look.
 
         screenshot() always returns an image, whatever the mode.

@@ -10,7 +10,7 @@ from mcp.types import ImageContent
 from browsercontrol.browser import BrowserManager
 from browsercontrol.config import config
 from browsercontrol.elements import ElementError
-from browsercontrol.output import diff_elements
+from browsercontrol.output import diff_elements, element_label
 
 MAX_SUMMARY_ELEMENTS = 30
 # Without an image the list is all the agent sees, so it may run longer.
@@ -23,35 +23,37 @@ _omit_image: ContextVar[list[bool] | None] = ContextVar("bc_omit_image", default
 
 
 def format_element_summary(
-    elem_map: dict[int, dict[str, Any]],
-    limit: int = MAX_SUMMARY_ELEMENTS,
-    added: set[int] | None = None,
+    elem_map: dict[int, dict[str, Any]], limit: int = MAX_SUMMARY_ELEMENTS
 ) -> str:
-    """Render the element map as one line per element, capped at ``limit``.
-
-    IDs in ``added`` (new since the previous screenshot) are marked with ``+``.
-    """
+    """Render the element map as one line per element, capped at ``limit``."""
     summary_lines = [f"Found {len(elem_map)} interactive elements:"]
     for eid, elem in list(elem_map.items())[:limit]:
-        tag = elem.get("tag", "unknown")
-        elem_type = elem.get("type", "")
-        # Show the input type so checkboxes, radios and file inputs are
-        # distinguishable instead of all rendering as a bare "input".
-        label = f"{tag}[{elem_type}]" if elem_type and elem_type != tag else tag
-        # Collapse whitespace so multi-line text (e.g. a <select>'s options)
-        # cannot break the one-line-per-element format.
-        text = " ".join((elem.get("text") or "").split())[:40]
-        if elem.get("disabled"):
-            label += " (disabled)"
-        marker = "+ " if added and eid in added else "  "
-        summary_lines.append(
-            f"{marker}[{eid}] {label} - {text}" if text else f"{marker}[{eid}] {label}"
-        )
+        summary_lines.append(f"  [{eid}] {element_label(elem)}")
 
     if len(elem_map) > limit:
         summary_lines.append(f"  ... and {len(elem_map) - limit} more")
 
     return "\n".join(summary_lines)
+
+
+def _diff_summary(previous: dict[int, dict[str, Any]], elem_map: dict[int, dict[str, Any]]) -> str:
+    """Only what changed: IDs are stable, so every other element keeps its number."""
+    added, removed = diff_elements(previous, elem_map)
+    unchanged = len(elem_map) - len(added)
+    lines = [
+        f"{len(elem_map)} interactive elements: {len(added)} new, {len(removed)} gone, "
+        f"{unchanged} unchanged (same IDs as before)."
+    ]
+    new = [eid for eid in elem_map if eid in added]
+    for eid in new[:MAX_TEXT_SUMMARY_ELEMENTS]:
+        lines.append(f"+ [{eid}] {element_label(elem_map[eid])}")
+    if len(new) > MAX_TEXT_SUMMARY_ELEMENTS:
+        lines.append(f"+ ... and {len(new) - MAX_TEXT_SUMMARY_ELEMENTS} more new")
+    for gone in removed[:MAX_REMOVED_LINES]:
+        lines.append(f"- {gone}")
+    if len(removed) > MAX_REMOVED_LINES:
+        lines.append(f"- ... and {len(removed) - MAX_REMOVED_LINES} more gone")
+    return "\n".join(lines)
 
 
 def _text_summary(
@@ -69,20 +71,10 @@ def _text_summary(
     lines = [f"No screenshot (response mode '{mode}'); call screenshot() to look."]
     if isinstance(url, str) and url:
         lines.append(f"Page: {url}")
-    added: set[int] = set()
     if mode == "diff":
-        added, removed = diff_elements(previous, elem_map)
-        if not added and not removed:
-            lines.append("No elements appeared or disappeared since the last screenshot.")
-        else:
-            lines.append(
-                f"{len(added)} new (marked +), {len(removed)} gone since the last screenshot."
-            )
-        for gone in removed[:MAX_REMOVED_LINES]:
-            lines.append(f"  - gone: {gone}")
-        if len(removed) > MAX_REMOVED_LINES:
-            lines.append(f"  - ... and {len(removed) - MAX_REMOVED_LINES} more gone")
-    lines.append(format_element_summary(elem_map, MAX_TEXT_SUMMARY_ELEMENTS, added))
+        lines.append(_diff_summary(previous, elem_map))
+    else:
+        lines.append(format_element_summary(elem_map, MAX_TEXT_SUMMARY_ELEMENTS))
     return "\n".join(lines)
 
 
@@ -96,7 +88,8 @@ async def get_screenshot_with_summary(
     passed in (rather than imported here) so each tool module uses its own ``browser``
     reference, which is what tests patch.
     """
-    previous = manager.get_element_map()
+    # The map the agent last saw, before this call replaces it.
+    previous = manager.shown_element_map()
     previous = previous if isinstance(previous, dict) else {}
     screenshot_bytes, elem_map = await manager.screenshot_with_som(force_image=force_image)
     image = Image(data=screenshot_bytes, format=config.image_format)

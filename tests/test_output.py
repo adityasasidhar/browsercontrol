@@ -65,20 +65,12 @@ def test_jpeg_is_smaller_than_png_for_a_busy_page() -> None:
 # ----- diffing -----------------------------------------------------------
 
 
-def test_diff_matches_elements_by_content_not_id() -> None:
+def test_diff_compares_stable_ids() -> None:
     previous = {1: _elem("a", "Home"), 2: _elem("button", "Save")}
-    current = {1: _elem("button", "Save"), 2: _elem("a", "Home"), 3: _elem("a", "New")}
+    current = {1: _elem("a", "Home"), 3: _elem("a", "New")}
     added, removed = diff_elements(previous, current)
     assert added == {3}
-    assert removed == []
-
-
-def test_diff_counts_repeated_elements() -> None:
-    previous = {i: _elem("button", "Delete") for i in range(1, 4)}
-    current = {1: _elem("button", "Delete")}
-    added, removed = diff_elements(previous, current)
-    assert added == set()
-    assert removed == ["button - Delete", "button - Delete"]
+    assert removed == ["[2] button - Save"]
 
 
 def test_wants_image_by_mode() -> None:
@@ -93,7 +85,7 @@ def test_wants_image_by_mode() -> None:
     many = {i: _elem("a", f"item {i}") for i in range(1, 11)}
     one_more = {**many, 11: _elem("a", "extra")}
     assert not wants_image("diff", many, one_more, "u", "u")
-    assert wants_image("diff", many, {1: _elem("a", "other")}, "u", "u")
+    assert wants_image("diff", many, {12: _elem("a", "other")}, "u", "u")
 
 
 # ----- config ------------------------------------------------------------
@@ -168,7 +160,10 @@ async def test_diff_mode_sends_an_image_only_when_the_page_changed(mock_page: Ma
     mgr = _manager(mock_page)
     mgr.session.response_mode = "diff"
     mock_page.screenshot.return_value = _png()
-    elements = [_elem("a", "Home"), _elem("button", "Save", y=100)]
+    elements = [
+        {**_elem("a", "Home"), "_key": "k1"},
+        {**_elem("button", "Save", y=100), "_key": "k2"},
+    ]
     with patch(
         "browsercontrol.browser.collect_elements",
         AsyncMock(side_effect=lambda *_: [dict(e) for e in elements]),
@@ -228,19 +223,19 @@ async def test_text_summary_lists_elements_without_an_image(
 
 
 @pytest.mark.asyncio
-async def test_diff_summary_marks_changes(mock_browser_manager: MagicMock) -> None:
+async def test_diff_summary_lists_only_changes(mock_browser_manager: MagicMock) -> None:
     mock_browser_manager.response_mode = "diff"
-    mock_browser_manager.get_element_map = MagicMock(
+    mock_browser_manager.shown_element_map = MagicMock(
         return_value={1: _elem("a", "Home"), 2: _elem("a", "Old")}
     )
     mock_browser_manager.screenshot_with_som = AsyncMock(
-        return_value=(b"", {1: _elem("a", "Home"), 2: _elem("a", "New")})
+        return_value=(b"", {1: _elem("a", "Home"), 3: _elem("a", "New")})
     )
     _, summary = await get_screenshot_with_summary(mock_browser_manager)
-    assert "1 new (marked +), 1 gone" in summary
-    assert "+ [2] a - New" in summary
-    assert "  [1] a - Home" in summary
-    assert "- gone: a - Old" in summary
+    assert "2 interactive elements: 1 new, 1 gone, 1 unchanged (same IDs as before)." in summary
+    assert "+ [3] a - New" in summary
+    assert "- [2] a - Old" in summary
+    assert "Home" not in summary
 
 
 @pytest.mark.asyncio

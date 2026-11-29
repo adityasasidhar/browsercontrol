@@ -131,10 +131,11 @@ Features:
 - Response modes: set_response_mode("text" | "diff" | "none") drops screenshots from
   results to save tokens; screenshot() always returns one.
 
-Element IDs come from the most recent annotated screenshot and are
-invalidated by any navigation, click, scroll, or new screenshot. Always act on
-the numbers in the latest image. Text after "Notice:" reports dialogs and
-downloads that happened during the last action.
+Element IDs are stable: an element keeps its number across clicks, scrolls, and
+screenshots for as long as it stays on the page, and new elements get new
+numbers. Numbering restarts on a new page. Only elements in view are listed; an ID
+whose element left the page or the view is refused as stale. Text after "Notice:"
+reports dialogs and downloads that happened during the last action.
 
 Navigation:
 - navigate_to(url)

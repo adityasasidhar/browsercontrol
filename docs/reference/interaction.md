@@ -37,7 +37,7 @@ Returns text and a fresh annotated screenshot.
 
 Finds the numbered element itself, in its frame and through shadow DOM, scrolls it into view, and clicks it. It never clicks at stored coordinates, so an overlay can't steal the click silently.
 
-- A **stale** ID (the element moved, vanished, or changed since the screenshot) is refused with a fresh screenshot. See [Stale IDs](/concepts/set-of-marks#stale-ids).
+- An element that moved or was re-rendered since the screenshot is found again by its [stable ID](/concepts/set-of-marks#stable-ids). A **stale** ID (the element left the page or the view, or changed content) is refused with a fresh screenshot. See [Stale IDs](/concepts/set-of-marks#stale-ids).
 - A **disabled** element is refused immediately instead of waiting out the timeout.
 
 ```text
@@ -104,7 +104,7 @@ Returns text and a fresh annotated screenshot.
 | `steps` | `list[dict[str, Any]]` | required | The steps to run in order (at most 25) |
 | `stop_on_error` | `bool` | `True` | Stop at the first failing step (default True) |
 
-Runs several steps and returns one screenshot. Every element ID refers to the screenshot taken **before** the call; a step whose element is gone (after a navigation, say) fails as stale, so put navigation last. At most 25 steps. `stop_on_error=False` keeps going after a failed step.
+Runs several steps and returns one screenshot. Element IDs are [stable](/concepts/set-of-marks#stable-ids), so they stay valid while earlier steps change the page; a step whose element is gone (after a navigation, say) fails as stale, so put navigation last. At most 25 steps. `stop_on_error=False` keeps going after a failed step.
 
 | `action` | Fields |
 | --- | --- |

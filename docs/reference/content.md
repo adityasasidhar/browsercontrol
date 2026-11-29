@@ -125,10 +125,10 @@ The screenshot is the most expensive part of a tool result. The mode decides whe
 | --- | --- |
 | `image` | The annotated screenshot and the element list (up to 30 elements). The default. |
 | `text` | The URL and the element list (up to 100 elements), no image. |
-| `diff` | A screenshot when the URL changed or more than half the elements appeared or disappeared; otherwise the URL and element list, with new elements marked `+` and gone ones listed. |
+| `diff` | A screenshot when the page is new or more than half the elements appeared or disappeared; otherwise only the changes: new elements (`+`), gone ones (`-`), and a count of the rest, which keep their [stable IDs](/concepts/set-of-marks#stable-ids). |
 | `none` | Only the number of elements. |
 
-Element IDs work the same in every mode, so `click(7)` acts on element 7 of the latest list. Call [`screenshot()`](#screenshot) whenever you need to look: it always returns an image.
+Element IDs work the same in every mode, and an element keeps its number across results, so `click(7)` acts on the element shown as 7 earlier. Call [`screenshot()`](#screenshot) whenever you need to look: it always returns an image.
 
 ## `run_javascript` {#run_javascript}
 

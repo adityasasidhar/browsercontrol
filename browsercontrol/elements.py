@@ -20,6 +20,9 @@ from playwright.async_api import Frame, Locator, Page
 logger = logging.getLogger(__name__)
 
 ATTR = "data-bc-id"
+# Persistent per-node tag: set once, kept across collections, so a node that is
+# still on the page keeps its stable ID (stable_ids.py).
+KEY_ATTR = "data-bc-key"
 
 # A box that drifts further than this between screenshot and action counts as moved.
 MOVE_TOLERANCE_PX = 3.0
@@ -56,6 +59,9 @@ COLLECT_JS = (
     """
 (prefix) => {
     const ATTR = 'data-bc-id';
+    const KEY = 'data-bc-key';
+    // Keys seen in this walk: a node the page cloned carries its original's key.
+    const seenKeys = new Set();
     const SELECTOR = [
         'a[href]', 'button', 'input:not([type="hidden"])', 'select', 'textarea', 'summary',
         '[role="button"]', '[role="link"]', '[role="menuitem"]', '[role="tab"]',
@@ -141,6 +147,34 @@ COLLECT_JS = (
     + FINGERPRINT_EXPR
     + """;
 
+    // Tag-and-position path from the document (through shadow hosts), so an
+    // element a framework re-rendered as a new node can still be recognized.
+    function domPath(el) {
+        const parts = [];
+        for (let cur = el; cur && parts.length < 32; cur = parentOf(cur)) {
+            const parent = cur.parentNode;
+            let index = 0;
+            if (parent && parent.children) {
+                for (const sib of parent.children) {
+                    if (sib === cur) break;
+                    if (sib.tagName === cur.tagName) index += 1;
+                }
+            }
+            parts.push(cur.tagName.toLowerCase() + ':' + index + (parent instanceof ShadowRoot ? '^' : ''));
+        }
+        return parts.reverse().join('/');
+    }
+
+    function nodeKey(el, ref) {
+        let key = el.getAttribute(KEY);
+        if (!key || seenKeys.has(key)) {
+            key = ref;
+            el.setAttribute(KEY, key);
+        }
+        seenKeys.add(key);
+        return key;
+    }
+
     function describe(el, rect, ref) {
         const text = (el.innerText || '').trim().substring(0, 80);
         const className = typeof el.className === 'string' ? el.className : el.getAttribute('class');
@@ -154,7 +188,9 @@ COLLECT_JS = (
             id: el.id || null,
             className: className || null,
             disabled: el.matches(':disabled') || el.getAttribute('aria-disabled') === 'true',
-            fp: fingerprint(el)
+            fp: fingerprint(el),
+            key: nodeKey(el, ref),
+            path: domPath(el)
         };
     }
 
@@ -183,7 +219,11 @@ COLLECT_JS = (
     }
 
     walk(document);
-    return {vw: vw, vh: vh, elements: out};
+    // One token per document, kept while it lives, so a new document is
+    // recognized even when none of its elements look new (stable_ids.py).
+    const DOC = Symbol.for('browsercontrol.doc');
+    if (!window[DOC]) window[DOC] = prefix;
+    return {vw: vw, vh: vh, elements: out, doc: window[DOC]};
 }
 """
 )
@@ -222,7 +262,7 @@ FRAME_HIT_JS = """
 # find() tags its matches with this attribute; strip it alongside the SoM tags.
 FIND_ATTR = "data-bc-find"
 
-_ATTR_RE = re.compile(r"\s(?:" + ATTR + "|" + FIND_ATTR + r')="[^"]*"')
+_ATTR_RE = re.compile(r"\s(?:" + ATTR + "|" + KEY_ATTR + "|" + FIND_ATTR + r')="[^"]*"')
 
 
 def strip_marks(html: str) -> str:
@@ -277,14 +317,19 @@ async def _to_main_viewport(
     return list(zip(boxes, visible, strict=True))
 
 
-def _place(raw: dict[str, Any], box: list[float], frame: Frame) -> dict[str, Any]:
+def _place(
+    raw: dict[str, Any], box: list[float], frame: Frame, doc: str | None = None
+) -> dict[str, Any]:
     """Build a map entry from a frame-local element and its main-viewport box."""
-    elem = {k: v for k, v in raw.items() if k not in ("ref", "fp")}
+    elem = {k: v for k, v in raw.items() if k not in ("ref", "fp", "key", "path")}
     elem["x"], elem["y"] = box[0], box[1]
     elem["centerX"] = elem["x"] + raw["width"] / 2
     elem["centerY"] = elem["y"] + raw["height"] / 2
     elem["_ref"] = raw["ref"]
     elem["_fp"] = raw.get("fp")
+    elem["_key"] = raw.get("key")
+    elem["_path"] = raw.get("path")
+    elem["_doc"] = doc
     elem["_frame"] = frame
     # Frame-local box, for the staleness check. Comparing in the element's own
     # frame avoids Playwright's bounding_box(), which misplaces elements inside
@@ -316,7 +361,7 @@ async def collect_elements(page: Page, generation: int) -> list[dict[str, Any]]:
             continue
         for raw, (box, visible) in zip(raws, placed, strict=True):
             if visible:
-                collected.append(_place(raw, box, frame))
+                collected.append(_place(raw, box, frame, result.get("doc")))
     return collected
 
 

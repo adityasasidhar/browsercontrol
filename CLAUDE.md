@@ -89,9 +89,16 @@ touching anything:
   `tuple[str, Image]` either way. `screenshot()` passes `force_image=True`. Images are
   encoded per `BROWSER_IMAGE_FORMAT`/`_QUALITY`/`_MAX_WIDTH`; `session.image_scale`
   records the downscale so `click_at` maps image pixels back to the page.
-- **Element IDs are ephemeral.** They are only valid against the most recent
-  screenshot. Any navigation, click, scroll, or screenshot regenerates the map
-  and renumbers everything.
+- **Element IDs are stable** (`stable_ids.py`, one `IdRegistry` per tab in
+  `_id_registries`). Every collection rebuilds the map, but an element keeps its
+  number while its node (persistent `data-bc-key` tag, same fingerprint) or an
+  identical re-render (same frame, fingerprint and DOM path) is on the page.
+  Numbering restarts only on a new document (per-frame doc token) or a route
+  change where nothing matched, never on a scroll. `resolve_element` re-collects
+  once (`refresh_element_map`) when `locate` fails, so a moved or re-rendered
+  element is still acted on; an ID the tab issued before that is now gone raises
+  `StaleElementError`. `shown_element_map()` is the map last shown to the agent
+  (the diff response mode compares against it, not the refreshed one).
 - **Tools act through `await browser.resolve_element(id)`**, which returns a
   Playwright `Locator` and raises `ElementNotFoundError` / `StaleElementError`
   (both `ElementError`). Tools catch `ElementError` and return
@@ -182,8 +189,9 @@ import time, env changes require a server restart.
 Almost all tests **do not launch a real browser** — everything is mocked. The
 exceptions (marker `browser`, skipped when no browser is available) drive a real
 headless Chromium or installed Chrome against local fixture pages:
-`tests/test_som_real_browser.py` (Set of Marks; run it after any change to
-`elements.py`: mocks cannot tell whether an ID reaches the right element) and
+`tests/test_som_real_browser.py` (Set of Marks and stable IDs; run it after any change
+to `elements.py` or `stable_ids.py`: mocks cannot tell whether an ID reaches the right
+element) and
 `tests/test_features_real_browser.py` (find, act, dialogs, downloads, settling,
 network, extraction, emulation, sessions, CDP attach, HTTP transport, and a
 generated test replayed in a separate Playwright process). Run the second after
