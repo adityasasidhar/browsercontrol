@@ -76,10 +76,19 @@ touching anything:
   (`network_quiet` over the session's `request_map`), then DOM mutations, all
   bounded by `BROWSER_SETTLE_TIMEOUT`.
 
-- `screenshot_with_som()` is called at the end of nearly every tool. It takes a
-  screenshot, runs `get_interactive_elements()`, draws the numbered boxes, and
-  **replaces the active tab's element map** with 1-indexed IDs. Maps are kept
-  per tab (`_element_maps`), so IDs never resolve against another tab.
+- `screenshot_with_som()` is called at the end of nearly every tool. It runs
+  `get_interactive_elements()`, **replaces the active tab's element map** with
+  1-indexed IDs in reading order, and, if the response mode wants an image, takes
+  the screenshot and draws the numbered boxes (`output.render`). Maps are kept per
+  tab (`_element_maps`), so IDs never resolve against another tab.
+- **Response modes** (`output.py`): `image`/`text`/`diff`/`none`, from
+  `session.response_mode` (set by `set_response_mode`) else `BROWSER_RESPONSE_MODE`.
+  When no image is due, `screenshot_with_som` returns `b""`, `get_screenshot_with_summary`
+  writes a text summary instead and flags the call, and `ImageOmissionMiddleware`
+  (`tools/_summary.py`) drops the empty image from the result. Tools keep returning
+  `tuple[str, Image]` either way. `screenshot()` passes `force_image=True`. Images are
+  encoded per `BROWSER_IMAGE_FORMAT`/`_QUALITY`/`_MAX_WIDTH`; `session.image_scale`
+  records the downscale so `click_at` maps image pixels back to the page.
 - **Element IDs are ephemeral.** They are only valid against the most recent
   screenshot. Any navigation, click, scroll, or screenshot regenerates the map
   and renumbers everything.
@@ -136,7 +145,10 @@ host, saying whether the token is set. The server-level `instructions` string is
 agent sees describing available tools. It is hand-maintained; update it whenever
 you add, rename, or remove a tool or change its parameters.
 `tests/test_server.py` fails if the `- name(params)` lines drift from the
-registered tools.
+registered tools. Tools register by toolset (`TOOLSET_REGISTRARS`, chosen with
+`BROWSER_TOOLSETS`), and each instructions section belongs to one toolset
+(`SECTION_TOOLSETS`): list a new tool in the section of the toolset whose module
+registers it, or the per-toolset test fails.
 
 **`tools/` — one module per category** (navigation, search, interaction, batch,
 waiting, forms, content, extract, devtools, network, emulate, recording, tabs,

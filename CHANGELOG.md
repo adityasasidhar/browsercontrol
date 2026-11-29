@@ -8,12 +8,24 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Response modes, to spend fewer tokens on screenshots: `set_response_mode(mode)` per session, or
+  `BROWSER_RESPONSE_MODE` for the server. `image` (the default) is unchanged; `text` returns the URL
+  and element list without an image; `diff` sends a screenshot only when the URL changes or most
+  elements changed, and otherwise marks new elements `+` and lists gone ones; `none` returns an
+  element count. `screenshot()` always returns an image. The server now has 80 tools.
+- Image settings: `BROWSER_IMAGE_FORMAT` (`png`, `jpeg`, `webp`), `BROWSER_IMAGE_QUALITY`, and
+  `BROWSER_IMAGE_MAX_WIDTH`, which downscales screenshots and draws the labels after scaling so they
+  stay legible. `click_at` maps coordinates read off a downscaled image back to the page.
+- `BROWSER_TOOLSETS`: offer only some tool groups (`core`, or names like `core,devtools`), with the
+  server instructions listing only the tools offered. Unset offers every tool, as before.
+
 - `BROWSER_AUTH_TOKENS`: named per-client bearer tokens (`name:token,name:token`). The name
   identifies the client, so `--isolate-clients` can keep HTTP clients apart on the current MCP
   protocol.
 
 ### Changed
 
+- Element IDs are assigned in reading order (top to bottom, then left to right) instead of DOM order.
 - Requires fastmcp 4 (from 3). Clients that negotiate the session-less MCP 2026-07-28 protocol are
   now recognized across calls: over stdio by the process, over HTTP by their named token, and on
   the older session-based protocol by their session id as before. Previously `create_session`,

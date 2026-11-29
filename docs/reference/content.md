@@ -1,6 +1,6 @@
 ---
 title: Content
-description: Read the page as Markdown, read one element, run JavaScript, and take screenshots.
+description: Read the page as Markdown, read one element, run JavaScript, take screenshots, and choose how much each result shows.
 ---
 
 # Content
@@ -14,6 +14,7 @@ Read what's on the page, and take screenshots on demand.
 | [`get_accessibility_tree`](#get_accessibility_tree) | Get the accessibility tree (ARIA snapshot) of the page or one element as text. | text |
 | [`get_page_info`](#get_page_info) | Get current page URL and title. | text |
 | [`screenshot`](#screenshot) | Take a screenshot of the page. | text + screenshot |
+| [`set_response_mode`](#set_response_mode) | Choose how much each tool result shows, to save tokens. | text |
 | [`run_javascript`](#run_javascript) | Execute JavaScript and return the result. | text + screenshot |
 | [`save_pdf`](#save_pdf) | Save the current page as a PDF in the downloads directory (needs headless Chromium). | text |
 
@@ -101,6 +102,33 @@ Returns text and a fresh annotated screenshot.
 | `screenshot(annotate=False, full_page=True)` | Clean image of the whole scrollable page |
 
 Full-page screenshots are never annotated, even with `annotate=True`. Use them to review layout, not to find numbers.
+
+`screenshot()` always returns an image, whatever the [response mode](#set_response_mode). Images use the [image settings](/reference/configuration#images).
+
+## `set_response_mode` {#set_response_mode}
+
+Choose how much each tool result shows, to save tokens. Applies to this session.
+
+```python
+set_response_mode(mode: str)
+```
+
+Returns text only.
+
+| Parameter | Type | Default | Description |
+| --- | --- | --- | --- |
+| `mode` | `str` | required | `image`, `text`, `diff`, `none`, or `default` for the server's [`BROWSER_RESPONSE_MODE`](/reference/configuration#browser_response_mode). |
+
+The screenshot is the most expensive part of a tool result. The mode decides whether results carry it:
+
+| Mode | Each result carries |
+| --- | --- |
+| `image` | The annotated screenshot and the element list (up to 30 elements). The default. |
+| `text` | The URL and the element list (up to 100 elements), no image. |
+| `diff` | A screenshot when the URL changed or more than half the elements appeared or disappeared; otherwise the URL and element list, with new elements marked `+` and gone ones listed. |
+| `none` | Only the number of elements. |
+
+Element IDs work the same in every mode, so `click(7)` acts on element 7 of the latest list. Call [`screenshot()`](#screenshot) whenever you need to look: it always returns an image.
 
 ## `run_javascript` {#run_javascript}
 

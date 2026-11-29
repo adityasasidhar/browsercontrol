@@ -1,7 +1,7 @@
 {
   "name": "BrowserControl",
   "description": "MCP tools exposed by the BrowserControl server.",
-  "count": 79,
+  "count": 80,
   "tools": [
     {
       "name": "find",
@@ -166,22 +166,22 @@
       "url": "/reference/interaction#click_at",
       "signature": "click_at(x: int, y: int)",
       "returns": "text + screenshot",
-      "summary": "Click at specific x,y coordinates.",
-      "details": "",
+      "summary": "Click at specific x,y coordinates, measured on the latest screenshot.",
+      "details": "If screenshots are downscaled (BROWSER_IMAGE_MAX_WIDTH), the coordinates are mapped back to the page, so read them straight off the image.",
       "params": [
         {
           "name": "x",
           "type": "int",
           "required": true,
           "default": null,
-          "description": "X coordinate"
+          "description": "X coordinate in screenshot pixels"
         },
         {
           "name": "y",
           "type": "int",
           "required": true,
           "default": null,
-          "description": "Y coordinate"
+          "description": "Y coordinate in screenshot pixels"
         }
       ]
     },
@@ -733,6 +733,25 @@
           "required": false,
           "default": false,
           "description": "If True, capture the full scrollable page."
+        }
+      ]
+    },
+    {
+      "name": "set_response_mode",
+      "category": "Content",
+      "page": "content",
+      "url": "/reference/content#set_response_mode",
+      "signature": "set_response_mode(mode: str)",
+      "returns": "text",
+      "summary": "Choose how much each tool result shows, to save tokens. Applies to this session.",
+      "details": "Modes: - image: annotated screenshot plus element list (default). - text: element list and URL only, no image. Cheapest way to work on forms and text pages. - diff: a new screenshot only when the URL changes or most elements changed; otherwise the element list with new elements marked \"+\" and gone ones listed. - none: just an element count. Call screenshot() to look.\n\nscreenshot() always returns an image, whatever the mode.",
+      "params": [
+        {
+          "name": "mode",
+          "type": "str",
+          "required": true,
+          "default": null,
+          "description": "One of \"image\", \"text\", \"diff\", \"none\", or \"default\" for the\nserver's BROWSER_RESPONSE_MODE."
         }
       ]
     },

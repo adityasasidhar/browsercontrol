@@ -105,18 +105,23 @@ def register_interaction_tools(mcp: FastMCP) -> None:
     @mcp.tool()
     async def click_at(x: int, y: int) -> tuple[str, Image]:
         """
-        Click at specific x,y coordinates.
+        Click at specific x,y coordinates, measured on the latest screenshot.
+
+        If screenshots are downscaled (BROWSER_IMAGE_MAX_WIDTH), the coordinates are
+        mapped back to the page, so read them straight off the image.
 
         Args:
-            x: X coordinate
-            y: Y coordinate
+            x: X coordinate in screenshot pixels
+            y: Y coordinate in screenshot pixels
         """
         try:
             await browser.ensure_started()
             logger.info(f"Clicking at ({x}, {y})")
             page = browser.page
+            scale = browser.image_scale
+            scale = scale if isinstance(scale, (int, float)) and scale > 0 else 1.0
             async with track_pointer(page):
-                await page.mouse.click(x, y)
+                await page.mouse.click(x / scale, y / scale)
             await browser.settle()
             image, summary = await get_screenshot_with_summary(browser)
             return f"Clicked at ({x}, {y})\n\n{summary}", image

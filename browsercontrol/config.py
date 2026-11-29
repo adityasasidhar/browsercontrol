@@ -6,6 +6,28 @@ from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
+# How tool results report the page and encode screenshots (see output.py).
+RESPONSE_MODES = ("image", "text", "diff", "none")
+IMAGE_FORMATS = ("png", "jpeg", "webp")
+
+# Tool groups for BROWSER_TOOLSETS. "core" is the everyday set for browsing tasks.
+TOOLSETS = (
+    "navigation",
+    "interaction",
+    "waiting",
+    "assertions",
+    "forms",
+    "content",
+    "extraction",
+    "tabs",
+    "sessions",
+    "devtools",
+    "network",
+    "emulation",
+    "recording",
+)
+CORE_TOOLSETS = ("navigation", "interaction", "waiting", "forms", "content", "tabs")
+
 # A client name from BROWSER_AUTH_TOKENS. Kept short and plain: it shows up in logs.
 _CLIENT_NAME = re.compile(r"[A-Za-z0-9_.-]{1,64}")
 
@@ -34,6 +56,39 @@ def parse_auth_tokens(raw: str) -> dict[str, str]:
             continue
         logger.warning("Ignoring BROWSER_AUTH_TOKENS entry %d: it %s.", position, problem)
     return tokens
+
+
+def parse_toolsets(raw: str) -> set[str]:
+    """Parse ``BROWSER_TOOLSETS`` into toolset names. Empty or ``all`` means every toolset.
+
+    ``core`` expands to the everyday set. Unknown names are skipped with a warning.
+    """
+    names = {n.strip().lower() for n in raw.split(",") if n.strip()}
+    if not names or "all" in names:
+        return set(TOOLSETS)
+    chosen: set[str] = set()
+    for name in sorted(names):
+        if name == "core":
+            chosen.update(CORE_TOOLSETS)
+        elif name in TOOLSETS:
+            chosen.add(name)
+        else:
+            logger.warning(
+                "Ignoring unknown toolset %r in BROWSER_TOOLSETS (known: core, all, %s).",
+                name,
+                ", ".join(TOOLSETS),
+            )
+    return chosen or set(TOOLSETS)
+
+
+def _choice(name: str, default: str, choices: tuple[str, ...]) -> str:
+    value = os.getenv(name, "").strip().lower()
+    if not value:
+        return default
+    if value not in choices:
+        logger.warning("Ignoring %s=%r (expected one of %s).", name, value, ", ".join(choices))
+        return default
+    return value
 
 
 @dataclass
@@ -88,6 +143,15 @@ class Config:
     allowed_domains: list[str] = field(default_factory=list)
     # Lift the block on javascript:, file:, data:, chrome: and similar URLs.
     allow_unsafe_schemes: bool = False
+
+    # What tool results carry back (see output.py). Images dominate a result's size.
+    response_mode: str = "image"
+    image_format: str = "png"
+    image_quality: int = 80
+    # Downscale screenshots wider than this many pixels; 0 keeps the viewport size.
+    image_max_width: int = 0
+    # Tool groups to register; every group by default.
+    toolsets: set[str] = field(default_factory=lambda: set(TOOLSETS))
 
     # Logging
     log_level: str = "INFO"
@@ -169,6 +233,14 @@ class Config:
         config.allow_unsafe_schemes = (
             os.getenv("BROWSER_ALLOW_UNSAFE_SCHEMES", "").lower() == "true"
         )
+
+        config.response_mode = _choice("BROWSER_RESPONSE_MODE", "image", RESPONSE_MODES)
+        config.image_format = _choice("BROWSER_IMAGE_FORMAT", "png", IMAGE_FORMATS)
+        if os.getenv("BROWSER_IMAGE_QUALITY"):
+            config.image_quality = min(100, max(1, int(os.getenv("BROWSER_IMAGE_QUALITY", "80"))))
+        if os.getenv("BROWSER_IMAGE_MAX_WIDTH"):
+            config.image_max_width = max(0, int(os.getenv("BROWSER_IMAGE_MAX_WIDTH", "0")))
+        config.toolsets = parse_toolsets(os.getenv("BROWSER_TOOLSETS", ""))
 
         # Logging
         config.log_level = os.getenv("LOG_LEVEL", "INFO")
