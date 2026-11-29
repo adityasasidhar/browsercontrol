@@ -6,7 +6,6 @@ expensive part of every tool result, so the agent can trade them for text.
 """
 
 import logging
-from collections import Counter
 from io import BytesIO
 from typing import Any
 
@@ -125,31 +124,29 @@ def render(
     return encode(img, image_format, quality), scale
 
 
-def element_key(elem: dict[str, Any]) -> tuple[str, str, str]:
-    """What an element is, independent of its ID and position: tag, type, and text."""
+def element_label(elem: dict[str, Any]) -> str:
+    """One-line description of an element: tag, input type, disabled state, and text."""
+    tag = elem.get("tag", "unknown")
+    elem_type = elem.get("type", "")
+    # Show the input type so checkboxes, radios and file inputs are
+    # distinguishable instead of all rendering as a bare "input".
+    label = f"{tag}[{elem_type}]" if elem_type and elem_type != tag else str(tag)
+    if elem.get("disabled"):
+        label += " (disabled)"
+    # Collapse whitespace so multi-line text (e.g. a <select>'s options)
+    # cannot break the one-line-per-element format.
     text = " ".join((elem.get("text") or "").split())[:40]
-    return (str(elem.get("tag", "")), str(elem.get("type", "")), text)
+    return f"{label} - {text}" if text else label
 
 
 def diff_elements(previous: ElementMap, current: ElementMap) -> tuple[set[int], list[str]]:
-    """Compare two element maps by what the elements are, not by their IDs.
+    """Compare two element maps of one tab by their stable IDs.
 
-    Returns the IDs in ``current`` that are new, and a description of each
-    element of ``previous`` that is gone. Repeated elements (ten "Delete"
-    buttons) are matched by count.
+    Returns the IDs in ``current`` that are new, and a ``[id] label`` line for
+    each element of ``previous`` that is gone.
     """
-    remaining = Counter(element_key(e) for e in previous.values())
-    added: set[int] = set()
-    for element_id, elem in current.items():
-        key = element_key(elem)
-        if remaining[key] > 0:
-            remaining[key] -= 1
-        else:
-            added.add(element_id)
-    removed = []
-    for (tag, elem_type, text), count in remaining.items():
-        label = f"{tag}[{elem_type}]" if elem_type and elem_type != tag else tag
-        removed.extend([f"{label} - {text}" if text else label] * count)
+    added = set(current) - set(previous)
+    removed = [f"[{eid}] {element_label(e)}" for eid, e in previous.items() if eid not in current]
     return added, removed
 
 

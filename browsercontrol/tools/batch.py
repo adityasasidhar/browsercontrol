@@ -145,9 +145,10 @@ def register_batch_tools(mcp: FastMCP) -> None:
         """
         Run several steps in one call and return one screenshot at the end.
 
-        Element IDs all refer to the screenshot taken BEFORE this call. A step whose
-        element was removed or replaced (e.g. after navigation) fails as stale, so
-        batch steps on the current page and navigate last.
+        Element IDs are stable, so they stay valid while earlier steps change the
+        page, as long as the element is still on it. A step whose element is gone
+        (e.g. after a navigation) fails as stale, so batch steps on the current page
+        and navigate last.
 
         Each step is an object with "action" plus its fields:
           {"action": "click"|"double_click"|"right_click"|"hover", "element_id": 3}

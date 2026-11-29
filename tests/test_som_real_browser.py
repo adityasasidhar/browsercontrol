@@ -136,6 +136,28 @@ EXTRA_PAGE = """<!doctype html><html><body style="margin:0;font:16px sans-serif"
 </body></html>"""
 
 
+# Stable IDs: a list that grows, re-renders, and scrolls.
+STABLE_PAGE = """<!doctype html><html><body style="margin:0;font:16px sans-serif">
+<div id="log"></div>
+<div id="list">
+  <button onclick="document.getElementById('log').textContent='alpha-clicked'">alpha</button>
+  <button onclick="document.getElementById('log').textContent='beta-clicked'">beta</button>
+  <a href="#g">gamma link</a>
+</div>
+<div style="height:2000px"></div>
+<button id="far">far button</button>
+<script>
+  // What a framework does on re-render: same markup, brand-new nodes.
+  window.rerender = () => { const l = document.getElementById('list');
+    l.innerHTML = l.innerHTML; };
+  window.prepend = () => document.getElementById('list').insertAdjacentHTML(
+    'afterbegin', '<button>inserted</button>');
+</script>
+</body></html>"""
+
+OTHER_PAGE = """<!doctype html><body><a href="/">home</a><button>other</button></body>"""
+
+
 @pytest.fixture(scope="module")
 def server() -> Iterator[int]:
     pages: dict[str, str] = {}
@@ -155,6 +177,8 @@ def server() -> Iterator[int]:
     port = httpd.server_address[1]
     pages["/frame"] = FRAME_PAGE
     pages["/extra"] = EXTRA_PAGE
+    pages["/stable"] = STABLE_PAGE
+    pages["/other"] = OTHER_PAGE
     pages["/"] = MAIN_PAGE.replace("__CROSS__", f"http://localhost:{port}")
     thread = threading.Thread(target=httpd.serve_forever, daemon=True)
     thread.start()
@@ -305,12 +329,14 @@ async def test_removed_element_is_reported_stale(manager, tools, server):
     assert "Found" in result[0], "a fresh element summary should accompany the error"
 
 
-async def test_moved_element_is_reported_stale(manager, server):
+async def test_moved_element_keeps_its_id_and_resolves(manager, server):
+    """A layout shift no longer makes the ID stale: the same element is found again."""
     elem_map = await _load(manager, server)
     eid = _find(elem_map, "disabled button")
     await manager.page.evaluate("document.getElementById('disabled').style.marginLeft = '200px'")
-    with pytest.raises(StaleElementError, match="moved"):
-        await manager.resolve_element(eid)
+    locator = await manager.resolve_element(eid)
+    assert await locator.get_attribute("id") == "disabled"
+    assert manager.get_element_map()[eid]["id"] == "disabled"
 
 
 async def test_element_maps_are_per_tab(manager, server):
@@ -397,3 +423,69 @@ async def test_marks_are_stripped_from_serialized_html(manager, server):
     html = await manager.page.content()
     assert "data-bc-id" in html, "fixture should be tagged, or this test proves nothing"
     assert "data-bc-id" not in strip_marks(html)
+
+
+# ----- stable IDs ------------------------------------------------------------
+
+
+def _ids_by_text(elem_map: dict[int, dict[str, Any]]) -> dict[str, int]:
+    return {e.get("text") or "": eid for eid, e in elem_map.items()}
+
+
+async def test_ids_survive_insertions_above(manager, server):
+    before = _ids_by_text(await _load(manager, server, "/stable"))
+    await manager.page.evaluate("prepend()")
+    _, elem_map = await manager.screenshot_with_som()
+    after = _ids_by_text(elem_map)
+    for text in ("alpha", "beta", "gamma link"):
+        assert after[text] == before[text], f"{text} was renumbered"
+    assert after["inserted"] == max(before.values()) + 1
+
+
+async def test_re_rendered_elements_keep_their_ids(manager, server):
+    before = _ids_by_text(await _load(manager, server, "/stable"))
+    await manager.page.evaluate("rerender()")
+    _, elem_map = await manager.screenshot_with_som()
+    assert _ids_by_text(elem_map) == before
+
+
+async def test_scrolling_away_and_back_keeps_ids(manager, server):
+    before = _ids_by_text(await _load(manager, server, "/stable"))
+    await manager.page.evaluate("window.scrollTo(0, 1800)")
+    _, middle = await manager.screenshot_with_som()
+    assert "alpha" not in _ids_by_text(middle)
+    assert _ids_by_text(middle)["far button"] not in before.values()
+    await manager.page.evaluate("window.scrollTo(0, 0)")
+    _, elem_map = await manager.screenshot_with_som()
+    assert _ids_by_text(elem_map) == before
+
+
+async def test_new_page_restarts_numbering(manager, server):
+    await _load(manager, server, "/stable")
+    elem_map = await _load(manager, server, "/other")
+    assert sorted(elem_map) == [1, 2]
+
+
+async def test_id_from_an_older_layout_still_reaches_its_element(manager, tools, server):
+    """The page shifted after the screenshot; the same number still clicks the same button."""
+    elem_map = await _load(manager, server, "/stable")
+    beta = _find(elem_map, "beta")
+    await manager.page.evaluate("prepend(); prepend()")
+    result = await _call(tools, "click", element_id=beta)
+    assert "stale" not in result[0]
+    assert await manager.page.text_content("#log") == "beta-clicked"
+
+
+async def test_re_rendered_element_is_clicked_without_a_new_screenshot(manager, tools, server):
+    elem_map = await _load(manager, server, "/stable")
+    alpha = _find(elem_map, "alpha")
+    await manager.page.evaluate("rerender()")
+    await _call(tools, "click", element_id=alpha)
+    assert await manager.page.text_content("#log") == "alpha-clicked"
+
+
+async def test_node_key_is_stripped_from_page_html(manager, server):
+    await _load(manager, server, "/stable")
+    html = await manager.page.content()
+    assert "data-bc-key" in html
+    assert "data-bc-key" not in strip_marks(html)

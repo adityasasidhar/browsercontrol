@@ -88,28 +88,51 @@ SECTION_TOOLSETS = {
 _TOOL_LINE = re.compile(r"^- (\w+)\(")
 
 
-def filter_instructions(text: str, toolsets: Iterable[str]) -> str:
-    """Keep only the instructions for the enabled toolsets.
+_TOOL_CALL = re.compile(r"\b(\w+)\(")
 
-    Drops the tool sections of disabled toolsets, then any other line that names a
-    tool from them (the feature list mentions find() and act()), so the agent is
-    never told about tools it cannot call.
-    """
-    enabled = set(toolsets)
-    blocks = text.split("\n\n")
-    kept_blocks = [
-        b for b in blocks if SECTION_TOOLSETS.get(b.split("\n", 1)[0], "") in enabled | {""}
-    ]
-    available = {
+
+def _section_tools(blocks: Iterable[str]) -> set[str]:
+    """The tools listed (``- name(...)``) in the tool sections among ``blocks``."""
+    return {
         m.group(1)
-        for b in kept_blocks
+        for b in blocks
         if b.split("\n", 1)[0] in SECTION_TOOLSETS
         for line in b.split("\n")
         if (m := _TOOL_LINE.match(line))
     }
+
+
+def _bullets(block: str) -> list[str]:
+    """Split a block into its lines, keeping each bullet's indented continuation with it."""
+    items: list[str] = []
+    for line in block.split("\n"):
+        if items and line.startswith(" ") and items[-1].startswith("- "):
+            items[-1] += "\n" + line
+        else:
+            items.append(line)
+    return items
+
+
+def filter_instructions(text: str, toolsets: Iterable[str]) -> str:
+    """Keep only the instructions for the enabled toolsets.
+
+    Drops the tool sections of disabled toolsets, then any other bullet (with its
+    continuation lines) that names one of their tools, such as the feature list's
+    find(), act() and set_response_mode(), so the agent is never told about tools
+    it cannot call.
+    """
+    enabled = set(toolsets)
+    blocks = text.split("\n\n")
+    known = _section_tools(blocks)
+    kept_blocks = [
+        b for b in blocks if SECTION_TOOLSETS.get(b.split("\n", 1)[0], "") in enabled | {""}
+    ]
+    missing = known - _section_tools(kept_blocks)
     return "\n\n".join(
         "\n".join(
-            ln for ln in b.split("\n") if not (m := _TOOL_LINE.match(ln)) or m.group(1) in available
+            item
+            for item in _bullets(b)
+            if not any(m.group(1) in missing for m in _TOOL_CALL.finditer(item))
         )
         for b in kept_blocks
     )
@@ -131,10 +154,11 @@ Features:
 - Response modes: set_response_mode("text" | "diff" | "none") drops screenshots from
   results to save tokens; screenshot() always returns one.
 
-Element IDs come from the most recent annotated screenshot and are
-invalidated by any navigation, click, scroll, or new screenshot. Always act on
-the numbers in the latest image. Text after "Notice:" reports dialogs and
-downloads that happened during the last action.
+Element IDs are stable: an element keeps its number across clicks, scrolls, and
+screenshots for as long as it stays on the page, and new elements get new
+numbers. Numbering restarts on a new page. Only elements in view are listed; an ID
+whose element left the page or the view is refused as stale. Text after "Notice:"
+reports dialogs and downloads that happened during the last action.
 
 Navigation:
 - navigate_to(url)

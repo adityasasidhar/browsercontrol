@@ -1,6 +1,6 @@
 ---
 title: Set of Marks
-description: How BrowserControl numbers what an agent can use, how long a number stays valid, and what happens when it goes stale.
+description: How BrowserControl numbers what an agent can use, how numbers stay with their elements, and what happens when one goes stale.
 ---
 
 # Set of Marks
@@ -30,35 +30,42 @@ An element is numbered when it is **interactive**, **in the viewport**, and **no
 
 Detection runs in **every frame**, cross-origin iframes included, and descends into **open shadow roots**. **Disabled** controls are numbered too, drawn grey, and listed as `(disabled)`, so the agent can see that a button exists but needs something first.
 
-## A number lives for one screenshot
+## A number stays with its element {#stable-ids}
 
-Every annotated screenshot rebuilds the map from scratch: every click, typed value, scroll, navigation, tab switch, and `screenshot()` call. Number 7 before a click can be a different element, or nothing, after it.
+Every action ends with a fresh map, but numbers are **stable**: an element keeps its number for as long as it stays on the page. If 7 is the Save button, it is still 7 after you type into a field, open a menu, scroll away and back, or take another screenshot. Elements that appear get the next unused number; a number is never handed to a different element on the same page.
 
-The rule for agents is short: **read the newest map before every action that takes an ID.** The one exception is [`act`](/reference/interaction#act), where every ID in the batch refers to the map from before the call.
+How an element is recognized:
 
-Maps are kept per tab, so an ID from one tab never resolves against another.
+1. **Same node.** The first time BrowserControl sees an element it tags the node. If that node is still there and shows the same content, it keeps its number.
+2. **Same element, new node.** Frameworks often re-render a list by replacing its nodes. A new node in the same frame, with the same content and the same place in the DOM, gets the old number.
+
+A node that now shows different content (a recycled row in a virtual list) is a different element and gets a new number.
+
+Numbering restarts at 1 on a **new page**: a navigation or reload, or a single-page app route change after which nothing is recognized. Scrolling never restarts it.
+
+Only elements in view are listed. A number whose element scrolled out of view or left the page is refused as stale until it comes back. Maps are kept per tab, so an ID from one tab never resolves against another.
 
 ## Stale IDs {#stale-ids}
 
-When the agent passes a number, BrowserControl finds that element again by a tag it placed on it during the screenshot, using a locator scoped to the element's own frame. Before acting it checks that the element is still the one the screenshot showed. It refuses when the element has:
+When the agent passes a number, BrowserControl finds that element again by a tag it placed on it during the screenshot, using a locator scoped to the element's own frame. Before acting it checks that the element is still the one the screenshot showed. If the check fails, because the element moved or was re-rendered, it collects the page again and, when the same number still names the same element, acts on it. It refuses only when the element has:
 
 - been removed from the page, or its frame has gone
 - become hidden
 - changed content (a framework recycled the node for something else)
 - been duplicated, so the tag is ambiguous
-- moved more than 3 pixels and settled somewhere new (an element still animating is accepted)
+- scrolled out of view
 
 A refusal returns an error and a fresh screenshot to choose from:
 
 ```text
-Error: Element 7 is stale (it moved). The page changed since the last
-screenshot; use the IDs in the fresh one below.
+Error: Element 7 is stale (it is no longer on the page, or not in view). The
+page changed since the last screenshot; use the IDs in the fresh one below.
 
 Found 18 interactive elements:
   ...
 ```
 
-An unknown number gets `Error: Element 42 not found. Valid IDs: [1, 2, 3, …]`. In both cases nothing was clicked, so it's safe to retry with a number from the new map.
+A number this tab never handed out gets `Error: Element 42 not found. Valid IDs: [1, 2, 3, …]`. In both cases nothing was clicked, so it's safe to retry with a number from the new map.
 
 ## When the control you want has no number
 
@@ -74,7 +81,7 @@ An unknown number gets `Error: Element 42 not found. Valid IDs: [1, 2, 3, …]`.
 On a page with hundreds of controls, picking from the screenshot gets noisy. Some ways around that:
 
 - **Search instead of scanning.** `find("Add to cart", role="button")` lists every match with its number and skips text that isn't a button.
-- **Batch.** Once you have the numbers you need, `act` runs the steps against one map in a single call.
+- **Batch.** Once you have the numbers you need, `act` runs the steps in a single call.
 - **Extract instead of reading.** [`extract_table`, `extract_links`, and `extract`](/reference/extraction) return structured data without picking elements at all.
 - **Read one element.** `get_text(id)` returns an element's full, current text.
 
