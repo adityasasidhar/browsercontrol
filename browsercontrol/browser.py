@@ -3,12 +3,9 @@ import contextlib
 import logging
 import time
 from contextvars import ContextVar
-from io import BytesIO
 from pathlib import Path
 from typing import Any
 
-from PIL import Image as PILImage
-from PIL import ImageDraw, ImageFont
 from playwright.async_api import (
     Browser,
     BrowserContext,
@@ -21,40 +18,11 @@ from playwright.async_api import (
 
 from browsercontrol.config import config
 from browsercontrol.elements import ElementMap, collect_elements, locate
+from browsercontrol.output import render, wants_image
 from browsercontrol.pointer import HIDE_POINTER_STYLE
 from browsercontrol.session import Session, attach_page_listeners, network_quiet
 
 logger = logging.getLogger(__name__)
-
-# Module-level cached font (loaded once, reused across screenshots)
-_cached_font: ImageFont.FreeTypeFont | ImageFont.ImageFont | None = None
-
-
-def _get_label_font() -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
-    """Load and cache the label font for SoM overlays (loaded once per process)."""
-    global _cached_font
-    if _cached_font is not None:
-        return _cached_font
-    font_names = [
-        "Arial.ttf",
-        "arial.ttf",  # Windows/macOS
-        "Helvetica.ttf",
-        "helvetica.ttf",  # macOS
-        "DejaVuSans-Bold.ttf",  # Linux
-        "FreeSansBold.ttf",  # Linux
-        "LiberationSans-Bold.ttf",  # Linux
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",  # Linux specific path
-        "/System/Library/Fonts/Helvetica.ttc",  # macOS specific path
-    ]
-    for font_name in font_names:
-        try:
-            _cached_font = ImageFont.truetype(font_name, 14)
-            return _cached_font
-        except OSError:
-            continue
-    _cached_font = ImageFont.load_default()
-    return _cached_font
-
 
 DEFAULT_SESSION = "default"
 
@@ -110,6 +78,8 @@ class BrowserManager:
         # each screenshot's data-bc-id values unique.
         self._element_maps: dict[Page, ElementMap] = {}
         self._som_generation = 0
+        # URL of each tab at its last screenshot, for the diff response mode.
+        self._som_urls: dict[Page, str] = {}
 
     # ----- sessions -------------------------------------------------------
 
@@ -250,6 +220,7 @@ class BrowserManager:
         if session.context is not None:
             for page in session.context.pages:
                 self._element_maps.pop(page, None)
+                self._som_urls.pop(page, None)
             with contextlib.suppress(Exception):
                 await session.context.close()
 
@@ -487,6 +458,7 @@ class BrowserManager:
         self._sessions = {DEFAULT_SESSION: Session(DEFAULT_SESSION)}
         self._bindings.clear()
         self._element_maps.clear()
+        self._som_urls.clear()
 
     async def ensure_started(self) -> None:
         """Ensure browser is started, restart if needed."""
@@ -684,57 +656,70 @@ class BrowserManager:
         self._som_generation += 1
         return await collect_elements(self.page, self._som_generation)
 
-    async def screenshot_with_som(self) -> tuple[bytes, ElementMap]:
+    @property
+    def response_mode(self) -> str:
+        """How results report the page: the session's choice, else BROWSER_RESPONSE_MODE."""
+        return self.session.response_mode or config.response_mode
+
+    @property
+    def image_scale(self) -> float:
+        """Image pixels per page pixel in the last screenshot (below 1 when downscaled)."""
+        return self.session.image_scale
+
+    def encode_screenshot(self, screenshot_png: bytes, track_scale: bool = True) -> bytes:
+        """Encode a clean screenshot per the image settings (format, quality, max width)."""
+        data, scale = render(
+            screenshot_png,
+            {},
+            image_format=config.image_format,
+            quality=config.image_quality,
+            max_width=config.image_max_width,
+        )
+        if track_scale:
+            self.session.image_scale = scale
+        return data
+
+    async def screenshot_with_som(self, force_image: bool = False) -> tuple[bytes, ElementMap]:
         """
-        Take a screenshot and overlay Set of Marks (numbered bounding boxes).
-        Returns the annotated image bytes and the active tab's new element map.
+        Collect interactive elements and, when the response mode wants one, take a
+        screenshot with Set of Marks (numbered bounding boxes) drawn over it.
+
+        Returns the encoded image (empty bytes when no image is due) and the
+        active tab's new element map. ``force_image`` always takes the image.
         """
         page = self.page
-        screenshot_bytes = await page.screenshot(type="png", style=HIDE_POINTER_STYLE)
         elements = await self.get_interactive_elements()
+        # Number in reading order (rows top to bottom, then left to right), so the
+        # element list reads like the page and the first IDs are the top of it.
+        elements.sort(key=lambda e: (round(e["y"] / 10), e["x"]))
+        new_map: ElementMap = {idx + 1: elem for idx, elem in enumerate(elements)}
 
-        img = PILImage.open(BytesIO(screenshot_bytes))
-        draw = ImageDraw.Draw(img, "RGBA")
-        font = _get_label_font()
-
-        new_map: ElementMap = {}
-        for idx, elem in enumerate(elements):
-            element_id = idx + 1
-            new_map[element_id] = elem
-            _draw_mark(draw, font, element_id, elem)
+        mode = "image" if force_image else self.response_mode
+        url = page.url
+        send = wants_image(
+            mode, self._element_maps.get(page), new_map, self._som_urls.get(page), url
+        )
 
         # Maps are per tab, so IDs from one tab never resolve against another.
         self._element_maps = {p: m for p, m in self._element_maps.items() if not p.is_closed()}
         self._element_maps[page] = new_map
+        self._som_urls = {p: u for p, u in self._som_urls.items() if not p.is_closed()}
+        self._som_urls[page] = url
 
-        output = BytesIO()
-        img.save(output, format="PNG")
+        if not send:
+            logger.debug(f"Collected {len(new_map)} elements without a screenshot ({mode})")
+            return b"", new_map
 
+        screenshot_bytes = await page.screenshot(type="png", style=HIDE_POINTER_STYLE)
+        data, self.session.image_scale = render(
+            screenshot_bytes,
+            new_map,
+            image_format=config.image_format,
+            quality=config.image_quality,
+            max_width=config.image_max_width,
+        )
         logger.debug(f"Captured screenshot with {len(new_map)} elements")
-        return output.getvalue(), new_map
-
-
-def _draw_mark(
-    draw: ImageDraw.ImageDraw,
-    font: ImageFont.FreeTypeFont | ImageFont.ImageFont,
-    element_id: int,
-    elem: dict[str, Any],
-) -> None:
-    """Draw one numbered box. Disabled elements are drawn grey instead of red."""
-    x, y = max(0.0, elem["x"]), max(0.0, elem["y"])
-    x2, y2 = elem["x"] + elem["width"], elem["y"] + elem["height"]
-    color = (128, 128, 128) if elem.get("disabled") else (255, 0, 0)
-
-    draw.rectangle([x, y, x2, y2], outline=color, width=2, fill=(*color, 60))
-
-    label = str(element_id)
-    label_bbox = draw.textbbox((0, 0), label, font=font)
-    label_w = label_bbox[2] - label_bbox[0] + 6
-    label_h = label_bbox[3] - label_bbox[1] + 4
-    label_y = max(0.0, y - label_h - 2)
-
-    draw.rectangle([x, label_y, x + label_w, label_y + label_h], fill=color)
-    draw.text((x + 3, label_y + 2), label, fill="white", font=font)
+        return data, new_map
 
 
 # Global browser manager instance

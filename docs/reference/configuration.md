@@ -33,6 +33,11 @@ BrowserControl reads its settings from environment variables once, at startup. C
 | [`BROWSER_ISOLATE_CLIENTS`](#browser_isolate_clients) | `false` | One isolated session per MCP client. |
 | [`BROWSER_ALLOWED_DOMAINS`](#navigation-policy) | — | Comma-separated domains navigation tools may open (subdomains included). Empty means no restriction. |
 | [`BROWSER_ALLOW_UNSAFE_SCHEMES`](#navigation-policy) | `false` | `true` allows `javascript:`, `file:`, `data:`, and `chrome:` URLs. |
+| [`BROWSER_RESPONSE_MODE`](#browser_response_mode) | `image` | What tool results carry: `image`, `text`, `diff`, or `none`. |
+| [`BROWSER_IMAGE_FORMAT`](#images) | `png` | Screenshot encoding: `png`, `jpeg`, or `webp`. |
+| [`BROWSER_IMAGE_QUALITY`](#images) | `80` | JPEG and WebP quality, 1 to 100. |
+| [`BROWSER_IMAGE_MAX_WIDTH`](#images) | `0` | Downscale screenshots wider than this; `0` keeps the viewport size. |
+| [`BROWSER_TOOLSETS`](#browser_toolsets) | all | Comma-separated tool groups to offer, such as `core` or `core,devtools`. |
 | [`LOG_LEVEL`](#log_level) | `INFO` | `DEBUG`, `INFO`, `WARNING`, or `ERROR`. |
 
 ## Setting them
@@ -128,6 +133,46 @@ Attach to a Chrome already running with remote debugging, instead of launching a
 ```bash
 BROWSER_CDP_URL=http://localhost:9222 browsercontrol
 ```
+
+## Results and tokens
+
+Screenshots are most of what an agent pays for in tokens. These settings trade image detail for cost.
+
+### `BROWSER_RESPONSE_MODE` {#browser_response_mode}
+
+What each tool result carries: `image` (annotated screenshot and element list, the default), `text` (element list only), `diff` (a screenshot only when the page changed a lot), or `none` (an element count). Agents can switch per session with [`set_response_mode`](/reference/content#set_response_mode). [`screenshot()`](/reference/content#screenshot) always returns an image.
+
+### Images {#images}
+
+`BROWSER_IMAGE_FORMAT` is `png` (default), `jpeg`, or `webp`. `BROWSER_IMAGE_QUALITY` (default `80`) applies to `jpeg` and `webp`. JPEG and WebP make the result several times smaller to send. Many models bill images by their pixel size rather than their file size, though, so that alone may not lower the token count.
+
+`BROWSER_IMAGE_MAX_WIDTH` downscales wider screenshots to that width, keeping the aspect ratio, which lowers the token cost of each image. For example, `960` on the default 1280 × 720 viewport sends 960 × 540 images, about 44% fewer pixels. Numbered labels are drawn after scaling, so they stay legible. [`click_at`](/reference/interaction#click_at) takes coordinates on the image and maps them back to the page.
+
+```json
+"env": { "BROWSER_IMAGE_FORMAT": "webp", "BROWSER_IMAGE_MAX_WIDTH": "960" }
+```
+
+### `BROWSER_TOOLSETS` {#browser_toolsets}
+
+Which tool groups the server offers. Every tool definition takes up the agent's context, and models choose better from shorter lists, so offer only what the task needs. Unset or `all` offers every tool.
+
+| Toolset | Tools |
+| --- | --- |
+| `navigation` | [Navigation](/reference/navigation), including `find` |
+| `interaction` | [Interaction](/reference/interaction), including `act` |
+| `waiting` | [Waiting and dialogs](/reference/waiting) |
+| `assertions` | [Assertions](/reference/assertions) |
+| `forms` | [Forms](/reference/forms) |
+| `content` | [Content](/reference/content), including `screenshot` and `set_response_mode` |
+| `extraction` | [Extraction](/reference/extraction) |
+| `tabs` | [Tabs](/reference/tabs) |
+| `sessions` | [Sessions](/reference/sessions) |
+| `devtools` | [DevTools](/reference/devtools) |
+| `network` | [Network](/reference/network) |
+| `emulation` | [Emulation](/reference/emulation) |
+| `recording` | [Recording](/reference/recording) |
+
+`core` is shorthand for `navigation,interaction,waiting,forms,content,tabs`, enough for most browsing tasks. Combine names, as in `core,extraction`. Unknown names are ignored with a warning. The server's instructions to the agent list only the tools offered.
 
 ## Files {#paths}
 

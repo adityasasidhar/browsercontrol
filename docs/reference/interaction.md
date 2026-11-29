@@ -18,7 +18,7 @@ Act on numbered elements. Every tool here returns a fresh annotated screenshot, 
 | [`right_click`](#right_click) | Right-click an element by its ID number to open its context menu. | text + screenshot |
 | [`drag`](#drag) | Drag one element and drop it onto another (sortable lists, kanban cards, sliders). | text + screenshot |
 | [`scroll_to_element`](#scroll_to_element) | Scroll to bring an element into view. | text + screenshot |
-| [`click_at`](#click_at) | Click at specific x,y coordinates. | text + screenshot |
+| [`click_at`](#click_at) | Click at specific x,y coordinates, measured on the latest screenshot. | text + screenshot |
 | [`wait`](#wait) | Wait for a specified time (useful for pages with animations or loading). | text + screenshot |
 
 ## `click` {#click}
@@ -212,7 +212,7 @@ Scrolls until the element is in view. To reach something that has no number yet,
 
 ## `click_at` {#click_at}
 
-Click at specific x,y coordinates.
+Click at specific x,y coordinates, measured on the latest screenshot.
 
 ```python
 click_at(x: int, y: int)
@@ -222,10 +222,10 @@ Returns text and a fresh annotated screenshot.
 
 | Parameter | Type | Default | Description |
 | --- | --- | --- | --- |
-| `x` | `int` | required | X coordinate |
-| `y` | `int` | required | Y coordinate |
+| `x` | `int` | required | X coordinate in screenshot pixels |
+| `y` | `int` | required | Y coordinate in screenshot pixels |
 
-Clicks at viewport coordinates. Use it only for a spot with no number, such as a canvas or a map; for anything numbered, `click` is safer.
+Clicks at the point read off the latest screenshot. When screenshots are downscaled ([`BROWSER_IMAGE_MAX_WIDTH`](/reference/configuration#images)), the point is mapped back to the page. Use it only for a spot with no number, such as a canvas or a map; for anything numbered, `click` is safer.
 
 ## `wait` {#wait}
 

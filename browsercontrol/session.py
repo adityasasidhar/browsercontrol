@@ -60,6 +60,11 @@ class Session:
     call_started: float = 0.0
     previous_call_started: float = 0.0
 
+    # Response mode chosen with set_response_mode; None means BROWSER_RESPONSE_MODE.
+    response_mode: str | None = None
+    # Image pixels per page pixel in the last screenshot, so click_at can map back.
+    image_scale: float = 1.0
+
     def add_notice(self, text: str) -> None:
         self.notices.append(text)
         del self.notices[:-MAX_NOTICES]

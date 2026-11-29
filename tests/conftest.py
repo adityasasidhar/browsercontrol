@@ -169,4 +169,7 @@ def mock_browser_manager(mock_page, mock_context, mock_browser):
         mock_mgr.codegen_target = AsyncMock(return_value=None)
         mock_mgr.log_action = MagicMock()
         mock_mgr.drain_notices = MagicMock(return_value=[])
+        mock_mgr.response_mode = "image"
+        mock_mgr.image_scale = 1.0
+        mock_mgr.encode_screenshot = MagicMock(side_effect=lambda data, track_scale=True: data)
         yield mock_mgr

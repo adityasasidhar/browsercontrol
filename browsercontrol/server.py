@@ -1,5 +1,6 @@
 import logging
-from collections.abc import AsyncGenerator
+import re
+from collections.abc import AsyncGenerator, Callable, Iterable
 from contextlib import asynccontextmanager
 
 from fastmcp import FastMCP
@@ -24,6 +25,7 @@ from browsercontrol.tools import (
     register_tab_tools,
     register_waiting_tools,
 )
+from browsercontrol.tools._summary import ImageOmissionMiddleware
 
 # Configure logging
 logging.basicConfig(
@@ -49,10 +51,71 @@ async def lifespan(app: FastMCP) -> AsyncGenerator[None, None]:
         await browser.stop()
 
 
-# Create the MCP server
-mcp = FastMCP(
-    "BrowserControl",
-    instructions="""Full-featured browser automation for AI agents.
+# BROWSER_TOOLSETS names -> the register functions that make up each toolset.
+TOOLSET_REGISTRARS: dict[str, tuple[Callable[[FastMCP], None], ...]] = {
+    "navigation": (register_navigation_tools, register_search_tools),
+    "interaction": (register_interaction_tools, register_batch_tools),
+    "waiting": (register_waiting_tools,),
+    "assertions": (register_assertion_tools,),
+    "forms": (register_form_tools,),
+    "content": (register_content_tools,),
+    "extraction": (register_extract_tools,),
+    "devtools": (register_devtools,),
+    "network": (register_network_tools,),
+    "emulation": (register_emulation_tools,),
+    "recording": (register_recording_tools,),
+    "tabs": (register_tab_tools,),
+    "sessions": (register_session_tools,),
+}
+
+# Each tool section of the instructions, by heading, and the toolset it documents.
+SECTION_TOOLSETS = {
+    "Navigation:": "navigation",
+    "Interaction:": "interaction",
+    "Waiting, Dialogs and Downloads:": "waiting",
+    "Assertions (passing checks become expect() lines in export_test):": "assertions",
+    "Forms:": "forms",
+    "Page Content:": "content",
+    "Extraction:": "extraction",
+    "Tab Management:": "tabs",
+    "Sessions:": "sessions",
+    "Developer Tools:": "devtools",
+    "Network Control:": "network",
+    "Emulation:": "emulation",
+    "Session Recording:": "recording",
+}
+
+_TOOL_LINE = re.compile(r"^- (\w+)\(")
+
+
+def filter_instructions(text: str, toolsets: Iterable[str]) -> str:
+    """Keep only the instructions for the enabled toolsets.
+
+    Drops the tool sections of disabled toolsets, then any other line that names a
+    tool from them (the feature list mentions find() and act()), so the agent is
+    never told about tools it cannot call.
+    """
+    enabled = set(toolsets)
+    blocks = text.split("\n\n")
+    kept_blocks = [
+        b for b in blocks if SECTION_TOOLSETS.get(b.split("\n", 1)[0], "") in enabled | {""}
+    ]
+    available = {
+        m.group(1)
+        for b in kept_blocks
+        if b.split("\n", 1)[0] in SECTION_TOOLSETS
+        for line in b.split("\n")
+        if (m := _TOOL_LINE.match(line))
+    }
+    return "\n\n".join(
+        "\n".join(
+            ln for ln in b.split("\n") if not (m := _TOOL_LINE.match(ln)) or m.group(1) in available
+        )
+        for b in kept_blocks
+    )
+
+
+INSTRUCTIONS = """Full-featured browser automation for AI agents.
 
 Features:
 - Set of Marks (SoM): Screenshots show numbered interactive elements.
@@ -65,6 +128,8 @@ Features:
 - Session Recording: Traces, snapshots, and export of the session as a Playwright test.
 - Sessions: Persistent logged-in profile, isolated sessions, or your own Chrome over CDP.
 - JS dialogs and downloads are handled automatically and reported in the next result.
+- Response modes: set_response_mode("text" | "diff" | "none") drops screenshots from
+  results to save tokens; screenshot() always returns one.
 
 Element IDs come from the most recent annotated screenshot and are
 invalidated by any navigation, click, scroll, or new screenshot. Always act on
@@ -114,6 +179,7 @@ Page Content:
 - get_page_info()
 - run_javascript(script)
 - screenshot(annotate, full_page)
+- set_response_mode(mode)
 - save_pdf(file_name, landscape, print_background)
 
 Extraction:
@@ -140,7 +206,6 @@ Sessions:
 Developer Tools:
 - get_console_logs(clear)
 - get_network_requests(num_requests, clear)
-- get_request_details(request_id, include_body)
 - get_page_errors()
 - run_in_console(code)
 - inspect_element(element_id)
@@ -157,6 +222,7 @@ Developer Tools:
 Network Control:
 - mock_route(url_pattern, status, body, content_type, headers, abort)
 - clear_mocks(url_pattern)
+- get_request_details(request_id, include_body)
 - wait_for_response(url_pattern, status, timeout_seconds)
 - export_har(name, include_bodies)
 
@@ -178,29 +244,23 @@ Session Recording:
 
 Resources (read without a tool call): browser://console, browser://network,
 browser://network/{request_id}, browser://errors, browser://tabs,
-browser://downloads, browser://actions, browser://sessions.""",
-    lifespan=lifespan,
-)
+browser://downloads, browser://actions, browser://sessions."""
+
+# Create the MCP server; the instructions are filtered once the toolsets are registered.
+mcp = FastMCP("BrowserControl", instructions=INSTRUCTIONS, lifespan=lifespan)
 
 # Each tool call and resource read runs in the calling client's session.
 mcp.add_middleware(SessionBindingMiddleware())
+# Results whose response mode skipped the screenshot leave out the image.
+mcp.add_middleware(ImageOmissionMiddleware())
 
-# Register all tools
-register_navigation_tools(mcp)
-register_search_tools(mcp)
-register_interaction_tools(mcp)
-register_batch_tools(mcp)
-register_waiting_tools(mcp)
-register_assertion_tools(mcp)
-register_form_tools(mcp)
-register_content_tools(mcp)
-register_extract_tools(mcp)
-register_devtools(mcp)
-register_network_tools(mcp)
-register_emulation_tools(mcp)
-register_recording_tools(mcp)
-register_tab_tools(mcp)
-register_session_tools(mcp)
+# Register the enabled toolsets (BROWSER_TOOLSETS; every toolset by default).
+for toolset, registrars in TOOLSET_REGISTRARS.items():
+    if toolset in config.toolsets:
+        for register in registrars:
+            register(mcp)
 register_resources(mcp)
 
-logger.info("Browser Control MCP server initialized with all tools")
+mcp.instructions = filter_instructions(INSTRUCTIONS, config.toolsets)
+
+logger.info(f"Browser Control MCP server initialized with toolsets: {sorted(config.toolsets)}")
