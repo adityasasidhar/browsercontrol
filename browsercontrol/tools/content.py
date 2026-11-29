@@ -173,7 +173,7 @@ def register_content_tools(mcp: FastMCP) -> None:
             if annotate and full_page:
                 # Annotation not supported for full page, fallback to clean
                 screenshot_bytes = await browser.page.screenshot(
-                    type="png", full_page=True, style=HIDE_POINTER_STYLE
+                    type="png", full_page=True, scale="css", style=HIDE_POINTER_STYLE
                 )
                 data = browser.encode_screenshot(screenshot_bytes, track_scale=False)
                 image = Image(data=data, format=config.image_format)
@@ -187,7 +187,7 @@ def register_content_tools(mcp: FastMCP) -> None:
                 return f"Screenshot captured (annotated)\n\n{summary}", image
             else:
                 screenshot_bytes = await browser.page.screenshot(
-                    type="png", full_page=full_page, style=HIDE_POINTER_STYLE
+                    type="png", full_page=full_page, scale="css", style=HIDE_POINTER_STYLE
                 )
                 data = browser.encode_screenshot(screenshot_bytes, track_scale=not full_page)
                 image = Image(data=data, format=config.image_format)

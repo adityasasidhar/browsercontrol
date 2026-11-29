@@ -166,8 +166,8 @@
       "url": "/reference/interaction#click_at",
       "signature": "click_at(x: int, y: int)",
       "returns": "text + screenshot",
-      "summary": "Click at specific x,y coordinates, measured on the latest screenshot.",
-      "details": "If screenshots are downscaled (BROWSER_IMAGE_MAX_WIDTH), the coordinates are mapped back to the page, so read them straight off the image.",
+      "summary": "Click at specific x,y coordinates, measured on the latest viewport screenshot.",
+      "details": "Not for coordinates from a full-page screenshot: those start at the top of the document, not the viewport.\n\nIf screenshots are downscaled (BROWSER_IMAGE_MAX_WIDTH), the coordinates are mapped back to the page, so read them straight off the image.",
       "params": [
         {
           "name": "x",

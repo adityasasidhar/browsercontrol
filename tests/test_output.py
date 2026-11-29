@@ -329,3 +329,54 @@ async def test_click_at_maps_image_pixels_back_to_the_page(
         assert tool is not None
         await tool.fn(x=100, y=50)  # type: ignore[attr-defined]
     mock_page.mouse.click.assert_awaited_once_with(200, 100)
+
+
+@pytest.mark.asyncio
+async def test_failed_capture_is_retried_with_an_image(mock_page: MagicMock) -> None:
+    """A capture that fails must not become the diff baseline."""
+    mgr = _manager(mock_page)
+    mgr.session.response_mode = "diff"
+    elements = [{**_elem("a", "Home"), "_key": "k1"}]
+    mock_page.screenshot.side_effect = [RuntimeError("capture failed"), _png()]
+    with patch(
+        "browsercontrol.browser.collect_elements",
+        AsyncMock(side_effect=lambda *_: [dict(e) for e in elements]),
+    ):
+        with pytest.raises(RuntimeError):
+            await mgr.screenshot_with_som()
+        data, _ = await mgr.screenshot_with_som()
+    assert data.startswith(b"\x89PNG")
+
+
+@pytest.mark.asyncio
+async def test_screenshots_are_taken_in_css_pixels(mock_page: MagicMock) -> None:
+    """Marks and click_at use CSS pixels, so a 2x device must not double the image."""
+    mgr = _manager(mock_page)
+    mock_page.screenshot.return_value = _png()
+    with patch("browsercontrol.browser.collect_elements", AsyncMock(return_value=[])):
+        await mgr.screenshot_with_som()
+    assert mock_page.screenshot.await_args.kwargs["scale"] == "css"
+
+
+@pytest.mark.asyncio
+async def test_scale_goes_to_the_session_that_took_the_screenshot(mock_page: MagicMock) -> None:
+    from browsercontrol.session import Session
+
+    mgr = _manager(mock_page)
+    capturing = mgr.session
+    other = Session("other")
+    mock_page.screenshot.return_value = _png(1280, 720)
+
+    async def switch_during_capture(**_: object) -> bytes:
+        mgr._sessions["other"] = other
+        mgr.bind("other")
+        return _png(1280, 720)
+
+    mock_page.screenshot.side_effect = switch_during_capture
+    with (
+        patch("browsercontrol.browser.collect_elements", AsyncMock(return_value=[])),
+        patch("browsercontrol.browser.config.image_max_width", 640),
+    ):
+        await mgr.screenshot_with_som()
+    assert capturing.image_scale == 0.5
+    assert other.image_scale == 1.0

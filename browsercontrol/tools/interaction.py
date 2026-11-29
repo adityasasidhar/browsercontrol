@@ -105,7 +105,10 @@ def register_interaction_tools(mcp: FastMCP) -> None:
     @mcp.tool()
     async def click_at(x: int, y: int) -> tuple[str, Image]:
         """
-        Click at specific x,y coordinates, measured on the latest screenshot.
+        Click at specific x,y coordinates, measured on the latest viewport screenshot.
+
+        Not for coordinates from a full-page screenshot: those start at the top of
+        the document, not the viewport.
 
         If screenshots are downscaled (BROWSER_IMAGE_MAX_WIDTH), the coordinates are
         mapped back to the page, so read them straight off the image.

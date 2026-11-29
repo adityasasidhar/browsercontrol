@@ -734,6 +734,8 @@ class BrowserManager:
         active tab's new element map. ``force_image`` always takes the image.
         """
         page = self.page
+        # Resolved once: a session switch during the awaits below must not get this scale.
+        session = self.session
         registry = self._registry(page)
         previous, previous_url = registry.shown, registry.url
         new_map = await self.refresh_element_map()
@@ -743,20 +745,22 @@ class BrowserManager:
         send = wants_image(
             mode, None if registry.was_reset else previous, new_map, previous_url, url
         )
-        registry.shown, registry.url = new_map, url
-
         if not send:
+            registry.shown, registry.url = new_map, url
             logger.debug(f"Collected {len(new_map)} elements without a screenshot ({mode})")
             return b"", new_map
 
-        screenshot_bytes = await page.screenshot(type="png", style=HIDE_POINTER_STYLE)
-        data, self.session.image_scale = render(
+        # CSS pixels, like the element boxes and click_at, whatever the device scale factor.
+        screenshot_bytes = await page.screenshot(type="png", scale="css", style=HIDE_POINTER_STYLE)
+        data, session.image_scale = render(
             screenshot_bytes,
             new_map,
             image_format=config.image_format,
             quality=config.image_quality,
             max_width=config.image_max_width,
         )
+        # Only now is this the diff baseline, so a failed capture is retried with an image.
+        registry.shown, registry.url = new_map, url
         logger.debug(f"Captured screenshot with {len(new_map)} elements")
         return data, new_map
 

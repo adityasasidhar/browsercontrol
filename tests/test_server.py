@@ -62,6 +62,11 @@ async def test_instructions_for_one_toolset_list_exactly_its_tools(toolset: str)
     listed = {name for name, _ in LISTED_TOOL.findall(instructions)}
 
     assert listed == registered
+    # Nor is any other line (the feature list) allowed to point at a missing tool.
+    every_tool = {name for name, _ in LISTED_TOOL.findall(INSTRUCTIONS)}
+    mentioned = set(re.findall(r"\b(\w+)\(", instructions)) & every_tool
+    assert mentioned <= registered, f"instructions mention missing tools: {mentioned - registered}"
+    assert "set_response_mode" in instructions or "results to save tokens" not in instructions
 
 
 def test_every_toolset_has_a_section() -> None:
