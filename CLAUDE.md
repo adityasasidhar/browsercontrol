@@ -79,7 +79,7 @@ touching anything:
 - `screenshot_with_som()` is called at the end of nearly every tool. It runs
   `get_interactive_elements()`, **replaces the active tab's element map** with
   1-indexed IDs in reading order, and, if the response mode wants an image, takes
-  the screenshot and draws the numbered boxes (`output.render`). Maps are kept per
+  the screenshot and draws the numbered boxes (`output.render`, which calls `marks.draw_marks` for the drawing). Maps are kept per
   tab (`_element_maps`), so IDs never resolve against another tab.
 - **Response modes** (`output.py`): `image`/`text`/`diff`/`none`, from
   `session.response_mode` (set by `set_response_mode`) else `BROWSER_RESPONSE_MODE`.
@@ -233,13 +233,13 @@ handling, following the existing per-module test files.
 - Tools must build results via the shared `get_screenshot_with_summary` helper;
   `tests/test_element_summary.py` fails if a tool module defines its own copy.
 - Keep tool docstrings actionable: FastMCP exposes them to clients.
-- Every file is capped at 800 lines (pre-commit `max-lines`). `browser.py` is close to
-  it, so put new manager-adjacent logic in its own module (as `session.py`,
-  `emulation.py`, and `codegen.py` do) rather than growing the manager.
+- Every file is capped at 800 lines (pre-commit `max-lines`). `browser.py` is the largest
+  (about 670 lines), so put new manager-adjacent logic in its own module (as `session.py`,
+  `emulation.py`, `codegen.py`, and `marks.py` do) rather than growing the manager.
 - Pre-commit hooks run on commit: ruff lint + format, bandit, actionlint on the
   workflows, `uv-lock`, `max-lines`, the standard whitespace/YAML/TOML/JSON file
   checks, and **Tach** import boundaries (`tach.toml`): the core modules
-  (`browser`, `codegen`, `config`, `elements`, `emulation`, `session`) must not
+  (`browser`, `codegen`, `config`, `elements`, `emulation`, `marks`, `session`) must not
   import `tools` or `server`, and `tools` must not import `server`.
   `git commit --no-verify` bypasses them but CI will still enforce them.
 - The version is set in `pyproject.toml`; `__version__` and the HAR creator read
