@@ -6,7 +6,7 @@ from fastmcp import FastMCP
 from fastmcp.utilities.types import Image
 
 from browsercontrol.browser import browser
-from browsercontrol.config import config
+from browsercontrol.config import RESPONSE_MODES, config
 from browsercontrol.elements import ElementError, strip_marks
 from browsercontrol.pointer import HIDE_POINTER_STYLE
 from browsercontrol.session import _unique_path
@@ -173,27 +173,61 @@ def register_content_tools(mcp: FastMCP) -> None:
             if annotate and full_page:
                 # Annotation not supported for full page, fallback to clean
                 screenshot_bytes = await browser.page.screenshot(
-                    type="png", full_page=True, style=HIDE_POINTER_STYLE
+                    type="png", full_page=True, scale="css", style=HIDE_POINTER_STYLE
                 )
-                image = Image(data=screenshot_bytes, format="png")
+                data = browser.encode_screenshot(screenshot_bytes, track_scale=False)
+                image = Image(data=data, format=config.image_format)
                 return (
                     "Screenshot captured (clean) - Note: Annotation disabled for full-page screenshot.",
                     image,
                 )
 
             elif annotate:
-                image, summary = await get_screenshot_with_summary(browser)
+                image, summary = await get_screenshot_with_summary(browser, force_image=True)
                 return f"Screenshot captured (annotated)\n\n{summary}", image
             else:
                 screenshot_bytes = await browser.page.screenshot(
-                    type="png", full_page=full_page, style=HIDE_POINTER_STYLE
+                    type="png", full_page=full_page, scale="css", style=HIDE_POINTER_STYLE
                 )
-                image = Image(data=screenshot_bytes, format="png")
+                data = browser.encode_screenshot(screenshot_bytes, track_scale=not full_page)
+                image = Image(data=data, format=config.image_format)
                 return "Screenshot captured (clean)", image
 
         except Exception as e:
             logger.error(f"Screenshot failed: {e}")
             raise RuntimeError(f"Screenshot failed: {e}")
+
+    @mcp.tool()
+    async def set_response_mode(mode: str) -> str:
+        """
+        Choose how much each tool result shows, to save tokens. Applies to this session.
+
+        Modes:
+        - image: annotated screenshot plus element list (default).
+        - text: element list and URL only, no image. Cheapest way to work on forms and
+          text pages.
+        - diff: a new screenshot only on a new page or when most elements changed;
+          otherwise only the changes: new elements (+) and gone ones (-). The rest
+          keep their IDs.
+        - none: just an element count. Call screenshot() to look.
+
+        screenshot() always returns an image, whatever the mode.
+
+        Args:
+            mode: One of "image", "text", "diff", "none", or "default" for the
+                server's BROWSER_RESPONSE_MODE.
+        """
+        await browser.ensure_started()
+        choice = mode.strip().lower()
+        if choice == "default":
+            browser.session.response_mode = None
+            return f"Response mode reset to the server default ({config.response_mode})."
+        if choice not in RESPONSE_MODES:
+            return (
+                f"Error: unknown mode {mode!r}. Use one of: {', '.join(RESPONSE_MODES)}, default."
+            )
+        browser.session.response_mode = choice
+        return f"Response mode set to {choice}."
 
     @mcp.tool()
     async def save_pdf(

@@ -18,7 +18,7 @@ Act on numbered elements. Every tool here returns a fresh annotated screenshot, 
 | [`right_click`](#right_click) | Right-click an element by its ID number to open its context menu. | text + screenshot |
 | [`drag`](#drag) | Drag one element and drop it onto another (sortable lists, kanban cards, sliders). | text + screenshot |
 | [`scroll_to_element`](#scroll_to_element) | Scroll to bring an element into view. | text + screenshot |
-| [`click_at`](#click_at) | Click at specific x,y coordinates. | text + screenshot |
+| [`click_at`](#click_at) | Click at specific x,y coordinates, measured on the latest viewport screenshot. | text + screenshot |
 | [`wait`](#wait) | Wait for a specified time (useful for pages with animations or loading). | text + screenshot |
 
 ## `click` {#click}
@@ -37,7 +37,7 @@ Returns text and a fresh annotated screenshot.
 
 Finds the numbered element itself, in its frame and through shadow DOM, scrolls it into view, and clicks it. It never clicks at stored coordinates, so an overlay can't steal the click silently.
 
-- A **stale** ID (the element moved, vanished, or changed since the screenshot) is refused with a fresh screenshot. See [Stale IDs](/concepts/set-of-marks#stale-ids).
+- An element that moved or was re-rendered since the screenshot is found again by its [stable ID](/concepts/set-of-marks#stable-ids). A **stale** ID (the element left the page or the view, or changed content) is refused with a fresh screenshot. See [Stale IDs](/concepts/set-of-marks#stale-ids).
 - A **disabled** element is refused immediately instead of waiting out the timeout.
 
 ```text
@@ -104,7 +104,7 @@ Returns text and a fresh annotated screenshot.
 | `steps` | `list[dict[str, Any]]` | required | The steps to run in order (at most 25) |
 | `stop_on_error` | `bool` | `True` | Stop at the first failing step (default True) |
 
-Runs several steps and returns one screenshot. Every element ID refers to the screenshot taken **before** the call; a step whose element is gone (after a navigation, say) fails as stale, so put navigation last. At most 25 steps. `stop_on_error=False` keeps going after a failed step.
+Runs several steps and returns one screenshot. Element IDs are [stable](/concepts/set-of-marks#stable-ids), so they stay valid while earlier steps change the page; a step whose element is gone (after a navigation, say) fails as stale, so put navigation last. At most 25 steps. `stop_on_error=False` keeps going after a failed step.
 
 | `action` | Fields |
 | --- | --- |
@@ -212,7 +212,7 @@ Scrolls until the element is in view. To reach something that has no number yet,
 
 ## `click_at` {#click_at}
 
-Click at specific x,y coordinates.
+Click at specific x,y coordinates, measured on the latest viewport screenshot.
 
 ```python
 click_at(x: int, y: int)
@@ -222,10 +222,10 @@ Returns text and a fresh annotated screenshot.
 
 | Parameter | Type | Default | Description |
 | --- | --- | --- | --- |
-| `x` | `int` | required | X coordinate |
-| `y` | `int` | required | Y coordinate |
+| `x` | `int` | required | X coordinate in screenshot pixels |
+| `y` | `int` | required | Y coordinate in screenshot pixels |
 
-Clicks at viewport coordinates. Use it only for a spot with no number, such as a canvas or a map; for anything numbered, `click` is safer.
+Clicks at the point read off the latest viewport screenshot. Coordinates from a full-page screenshot (`screenshot(full_page=True)`) are relative to the top of the document, not the viewport, so don't pass them here. When screenshots are downscaled ([`BROWSER_IMAGE_MAX_WIDTH`](/reference/configuration#images)), the point is mapped back to the page. Use it only for a spot with no number, such as a canvas or a map; for anything numbered, `click` is safer.
 
 ## `wait` {#wait}
 

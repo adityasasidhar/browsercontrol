@@ -23,11 +23,12 @@ A tool returning without an error is not proof.
 
 ## Three rules
 
-**1. An ID lives for one screenshot.** Every action, scroll, tab switch, and
-`screenshot()` rebuilds the map from scratch, so `7` before a click is a
-different element (or nothing) after it. Plan one action per map, except inside
-`act`, where every ID refers to the map from before the call. An unknown or
-**stale** ID is refused, and the error response carries a fresh map to pick from.
+**1. An ID stays with its element.** An element keeps its number across
+actions, scrolls, and screenshots while it stays on the page; new elements get
+new numbers, and numbering restarts on a new page. So `7` is still the same
+button after you type elsewhere, and `act` can use IDs after earlier steps
+changed the page. An ID whose element left the page or the view is refused as
+**stale**, and the error response carries a fresh map to pick from.
 
 **2. No number means hidden, not absent.** Only elements visible in the
 viewport and not covered by something else get numbered.

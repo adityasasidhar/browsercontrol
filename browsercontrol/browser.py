@@ -17,10 +17,17 @@ from playwright.async_api import (
 )
 
 from browsercontrol.config import config
-from browsercontrol.elements import ElementMap, collect_elements, locate
-from browsercontrol.marks import annotate
+from browsercontrol.elements import (
+    ElementError,
+    ElementMap,
+    StaleElementError,
+    collect_elements,
+    locate,
+)
+from browsercontrol.output import render, wants_image
 from browsercontrol.pointer import HIDE_POINTER_STYLE
 from browsercontrol.session import Session, attach_page_listeners, network_quiet
+from browsercontrol.stable_ids import IdRegistry
 
 logger = logging.getLogger(__name__)
 
@@ -78,6 +85,8 @@ class BrowserManager:
         # each screenshot's data-bc-id values unique.
         self._element_maps: dict[Page, ElementMap] = {}
         self._som_generation = 0
+        # Stable ID assignments per tab (stable_ids.py).
+        self._id_registries: dict[Page, IdRegistry] = {}
 
     # ----- sessions -------------------------------------------------------
 
@@ -218,6 +227,7 @@ class BrowserManager:
         if session.context is not None:
             for page in session.context.pages:
                 self._element_maps.pop(page, None)
+                self._id_registries.pop(page, None)
             with contextlib.suppress(Exception):
                 await session.context.close()
 
@@ -455,6 +465,7 @@ class BrowserManager:
         self._sessions = {DEFAULT_SESSION: Session(DEFAULT_SESSION)}
         self._bindings.clear()
         self._element_maps.clear()
+        self._id_registries.clear()
 
     async def ensure_started(self) -> None:
         """Ensure browser is started, restart if needed."""
@@ -631,16 +642,38 @@ class BrowserManager:
     # ----- Set of Marks ---------------------------------------------------
 
     def get_element_map(self) -> ElementMap:
-        """Return the element map from the active tab's most recent screenshot."""
+        """Return the active tab's current element map."""
         if not self.is_started:
             return {}
         return self._element_maps.get(self.page, {})
 
+    def shown_element_map(self) -> ElementMap:
+        """Return the element map last shown to the agent with a screenshot or summary."""
+        registry = self._id_registries.get(self.page) if self.is_started else None
+        return (registry.shown or {}) if registry is not None else {}
+
     async def resolve_element(self, element_id: int) -> Locator:
         """Resolve an element ID from the active tab's map to a verified, live locator.
 
+        IDs are stable, so when the element moved, was re-rendered, or the page
+        changed since the last screenshot, the ID is looked up once more in a fresh
+        collection and the same element is used if it is still there.
+
         Raises ElementNotFoundError or StaleElementError (both ElementError).
         """
+        try:
+            return await locate(element_id, self.get_element_map())
+        except ElementError:
+            if not self.is_started:
+                raise
+            if element_id not in await self.refresh_element_map():
+                if 0 < element_id < self._registry(self.page).next_id:
+                    # An ID this tab handed out earlier: the element left.
+                    raise StaleElementError(
+                        element_id, "it is no longer on the page, or not in view"
+                    ) from None
+                raise
+        logger.debug(f"Element {element_id} re-resolved after the page changed")
         return await locate(element_id, self.get_element_map())
 
     async def get_interactive_elements(self) -> list[dict[str, Any]]:
@@ -652,23 +685,84 @@ class BrowserManager:
         self._som_generation += 1
         return await collect_elements(self.page, self._som_generation)
 
-    async def screenshot_with_som(self) -> tuple[bytes, ElementMap]:
-        """
-        Take a screenshot and overlay Set of Marks (numbered bounding boxes).
-        Returns the annotated image bytes and the active tab's new element map.
-        """
+    def _registry(self, page: Page) -> IdRegistry:
+        self._id_registries = {p: r for p, r in self._id_registries.items() if not p.is_closed()}
+        return self._id_registries.setdefault(page, IdRegistry())
+
+    async def refresh_element_map(self) -> ElementMap:
+        """Re-collect the active tab's elements, keeping stable IDs, without a screenshot."""
         page = self.page
-        screenshot_bytes = await page.screenshot(type="png", style=HIDE_POINTER_STYLE)
         elements = await self.get_interactive_elements()
-
-        annotated, new_map = annotate(screenshot_bytes, elements)
-
+        # Reading order (rows top to bottom, then left to right): new elements are
+        # numbered in it, and the element list reads like the page.
+        elements.sort(key=lambda e: (round(e["y"] / 10), e["x"]))
+        new_map = self._registry(page).assign(elements, page.url)
         # Maps are per tab, so IDs from one tab never resolve against another.
         self._element_maps = {p: m for p, m in self._element_maps.items() if not p.is_closed()}
         self._element_maps[page] = new_map
+        return new_map
 
+    @property
+    def response_mode(self) -> str:
+        """How results report the page: the session's choice, else BROWSER_RESPONSE_MODE."""
+        return self.session.response_mode or config.response_mode
+
+    @property
+    def image_scale(self) -> float:
+        """Image pixels per page pixel in the last screenshot (below 1 when downscaled)."""
+        return self.session.image_scale
+
+    def encode_screenshot(self, screenshot_png: bytes, track_scale: bool = True) -> bytes:
+        """Encode a clean screenshot per the image settings (format, quality, max width)."""
+        data, scale = render(
+            screenshot_png,
+            {},
+            image_format=config.image_format,
+            quality=config.image_quality,
+            max_width=config.image_max_width,
+        )
+        if track_scale:
+            self.session.image_scale = scale
+        return data
+
+    async def screenshot_with_som(self, force_image: bool = False) -> tuple[bytes, ElementMap]:
+        """
+        Collect interactive elements and, when the response mode wants one, take a
+        screenshot with Set of Marks (numbered bounding boxes) drawn over it.
+
+        Returns the encoded image (empty bytes when no image is due) and the
+        active tab's new element map. ``force_image`` always takes the image.
+        """
+        page = self.page
+        # Resolved once: a session switch during the awaits below must not get this scale.
+        session = self.session
+        registry = self._registry(page)
+        previous, previous_url = registry.shown, registry.url
+        new_map = await self.refresh_element_map()
+        url = page.url
+        mode = "image" if force_image else self.response_mode
+        # After a renumbering (a new document) the old map says nothing about this one.
+        send = wants_image(
+            mode, None if registry.was_reset else previous, new_map, previous_url, url
+        )
+        if not send:
+            registry.shown, registry.url = new_map, url
+            logger.debug(f"Collected {len(new_map)} elements without a screenshot ({mode})")
+            return b"", new_map
+
+        # CSS pixels, like the element boxes and click_at, whatever the device scale factor.
+        screenshot_bytes = await page.screenshot(type="png", scale="css", style=HIDE_POINTER_STYLE)
+        data, session.image_scale = render(
+            screenshot_bytes,
+            new_map,
+            image_format=config.image_format,
+            quality=config.image_quality,
+            max_width=config.image_max_width,
+        )
+        # Only now is this the diff baseline, so a failed capture is retried with an image.
+        registry.shown, registry.url = new_map, url
         logger.debug(f"Captured screenshot with {len(new_map)} elements")
-        return annotated, new_map
+        return data, new_map
 
 
 # Global browser manager instance

@@ -76,13 +76,29 @@ touching anything:
   (`network_quiet` over the session's `request_map`), then DOM mutations, all
   bounded by `BROWSER_SETTLE_TIMEOUT`.
 
-- `screenshot_with_som()` is called at the end of nearly every tool. It takes a
-  screenshot, runs `get_interactive_elements()`, draws the numbered boxes (`marks.annotate`, pure image
-  work), and **replaces the active tab's element map** with 1-indexed IDs. Maps are kept
-  per tab (`_element_maps`), so IDs never resolve against another tab.
-- **Element IDs are ephemeral.** They are only valid against the most recent
-  screenshot. Any navigation, click, scroll, or screenshot regenerates the map
-  and renumbers everything.
+- `screenshot_with_som()` is called at the end of nearly every tool. It runs
+  `get_interactive_elements()`, **replaces the active tab's element map** with
+  1-indexed IDs in reading order, and, if the response mode wants an image, takes
+  the screenshot and draws the numbered boxes (`output.render`, which calls `marks.draw_marks` for the drawing). Maps are kept per
+  tab (`_element_maps`), so IDs never resolve against another tab.
+- **Response modes** (`output.py`): `image`/`text`/`diff`/`none`, from
+  `session.response_mode` (set by `set_response_mode`) else `BROWSER_RESPONSE_MODE`.
+  When no image is due, `screenshot_with_som` returns `b""`, `get_screenshot_with_summary`
+  writes a text summary instead and flags the call, and `ImageOmissionMiddleware`
+  (`tools/_summary.py`) drops the empty image from the result. Tools keep returning
+  `tuple[str, Image]` either way. `screenshot()` passes `force_image=True`. Images are
+  encoded per `BROWSER_IMAGE_FORMAT`/`_QUALITY`/`_MAX_WIDTH`; `session.image_scale`
+  records the downscale so `click_at` maps image pixels back to the page.
+- **Element IDs are stable** (`stable_ids.py`, one `IdRegistry` per tab in
+  `_id_registries`). Every collection rebuilds the map, but an element keeps its
+  number while its node (persistent `data-bc-key` tag, same fingerprint) or an
+  identical re-render (same frame, fingerprint and DOM path) is on the page.
+  Numbering restarts only on a new document (per-frame doc token) or a route
+  change where nothing matched, never on a scroll. `resolve_element` re-collects
+  once (`refresh_element_map`) when `locate` fails, so a moved or re-rendered
+  element is still acted on; an ID the tab issued before that is now gone raises
+  `StaleElementError`. `shown_element_map()` is the map last shown to the agent
+  (the diff response mode compares against it, not the refreshed one).
 - **Tools act through `await browser.resolve_element(id)`**, which returns a
   Playwright `Locator` and raises `ElementNotFoundError` / `StaleElementError`
   (both `ElementError`). Tools catch `ElementError` and return
@@ -136,7 +152,10 @@ host, saying whether the token is set. The server-level `instructions` string is
 agent sees describing available tools. It is hand-maintained; update it whenever
 you add, rename, or remove a tool or change its parameters.
 `tests/test_server.py` fails if the `- name(params)` lines drift from the
-registered tools.
+registered tools. Tools register by toolset (`TOOLSET_REGISTRARS`, chosen with
+`BROWSER_TOOLSETS`), and each instructions section belongs to one toolset
+(`SECTION_TOOLSETS`): list a new tool in the section of the toolset whose module
+registers it, or the per-toolset test fails.
 
 **`tools/` — one module per category** (navigation, search, interaction, batch,
 waiting, forms, content, extract, devtools, network, emulate, recording, tabs,
@@ -170,8 +189,9 @@ import time, env changes require a server restart.
 Almost all tests **do not launch a real browser** — everything is mocked. The
 exceptions (marker `browser`, skipped when no browser is available) drive a real
 headless Chromium or installed Chrome against local fixture pages:
-`tests/test_som_real_browser.py` (Set of Marks; run it after any change to
-`elements.py`: mocks cannot tell whether an ID reaches the right element) and
+`tests/test_som_real_browser.py` (Set of Marks and stable IDs; run it after any change
+to `elements.py` or `stable_ids.py`: mocks cannot tell whether an ID reaches the right
+element) and
 `tests/test_features_real_browser.py` (find, act, dialogs, downloads, settling,
 network, extraction, emulation, sessions, CDP attach, HTTP transport, and a
 generated test replayed in a separate Playwright process). Run the second after
@@ -199,7 +219,7 @@ handling, following the existing per-module test files.
 
 ## Conventions
 
-- Python 3.11+. Type hints are required and checked by mypy in **strict** mode
+- Python 3.11.5+. Type hints are required and checked by mypy in **strict** mode
   (`disallow_untyped_defs`, etc.) — annotate fully.
 - Commits follow Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`) and are signed off
   (`git commit -s`, DCO enforced in CI; PR titles are checked too). PRs explain the

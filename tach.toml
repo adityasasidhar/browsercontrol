@@ -8,7 +8,9 @@ paths = [
     "browsercontrol.emulation",
     "browsercontrol.marks",
     "browsercontrol.navigation_policy",
+    "browsercontrol.output",
     "browsercontrol.session",
+    "browsercontrol.stable_ids",
 ]
 cannot_depend_on = ["browsercontrol.server", "browsercontrol.tools"]
 

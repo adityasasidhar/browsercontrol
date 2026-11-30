@@ -1,7 +1,7 @@
 {
   "name": "BrowserControl",
   "description": "MCP tools exposed by the BrowserControl server.",
-  "count": 79,
+  "count": 80,
   "tools": [
     {
       "name": "find",
@@ -122,7 +122,7 @@
       "signature": "act(steps: list[dict[str, Any]], stop_on_error: bool = True)",
       "returns": "text + screenshot",
       "summary": "Run several steps in one call and return one screenshot at the end.",
-      "details": "Element IDs all refer to the screenshot taken BEFORE this call. A step whose element was removed or replaced (e.g. after navigation) fails as stale, so batch steps on the current page and navigate last.\n\nEach step is an object with \"action\" plus its fields: {\"action\": \"click\"|\"double_click\"|\"right_click\"|\"hover\", \"element_id\": 3} {\"action\": \"type\", \"element_id\": 4, \"text\": \"hello\"} {\"action\": \"select\", \"element_id\": 5, \"option\": \"Canada\"} {\"action\": \"check\", \"element_id\": 6, \"checked\": true} {\"action\": \"drag\", \"element_id\": 7, \"target_id\": 8} {\"action\": \"press\", \"key\": \"Enter\"} {\"action\": \"scroll\", \"direction\": \"down\", \"amount\": \"medium\"} {\"action\": \"navigate\", \"url\": \"https://example.com\"} {\"action\": \"wait\", \"seconds\": 1} {\"action\": \"wait_for\", \"text\": \"Saved\"} (or \"selector\")",
+      "details": "Element IDs are stable, so they stay valid while earlier steps change the page, as long as the element is still on it. A step whose element is gone (e.g. after a navigation) fails as stale, so batch steps on the current page and navigate last.\n\nEach step is an object with \"action\" plus its fields: {\"action\": \"click\"|\"double_click\"|\"right_click\"|\"hover\", \"element_id\": 3} {\"action\": \"type\", \"element_id\": 4, \"text\": \"hello\"} {\"action\": \"select\", \"element_id\": 5, \"option\": \"Canada\"} {\"action\": \"check\", \"element_id\": 6, \"checked\": true} {\"action\": \"drag\", \"element_id\": 7, \"target_id\": 8} {\"action\": \"press\", \"key\": \"Enter\"} {\"action\": \"scroll\", \"direction\": \"down\", \"amount\": \"medium\"} {\"action\": \"navigate\", \"url\": \"https://example.com\"} {\"action\": \"wait\", \"seconds\": 1} {\"action\": \"wait_for\", \"text\": \"Saved\"} (or \"selector\")",
       "params": [
         {
           "name": "steps",
@@ -166,22 +166,22 @@
       "url": "/reference/interaction#click_at",
       "signature": "click_at(x: int, y: int)",
       "returns": "text + screenshot",
-      "summary": "Click at specific x,y coordinates.",
-      "details": "",
+      "summary": "Click at specific x,y coordinates, measured on the latest viewport screenshot.",
+      "details": "Not for coordinates from a full-page screenshot: those start at the top of the document, not the viewport.\n\nIf screenshots are downscaled (BROWSER_IMAGE_MAX_WIDTH), the coordinates are mapped back to the page, so read them straight off the image.",
       "params": [
         {
           "name": "x",
           "type": "int",
           "required": true,
           "default": null,
-          "description": "X coordinate"
+          "description": "X coordinate in screenshot pixels"
         },
         {
           "name": "y",
           "type": "int",
           "required": true,
           "default": null,
-          "description": "Y coordinate"
+          "description": "Y coordinate in screenshot pixels"
         }
       ]
     },
@@ -733,6 +733,25 @@
           "required": false,
           "default": false,
           "description": "If True, capture the full scrollable page."
+        }
+      ]
+    },
+    {
+      "name": "set_response_mode",
+      "category": "Content",
+      "page": "content",
+      "url": "/reference/content#set_response_mode",
+      "signature": "set_response_mode(mode: str)",
+      "returns": "text",
+      "summary": "Choose how much each tool result shows, to save tokens. Applies to this session.",
+      "details": "Modes: - image: annotated screenshot plus element list (default). - text: element list and URL only, no image. Cheapest way to work on forms and text pages. - diff: a new screenshot only on a new page or when most elements changed; otherwise only the changes: new elements (+) and gone ones (-). The rest keep their IDs. - none: just an element count. Call screenshot() to look.\n\nscreenshot() always returns an image, whatever the mode.",
+      "params": [
+        {
+          "name": "mode",
+          "type": "str",
+          "required": true,
+          "default": null,
+          "description": "One of \"image\", \"text\", \"diff\", \"none\", or \"default\" for the\nserver's BROWSER_RESPONSE_MODE."
         }
       ]
     },

@@ -21,7 +21,7 @@
 <p align="center">
   <a href="https://adityasasidhar.github.io/browsercontrol/"><b>Documentation</b></a> ·
   <a href="https://adityasasidhar.github.io/browsercontrol/guide/quickstart">Quickstart</a> ·
-  <a href="https://adityasasidhar.github.io/browsercontrol/reference/">All 79 tools</a> ·
+  <a href="https://adityasasidhar.github.io/browsercontrol/reference/">All 80 tools</a> ·
   <a href="https://adityasasidhar.github.io/browsercontrol/recipes/">Recipes</a> ·
   <a href="https://registry.modelcontextprotocol.io/v0/servers?search=io.github.adityasasidhar/browsercontrol">MCP Registry</a> ·
   <a href="https://github.com/adityasasidhar/browsercontrol/blob/main/README.es-ES.md">Español</a>
@@ -126,7 +126,7 @@ This is called [Set of Marks](https://adityasasidhar.github.io/browsercontrol/co
 | **Test edge cases** | Fake or block API responses, slow the network, go offline, and emulate phones, locations, timezones, and dark mode. |
 | **Record** | Save Playwright traces, and turn what the agent did into a runnable Playwright test. |
 
-See [all 79 tools](https://adityasasidhar.github.io/browsercontrol/reference/), with every parameter.
+See [all 80 tools](https://adityasasidhar.github.io/browsercontrol/reference/), with every parameter.
 
 ## Common setups
 
@@ -162,6 +162,12 @@ Isolation needs a token per client: clients on the current MCP protocol are told
 
 ```bash
 BROWSER_AUTH_TOKEN="$(openssl rand -hex 32)" uvx browsercontrol --transport http
+```
+
+**Spend fewer tokens.** Screenshots are most of an agent's token bill. Send smaller ones, offer only the everyday tools, or have the agent call `set_response_mode("diff")` to get a screenshot only when the page changes:
+
+```json
+"env": { "BROWSER_IMAGE_MAX_WIDTH": "960", "BROWSER_IMAGE_FORMAT": "webp", "BROWSER_TOOLSETS": "core" }
 ```
 
 Every setting is listed in [Configuration](https://adityasasidhar.github.io/browsercontrol/reference/configuration).

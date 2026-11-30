@@ -528,22 +528,17 @@ class TestElementMapping:
         """Test screenshot with SoM annotations."""
         mock_page.screenshot.return_value = b"fake_image_data"
         mgr = self._manager(mock_page)
+        render = MagicMock(return_value=(b"annotated_image", 1.0))
 
         with (
             patch("browsercontrol.browser.collect_elements", AsyncMock(return_value=[])),
-            patch("browsercontrol.marks.PILImage") as mock_pil,
+            patch("browsercontrol.browser.render", render),
         ):
-            mock_img = MagicMock()
-            mock_pil.open.return_value = mock_img
-            mock_img.size = (800, 600)
-            mock_img_bytes = MagicMock()
-            mock_img_bytes.getvalue.return_value = b"annotated_image"
-
-            with patch("browsercontrol.marks.BytesIO", return_value=mock_img_bytes):
-                screenshot_bytes, elem_map = await mgr.screenshot_with_som()
+            screenshot_bytes, elem_map = await mgr.screenshot_with_som()
 
         assert screenshot_bytes == b"annotated_image"
         assert elem_map == {}
+        assert render.call_args.args[0] == b"fake_image_data"
 
     @pytest.mark.asyncio
     async def test_element_maps_are_kept_per_tab(self, mock_page, page_factory):
@@ -557,9 +552,7 @@ class TestElementMapping:
 
         with (
             patch("browsercontrol.browser.collect_elements", AsyncMock(return_value=elements)),
-            patch("browsercontrol.marks.PILImage"),
-            patch("browsercontrol.marks.ImageDraw"),
-            patch("browsercontrol.marks._draw_mark"),
+            patch("browsercontrol.browser.render", MagicMock(return_value=(b"img", 1.0))),
         ):
             await mgr.screenshot_with_som()
 

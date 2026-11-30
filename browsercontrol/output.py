@@ -1,0 +1,111 @@
+"""What a tool result carries back to the agent: the annotated image and how much of it.
+
+Holds image encoding (format, quality, downscaling) and the
+response-mode decision of whether a result needs an image at all. Images are the
+expensive part of every tool result, so the agent can trade them for text.
+"""
+
+import logging
+from io import BytesIO
+from typing import Any
+
+from PIL import Image as PILImage
+
+from browsercontrol.config import IMAGE_FORMATS, RESPONSE_MODES  # noqa: F401 (re-exported)
+from browsercontrol.elements import ElementMap
+from browsercontrol.marks import draw_marks
+
+logger = logging.getLogger(__name__)
+
+
+# Response modes (config.RESPONSE_MODES):
+# image: annotated screenshot plus element list (the default).
+# text: element list only, no image.
+# diff: an image only when the page changed a lot; otherwise the element list with changes marked.
+# none: no image and no element list, just a count; call screenshot() to look.
+
+# In diff mode, a new image is sent once this share of elements appeared or disappeared.
+DIFF_IMAGE_THRESHOLD = 0.5
+
+
+def downscale(img: PILImage.Image, max_width: int) -> tuple[PILImage.Image, float]:
+    """Shrink an image to at most ``max_width`` pixels wide. Returns it and the scale applied."""
+    if max_width <= 0 or img.width <= max_width:
+        return img, 1.0
+    scale = max_width / img.width
+    size = (max_width, max(1, round(img.height * scale)))
+    return img.resize(size, PILImage.Resampling.LANCZOS), scale
+
+
+def encode(img: PILImage.Image, image_format: str, quality: int) -> bytes:
+    """Encode an image as png, jpeg, or webp."""
+    output = BytesIO()
+    if image_format == "png":
+        img.save(output, format="PNG", optimize=True)
+    else:
+        # JPEG has no alpha channel; WebP keeps one but RGB is smaller for screenshots.
+        img.convert("RGB").save(output, format=image_format.upper(), quality=quality)
+    return output.getvalue()
+
+
+def render(
+    screenshot_png: bytes,
+    elem_map: ElementMap,
+    *,
+    image_format: str,
+    quality: int,
+    max_width: int,
+) -> tuple[bytes, float]:
+    """Downscale a screenshot, draw its marks, and encode it.
+
+    Marks are drawn after downscaling so the labels keep a legible size. Returns
+    the encoded image and the scale from page pixels to image pixels.
+    """
+    img, scale = downscale(PILImage.open(BytesIO(screenshot_png)), max_width)
+    img = draw_marks(img, elem_map, scale)
+    return encode(img, image_format, quality), scale
+
+
+def element_label(elem: dict[str, Any]) -> str:
+    """One-line description of an element: tag, input type, disabled state, and text."""
+    tag = elem.get("tag", "unknown")
+    elem_type = elem.get("type", "")
+    # Show the input type so checkboxes, radios and file inputs are
+    # distinguishable instead of all rendering as a bare "input".
+    label = f"{tag}[{elem_type}]" if elem_type and elem_type != tag else str(tag)
+    if elem.get("disabled"):
+        label += " (disabled)"
+    # Collapse whitespace so multi-line text (e.g. a <select>'s options)
+    # cannot break the one-line-per-element format.
+    text = " ".join((elem.get("text") or "").split())[:40]
+    return f"{label} - {text}" if text else label
+
+
+def diff_elements(previous: ElementMap, current: ElementMap) -> tuple[set[int], list[str]]:
+    """Compare two element maps of one tab by their stable IDs.
+
+    Returns the IDs in ``current`` that are new, and a ``[id] label`` line for
+    each element of ``previous`` that is gone.
+    """
+    added = set(current) - set(previous)
+    removed = [f"[{eid}] {element_label(e)}" for eid, e in previous.items() if eid not in current]
+    return added, removed
+
+
+def wants_image(
+    mode: str,
+    previous: ElementMap | None,
+    current: ElementMap,
+    previous_url: str | None,
+    url: str,
+) -> bool:
+    """Whether a result in ``mode`` should carry a new screenshot."""
+    if mode == "image":
+        return True
+    if mode != "diff":
+        return False
+    if previous is None or previous_url != url:
+        return True
+    added, removed = diff_elements(previous, current)
+    changed = len(added) + len(removed)
+    return changed > DIFF_IMAGE_THRESHOLD * max(len(previous), len(current), 1)
