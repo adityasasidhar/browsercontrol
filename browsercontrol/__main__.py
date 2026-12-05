@@ -5,6 +5,7 @@ Usage:
     browsercontrol                                   # stdio (default)
     browsercontrol --transport http --port 8000      # Streamable HTTP at /mcp
     python -m browsercontrol --transport http
+    browsercontrol --install-browser [--with-deps]   # download Chromium now, then exit
 """
 
 import argparse
@@ -35,7 +36,21 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=config.isolate_clients,
         help="give every MCP client its own isolated browser session",
     )
-    return parser.parse_args(argv)
+    parser.add_argument(
+        "--install-browser",
+        action="store_true",
+        help="download Playwright's Chromium and exit, so the first tool call doesn't have to",
+    )
+    parser.add_argument(
+        "--with-deps",
+        action="store_true",
+        help="with --install-browser, also install Chromium's system libraries (Linux, may "
+        "need sudo)",
+    )
+    args = parser.parse_args(argv)
+    if args.with_deps and not args.install_browser:
+        parser.error("--with-deps only works together with --install-browser")
+    return args
 
 
 def _is_loopback(host: str) -> bool:
@@ -79,6 +94,10 @@ ISOLATION_WARNING = (
 def main(argv: list[str] | None = None) -> None:
     """Run the MCP server."""
     args = parse_args(argv)
+    if args.install_browser:
+        from browsercontrol.installer import install_browser_cli
+
+        raise SystemExit(install_browser_cli(with_deps=args.with_deps))
     config.isolate_clients = args.isolate_clients
 
     from browsercontrol.server import mcp

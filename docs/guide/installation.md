@@ -60,18 +60,22 @@ On first launch BrowserControl looks for a browser in this order:
 
 With [`BROWSER_EXTENSION_PATH`](/reference/configuration#browser_extension_path) set, automatic selection uses Playwright's Chromium, since extensions need it.
 
-To download Chromium ahead of time, run this in an environment that has Playwright (prefix with `uv run` inside a uv project):
+The download is automatic, but it happens during the first tool call and can take a few minutes, which some clients will time out on. To do it ahead of time, run:
 
 ```bash
-python -m playwright install chromium
+uvx browsercontrol --install-browser
 ```
+
+If you installed with pip or uv, use `browsercontrol --install-browser` instead. `python -m playwright install chromium` does the same thing.
 
 ::: details Linux needs extra libraries?
 Chromium depends on system libraries that minimal Linux images often lack. Install them with:
 
 ```bash
-python -m playwright install chromium --with-deps
+uvx browsercontrol --install-browser --with-deps
 ```
+
+Use `browsercontrol --install-browser --with-deps` if you installed it with pip or uv. This may need `sudo`. `python -m playwright install chromium --with-deps` is equivalent.
 
 If Playwright has no Chromium build for your distribution, point `BROWSER_EXECUTABLE_PATH` at a Chrome or Chromium you already have. See [Troubleshooting](/help/troubleshooting#chromium-won-t-launch).
 :::

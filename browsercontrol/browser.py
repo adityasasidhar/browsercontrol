@@ -24,6 +24,7 @@ from browsercontrol.elements import (
     collect_elements,
     locate,
 )
+from browsercontrol.installer import install_chromium
 from browsercontrol.output import render, wants_image
 from browsercontrol.pointer import HIDE_POINTER_STYLE
 from browsercontrol.session import Session, attach_page_listeners, network_quiet
@@ -281,39 +282,8 @@ class BrowserManager:
         return self._started and self._sessions[DEFAULT_SESSION].context is not None
 
     async def _install_chromium(self) -> None:
-        """Install Chromium browser using Playwright."""
-        import asyncio
-        import sys
-
-        logger.info("Installing Chromium browser (one-time setup)...")
-
-        try:
-            # Use playwright install command
-            process = await asyncio.create_subprocess_exec(
-                sys.executable,
-                "-m",
-                "playwright",
-                "install",
-                "chromium",
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
-            )
-
-            try:
-                _, stderr = await asyncio.wait_for(process.communicate(), timeout=300)
-                if process.returncode == 0:
-                    logger.info("Chromium installed successfully!")
-                else:
-                    logger.warning(f"Chromium installation output: {stderr.decode('utf-8')}")
-            except TimeoutError:
-                process.kill()
-                logger.error(
-                    "Chromium installation timed out. Please run: playwright install chromium"
-                )
-
-        except Exception as e:
-            logger.error(f"Failed to install Chromium: {e}")
-            logger.info("Please run manually: playwright install chromium")
+        """Download Playwright's Chromium; raises ``BrowserInstallError`` on failure."""
+        await install_chromium()
 
     async def _launch_context(
         self, chromium: BrowserType, launch_kwargs: dict[str, Any]

@@ -82,9 +82,12 @@ $env:BROWSER_HEADLESS = "true"; browsercontrol
 
 ```text
 browsercontrol [--transport {stdio,http,sse}] [--host HOST] [--port PORT] [--isolate-clients]
+browsercontrol --install-browser [--with-deps]
 ```
 
 Flags override the matching environment variables. Run `browsercontrol --help` for the list.
+
+`--install-browser` downloads Playwright's Chromium and exits without starting the server. Run it once so the first tool call doesn't have to wait for the download. `--with-deps` also installs Chromium's system libraries on Linux, which may need `sudo`.
 
 ## Browser
 

@@ -33,17 +33,21 @@ Only one BrowserControl can use a browser profile at a time. If two clients each
 
 ### Chromium won't launch {#chromium-won-t-launch}
 
-BrowserControl downloads Chromium if it can't find a browser. If that fails, install it yourself:
+BrowserControl downloads Chromium if it can't find a browser. If that fails, the error shows the installer's output and the command to run. To install it yourself:
 
 ```bash
-python -m playwright install chromium
+uvx browsercontrol --install-browser
 ```
 
-On Linux, add the system libraries Chromium needs:
+On Linux, add the system libraries Chromium needs (this may need `sudo`):
 
 ```bash
-python -m playwright install chromium --with-deps
+uvx browsercontrol --install-browser --with-deps
 ```
+
+If you installed with pip or uv, drop `uvx` and run `browsercontrol` directly.
+
+If the first tool call times out in your client while Chromium downloads, run the first command once and try again.
 
 If Playwright has no build for your distribution, point BrowserControl at a browser you have:
 
