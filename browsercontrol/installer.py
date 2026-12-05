@@ -1,7 +1,10 @@
 """Download Playwright's Chromium, on first launch or ahead of time with ``--install-browser``."""
 
 import asyncio
+import contextlib
 import logging
+import os
+import signal
 import subprocess  # nosec B404
 import sys
 
@@ -9,6 +12,7 @@ logger = logging.getLogger("browsercontrol")
 
 INSTALL_TIMEOUT_SECONDS = 300
 OUTPUT_TAIL_LINES = 15
+KILL_GRACE_SECONDS = 5
 
 
 class BrowserInstallError(RuntimeError):
@@ -41,6 +45,21 @@ def _tail(output: str) -> str:
     return "\n".join(lines[-OUTPUT_TAIL_LINES:])
 
 
+def _kill_tree(process: "asyncio.subprocess.Process") -> None:
+    """Kill the installer and the Node driver it spawned, which holds its output pipe."""
+    if sys.platform != "win32":
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(process.pid, signal.SIGKILL)
+            return
+    with contextlib.suppress(ProcessLookupError):
+        process.kill()
+
+
+async def _collect(stream: asyncio.StreamReader, chunks: list[bytes]) -> None:
+    while chunk := await stream.read(4096):
+        chunks.append(chunk)
+
+
 async def install_chromium(with_deps: bool = False) -> None:
     """Run ``playwright install chromium``; raise ``BrowserInstallError`` if it fails."""
     logger.info("Installing Chromium browser (one-time setup, can take a few minutes)...")
@@ -49,23 +68,35 @@ async def install_chromium(with_deps: bool = False) -> None:
             *_command(with_deps),
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.STDOUT,
+            # Own process group, so a timeout can kill the Node driver too.
+            start_new_session=sys.platform != "win32",
         )
     except OSError as exc:
         raise BrowserInstallError(
             f"Could not start the Chromium installer: {exc}. {manual_install_hint()}"
         ) from exc
 
+    assert process.stdout is not None  # nosec B101 - PIPE was requested above
+    chunks: list[bytes] = []
+    reader = asyncio.create_task(_collect(process.stdout, chunks))
     try:
-        stdout, _ = await asyncio.wait_for(process.communicate(), timeout=INSTALL_TIMEOUT_SECONDS)
+        await asyncio.wait_for(asyncio.shield(process.wait()), timeout=INSTALL_TIMEOUT_SECONDS)
     except TimeoutError as exc:
-        process.kill()
-        await process.wait()
+        _kill_tree(process)
+        reader.cancel()
+        with contextlib.suppress(asyncio.CancelledError, TimeoutError):
+            await asyncio.wait_for(process.wait(), timeout=KILL_GRACE_SECONDS)
         raise BrowserInstallError(
-            f"Installing Chromium timed out after {INSTALL_TIMEOUT_SECONDS}s. "
+            f"Installing Chromium timed out after {INSTALL_TIMEOUT_SECONDS}s.\n"
+            f"{_tail(b''.join(chunks).decode('utf-8', errors='replace'))}\n"
             f"{manual_install_hint()}"
         ) from exc
+    # The process has exited; its pipe closes with it unless a child kept it open.
+    with contextlib.suppress(TimeoutError):
+        await asyncio.wait_for(reader, timeout=KILL_GRACE_SECONDS)
+    reader.cancel()
 
-    output = _tail(stdout.decode("utf-8", errors="replace"))
+    output = _tail(b"".join(chunks).decode("utf-8", errors="replace"))
     if process.returncode != 0:
         raise BrowserInstallError(
             f"Installing Chromium failed (exit code {process.returncode}).\n{output}\n"

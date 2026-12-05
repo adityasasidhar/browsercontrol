@@ -1,5 +1,6 @@
 """Chromium download: failure reporting and the --install-browser flag."""
 
+import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -9,12 +10,25 @@ from browsercontrol.__main__ import main, parse_args
 from browsercontrol.installer import BrowserInstallError, install_chromium
 
 
-def _process(returncode: int, output: bytes = b"") -> MagicMock:
+def _process(returncode: int, output: bytes = b"", hang: bool = False) -> MagicMock:
+    stream = asyncio.StreamReader()
+    stream.feed_data(output)
     process = MagicMock()
     process.returncode = returncode
-    process.communicate = AsyncMock(return_value=(output, None))
-    process.kill = MagicMock()
-    process.wait = AsyncMock()
+    process.pid = 4242
+    process.stdout = stream
+    if hang:
+        gate = asyncio.Event()
+
+        async def wait() -> int:
+            await gate.wait()
+            return returncode
+
+        process.wait = wait
+        process.release = gate.set
+    else:
+        stream.feed_eof()
+        process.wait = AsyncMock(return_value=returncode)
     return process
 
 
@@ -47,13 +61,31 @@ class TestInstallChromium:
         assert "line 199" in str(info.value)
         assert "line 10\n" not in str(info.value)
 
-    async def test_timeout_kills_the_installer(self):
-        process = _process(0)
-        process.communicate = AsyncMock(side_effect=TimeoutError)
-        with patch("asyncio.create_subprocess_exec", AsyncMock(return_value=process)):
-            with pytest.raises(BrowserInstallError, match="timed out"):
+    async def test_timeout_kills_the_process_group_and_keeps_the_output(self):
+        process = _process(0, b"Error: download stalled at 12%\n", hang=True)
+
+        def killed(*_: object) -> None:
+            process.release()
+
+        with (
+            patch("asyncio.create_subprocess_exec", AsyncMock(return_value=process)),
+            patch.object(installer, "INSTALL_TIMEOUT_SECONDS", 0.05),
+            patch.object(installer, "_kill_tree", side_effect=killed) as kill,
+        ):
+            with pytest.raises(BrowserInstallError, match="timed out") as info:
                 await install_chromium()
-        process.kill.assert_called_once()
+        kill.assert_called_once_with(process)
+        assert "download stalled at 12%" in str(info.value)
+
+    def test_kill_tree_signals_the_group_on_posix(self):
+        process = MagicMock(pid=4242)
+        with (
+            patch.object(installer.sys, "platform", "linux"),
+            patch("os.killpg") as killpg,
+        ):
+            installer._kill_tree(process)
+        killpg.assert_called_once_with(4242, installer.signal.SIGKILL)
+        process.kill.assert_not_called()
 
     async def test_cannot_spawn(self):
         with patch("asyncio.create_subprocess_exec", AsyncMock(side_effect=OSError("nope"))):

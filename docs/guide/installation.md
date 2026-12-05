@@ -72,10 +72,10 @@ If you installed with pip or uv, use `browsercontrol --install-browser` instead.
 Chromium depends on system libraries that minimal Linux images often lack. Install them with:
 
 ```bash
-browsercontrol --install-browser --with-deps
+uvx browsercontrol --install-browser --with-deps
 ```
 
-This may need `sudo`. `python -m playwright install chromium --with-deps` is equivalent.
+Use `browsercontrol --install-browser --with-deps` if you installed it with pip or uv. This may need `sudo`. `python -m playwright install chromium --with-deps` is equivalent.
 
 If Playwright has no Chromium build for your distribution, point `BROWSER_EXECUTABLE_PATH` at a Chrome or Chromium you already have. See [Troubleshooting](/help/troubleshooting#chromium-won-t-launch).
 :::

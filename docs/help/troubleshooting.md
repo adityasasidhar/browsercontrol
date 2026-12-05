@@ -36,14 +36,16 @@ Only one BrowserControl can use a browser profile at a time. If two clients each
 BrowserControl downloads Chromium if it can't find a browser. If that fails, the error shows the installer's output and the command to run. To install it yourself:
 
 ```bash
-browsercontrol --install-browser
+uvx browsercontrol --install-browser
 ```
 
 On Linux, add the system libraries Chromium needs (this may need `sudo`):
 
 ```bash
-browsercontrol --install-browser --with-deps
+uvx browsercontrol --install-browser --with-deps
 ```
+
+If you installed with pip or uv, drop `uvx` and run `browsercontrol` directly.
 
 If the first tool call times out in your client while Chromium downloads, run the first command once and try again.
 
