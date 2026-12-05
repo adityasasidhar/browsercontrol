@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `browsercontrol --install-browser` downloads Chromium ahead of time and exits, so the first tool
+  call no longer waits for the download. `--with-deps` also installs the system libraries on Linux.
+
+### Changed
+
+- When the automatic Chromium download fails, the error now carries the installer's output and the
+  command to run yourself, instead of Playwright's generic "Executable doesn't exist" message.
+
 ## [0.5.0] - 2026-11-27
 
 ### Added

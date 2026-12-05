@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from browsercontrol.browser import BrowserManager, current_client
+from browsercontrol.installer import BrowserInstallError
 
 
 class TestBrowserLifecycle:
@@ -180,6 +181,27 @@ class TestBrowserLifecycle:
             browser_mgr._install_chromium = AsyncMock()
             with pytest.raises(Exception, match="Executable doesn't exist"):
                 await browser_mgr.start()
+
+    @pytest.mark.asyncio
+    async def test_failed_install_raises_the_install_error(
+        self, mock_playwright, mock_context, mock_page
+    ):
+        """A failed download surfaces its own reason, not Playwright's generic message."""
+        missing_exc = Exception("Executable doesn't exist at /path/to/chromium")
+        mock_playwright.chromium.launch_persistent_context.side_effect = [
+            missing_exc,
+            Exception("Chromium distribution 'chrome' is not found at /path/to/chrome"),
+        ]
+
+        with patch("browsercontrol.browser.async_playwright") as pw_patch:
+            pw_patch.return_value.start = AsyncMock(return_value=mock_playwright)
+            browser_mgr = BrowserManager()
+            with patch(
+                "browsercontrol.browser.install_chromium",
+                AsyncMock(side_effect=BrowserInstallError("no space left on device")),
+            ):
+                with pytest.raises(BrowserInstallError, match="no space left on device"):
+                    await browser_mgr.start()
 
     @pytest.mark.asyncio
     async def test_non_missing_browser_error_does_not_install(
