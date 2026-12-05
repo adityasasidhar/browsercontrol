@@ -1,6 +1,7 @@
 """Chromium download: failure reporting and the --install-browser flag."""
 
 import asyncio
+import sys
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -77,6 +78,7 @@ class TestInstallChromium:
         kill.assert_called_once_with(process)
         assert "download stalled at 12%" in str(info.value)
 
+    @pytest.mark.skipif(sys.platform == "win32", reason="process groups are POSIX-only")
     def test_kill_tree_signals_the_group_on_posix(self):
         process = MagicMock(pid=4242)
         with (
