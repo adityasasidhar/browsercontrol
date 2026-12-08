@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-08
+
+### Security
+
+- CDP URLs are masked wherever they are shown: the attach log line, connection errors, and the
+  `connect_to_chrome` and `list_sessions` results. Hosted CDP endpoints usually carry an API key
+  in the query string or as `user:key@host`, which used to be printed as given. A key in the URL
+  path is not masked.
+
 ### Added
 
 - `browsercontrol --install-browser` downloads Chromium ahead of time and exits, so the first tool
@@ -179,7 +188,8 @@ All notable changes to this project are documented here. The format follows
 - Form tool semantics, viewport validation and element labels.
 - Upgraded Pillow to 12.3.0 for security advisories.
 
-[Unreleased]: https://github.com/adityasasidhar/browsercontrol/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/adityasasidhar/browsercontrol/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/adityasasidhar/browsercontrol/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/adityasasidhar/browsercontrol/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/adityasasidhar/browsercontrol/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/adityasasidhar/browsercontrol/compare/v0.3.0...v0.3.1
