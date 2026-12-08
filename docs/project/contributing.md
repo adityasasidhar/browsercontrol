@@ -103,3 +103,11 @@ git push origin vX.Y.Z
 ```
 
 The tag must match `project.version` in `pyproject.toml`, and the workflow refuses a version that already exists on PyPI.
+
+### Weekly automatic release
+
+`.github/workflows/weekly-release.yml` runs every Sunday at 19:00 IST (13:30 UTC). It releases `main` when a `feat:` or `fix:` commit landed since the last `v*` tag: a minor bump if any `feat:` landed, otherwise a patch bump. Weeks with only `chore:`, `ci:`, `docs:` or dependency commits are skipped. A breaking change (`feat!:` or a `BREAKING CHANGE:` footer) is never released automatically; release it by hand as above.
+
+The job bumps every file in the table with `uv version` and `scripts/weekly_release.py apply`, runs lint, mypy and the tests, then pushes a signed-off `chore: release X.Y.Z` commit and tag straight to `main` and starts `release.yml` on the tag. Hand-written `[Unreleased]` changelog entries are kept; if there are none, the `feat:`/`fix:` commit subjects become the entries, so write PR titles as you want them in the changelog.
+
+Run it by hand from the Actions tab (**Weekly release → Run workflow**); tick **dry_run** to see what it would release without pushing anything.
