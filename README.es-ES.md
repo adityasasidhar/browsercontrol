@@ -1,34 +1,39 @@
 <p align="center">
-  <img alt="BrowserControl" src="https://raw.githubusercontent.com/adityasasidhar/browsercontrol/main/assets/logo-main.png" width="120"/>
+  <img alt="BrowserControl: una mascota con forma de ordenador retro sonriente entre dos páginas web cuyos botones y campos llevan recuadros rojos numerados" src="https://raw.githubusercontent.com/adityasasidhar/browsercontrol/main/assets/banner.png" width="100%"/>
 </p>
 
-<h1 align="center">BrowserControl</h1>
+<h3 align="center">Un navegador real para tu agente de IA</h3>
 
 <p align="center">
-  <b>Un navegador real para tu agente de IA. Ve la página y hace clic por número.</b>
+  Automatización de navegador con Set of Marks · servidor MCP · <b>80 herramientas</b>
 </p>
 
 <p align="center">
-  <a href="https://pypi.org/project/browsercontrol/"><img src="https://img.shields.io/pypi/v/browsercontrol" alt="PyPI"></a>
+  <a href="https://pypi.org/project/browsercontrol/"><img src="https://img.shields.io/pypi/v/browsercontrol?label=pypi&color=ef4444" alt="PyPI"></a>
   <a href="https://pypi.org/project/browsercontrol/"><img src="https://img.shields.io/pypi/pyversions/browsercontrol" alt="Python"></a>
   <a href="https://pepy.tech/projects/browsercontrol"><img src="https://static.pepy.tech/badge/browsercontrol" alt="Total downloads"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/adityasasidhar/browsercontrol" alt="Licencia MIT"></a>
+  <br>
+  <a href="https://adityasasidhar.github.io/browsercontrol/"><img src="https://img.shields.io/badge/docs-en_inglés-7c5cff?logo=readthedocs&logoColor=white" alt="Documentación"></a>
+  <a href="https://adityasasidhar.github.io/browsercontrol/reference/"><img src="https://img.shields.io/badge/MCP-80_herramientas-7c5cff?logo=modelcontextprotocol&logoColor=white" alt="80 herramientas MCP"></a>
+  <a href="https://registry.modelcontextprotocol.io/v0/servers?search=io.github.adityasasidhar/browsercontrol"><img src="https://img.shields.io/badge/Registro_MCP-publicado-555" alt="Registro MCP"></a>
 </p>
 
 <p align="center">
-  <a href="https://adityasasidhar.github.io/browsercontrol/"><b>Documentación</b> (en inglés)</a> ·
   <a href="https://adityasasidhar.github.io/browsercontrol/guide/quickstart">Inicio rápido</a> ·
-  <a href="https://adityasasidhar.github.io/browsercontrol/reference/">Las 80 herramientas</a> ·
   <a href="https://adityasasidhar.github.io/browsercontrol/recipes/">Recetas</a> ·
-  <a href="https://registry.modelcontextprotocol.io/v0/servers?search=io.github.adityasasidhar/browsercontrol">Registro MCP</a> ·
   <a href="README.md">English</a>
 </p>
 
----
+<p align="center">
+  <b>BrowserControl es un servidor <a href="https://modelcontextprotocol.io">MCP</a> que permite a Claude, Codex, Cursor, VS Code o cualquier otro cliente MCP manejar un navegador Chromium real en tu equipo.</b>
+  Después de cada acción, el agente recibe una captura de pantalla con <b>un recuadro numerado sobre cada botón, enlace y campo</b>, y la misma lista en texto.
+  Para pulsar el botón marcado con el 5, llama a <code>click(5)</code>. Sin selectores CSS y sin adivinar coordenadas.
+</p>
 
-BrowserControl es un servidor [MCP](https://modelcontextprotocol.io) que permite a Claude, Cursor, VS Code o cualquier otro cliente MCP usar un navegador Chromium real en tu equipo.
-
-Después de cada acción, el agente recibe una captura de pantalla con **un recuadro numerado sobre cada botón, enlace y campo**, y la misma lista en texto. Para pulsar el botón marcado con el 5, llama a `click(5)`. Sin selectores CSS y sin adivinar coordenadas.
+<p align="center">
+  <b>Funciona en local. Conserva tus sesiones. Sirve en cualquier sitio, incluidos iframes y shadow DOM.</b>
+</p>
 
 <p align="center">
   <picture>

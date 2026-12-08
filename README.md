@@ -1,37 +1,43 @@
 <p align="center">
-  <img alt="BrowserControl" src="https://raw.githubusercontent.com/adityasasidhar/browsercontrol/main/assets/logo-main.png" width="120"/>
+  <img alt="BrowserControl: a smiling retro computer mascot between two web pages whose buttons and fields carry numbered red boxes" src="https://raw.githubusercontent.com/adityasasidhar/browsercontrol/main/assets/banner.png" width="100%"/>
 </p>
 
 <!-- mcp-name: io.github.adityasasidhar/browsercontrol -->
 
-<h1 align="center">BrowserControl</h1>
+<h3 align="center">Give your AI agent a real browser</h3>
 
 <p align="center">
-  <b>A real browser for your AI agent. It sees the page and clicks by number.</b>
+  Set of Marks browser automation · MCP server · <b>80 tools</b>
 </p>
 
 <p align="center">
-  <a href="https://pypi.org/project/browsercontrol/"><img src="https://img.shields.io/pypi/v/browsercontrol" alt="PyPI"></a>
+  <a href="https://pypi.org/project/browsercontrol/"><img src="https://img.shields.io/pypi/v/browsercontrol?label=pypi&color=ef4444" alt="PyPI"></a>
   <a href="https://pypi.org/project/browsercontrol/"><img src="https://img.shields.io/pypi/pyversions/browsercontrol" alt="Python"></a>
   <a href="https://pepy.tech/projects/browsercontrol"><img src="https://static.pepy.tech/badge/browsercontrol" alt="Total downloads"></a>
   <a href="https://github.com/adityasasidhar/browsercontrol/blob/main/LICENSE"><img src="https://img.shields.io/github/license/adityasasidhar/browsercontrol" alt="MIT license"></a>
   <a href="https://glama.ai/mcp/servers/adityasasidhar/browsercontrol"><img src="https://glama.ai/mcp/servers/adityasasidhar/browsercontrol/badges/score.svg" alt="adityasasidhar/browsercontrol MCP server"></a>
+  <br>
+  <a href="https://adityasasidhar.github.io/browsercontrol/"><img src="https://img.shields.io/badge/docs-read_the_guide-7c5cff?logo=readthedocs&logoColor=white" alt="Documentation"></a>
+  <a href="https://adityasasidhar.github.io/browsercontrol/reference/"><img src="https://img.shields.io/badge/MCP-80_tools-7c5cff?logo=modelcontextprotocol&logoColor=white" alt="80 MCP tools"></a>
+  <a href="https://adityasasidhar.github.io/browsercontrol/llms.txt"><img src="https://img.shields.io/badge/llms.txt-for_agents-555?logo=markdown&logoColor=white" alt="llms.txt"></a>
+  <a href="https://registry.modelcontextprotocol.io/v0/servers?search=io.github.adityasasidhar/browsercontrol"><img src="https://img.shields.io/badge/MCP_Registry-listed-555" alt="MCP Registry"></a>
 </p>
 
 <p align="center">
-  <a href="https://adityasasidhar.github.io/browsercontrol/"><b>Documentation</b></a> ·
   <a href="https://adityasasidhar.github.io/browsercontrol/guide/quickstart">Quickstart</a> ·
-  <a href="https://adityasasidhar.github.io/browsercontrol/reference/">All 80 tools</a> ·
   <a href="https://adityasasidhar.github.io/browsercontrol/recipes/">Recipes</a> ·
-  <a href="https://registry.modelcontextprotocol.io/v0/servers?search=io.github.adityasasidhar/browsercontrol">MCP Registry</a> ·
   <a href="https://github.com/adityasasidhar/browsercontrol/blob/main/README.es-ES.md">Español</a>
 </p>
 
----
+<p align="center">
+  <b>BrowserControl is an <a href="https://modelcontextprotocol.io">MCP</a> server that lets Claude, Codex, Cursor, VS Code, or any other MCP client drive a real Chromium browser on your machine.</b>
+  After every action, the agent gets back a screenshot with a <b>numbered box on every button, link, and field</b>, plus the same list as text.
+  To press the button marked 5, it calls <code>click(5)</code>. No CSS selectors, no guessing coordinates.
+</p>
 
-BrowserControl is an [MCP](https://modelcontextprotocol.io) server that lets Claude, Cursor, VS Code, or any other MCP client use a real Chromium browser on your machine.
-
-After every action, the agent gets back a screenshot with a **numbered box on every button, link, and field**, plus the same list as text. To press the button marked 5, it calls `click(5)`. No CSS selectors, no guessing coordinates.
+<p align="center">
+  <b>Runs locally. Keeps your logins. Works on any site, including iframes and shadow DOM.</b>
+</p>
 
 <p align="center">
   <picture>
