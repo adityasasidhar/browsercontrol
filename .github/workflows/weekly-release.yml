@@ -1,0 +1,102 @@
+name: Weekly release
+
+# Every Sunday at 19:00 IST, release main if a feat: or fix: commit landed since
+# the last tag (minor for feat:, else patch; see scripts/weekly_release.py).
+# The job bumps, tests, commits and tags here, then starts release.yml, which
+# publishes. A tag pushed with GITHUB_TOKEN does not trigger workflows, so the
+# release is started with workflow_dispatch instead.
+on:
+  schedule:
+    - cron: "30 13 * * 0" # Sunday 13:30 UTC = 19:00 IST
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Only report what would be released"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: weekly-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Release main if due
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # push the release commit and tag
+      actions: write # start release.yml
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Decide whether a release is due
+        id: plan
+        run: |
+          set -euo pipefail
+          python3 scripts/weekly_release.py plan | tee -a "${GITHUB_OUTPUT}"
+
+      - name: Install uv
+        if: steps.plan.outputs.version != ''
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+        with:
+          version: "latest"
+
+      - name: Bump the version
+        if: steps.plan.outputs.version != ''
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          uv version "${VERSION}"
+          python3 scripts/weekly_release.py apply "${VERSION}"
+          git diff --stat
+
+      - name: Check before pushing
+        if: steps.plan.outputs.version != ''
+        run: |
+          set -euo pipefail
+          uv run ruff check .
+          uv run ruff format --check .
+          uv run mypy browsercontrol/
+          uv run pytest -q
+
+      - name: Commit, tag and push
+        if: steps.plan.outputs.version != '' && !inputs.dry_run
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -s -am "chore: release ${VERSION}"
+          git tag "v${VERSION}"
+          git push --atomic origin HEAD:main "v${VERSION}"
+
+      - name: Start the release workflow
+        if: steps.plan.outputs.version != '' && !inputs.dry_run
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: gh workflow run release.yml --repo "${GITHUB_REPOSITORY}" --ref "v${VERSION}"
+
+      - name: Summary
+        if: always()
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+          REASON: ${{ steps.plan.outputs.reason }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          if [ -z "${VERSION}" ]; then
+            echo "No release: ${REASON}" >> "${GITHUB_STEP_SUMMARY}"
+          elif [ "${DRY_RUN}" = "true" ]; then
+            echo "Dry run: would release ${VERSION} (${REASON})" >> "${GITHUB_STEP_SUMMARY}"
+          else
+            echo "Releasing ${VERSION} (${REASON})" >> "${GITHUB_STEP_SUMMARY}"
+          fi

@@ -3,6 +3,9 @@ name: Release
 on:
   push:
     tags: ["v*"]
+  # weekly-release.yml starts a release this way: a tag it pushes with
+  # GITHUB_TOKEN does not trigger the push event. Run it on a v* tag ref only.
+  workflow_dispatch:
 
 # Least privilege by default; individual jobs widen this where needed.
 permissions:
@@ -33,6 +36,10 @@ jobs:
         id: version
         run: |
           set -euo pipefail
+          if [ "${GITHUB_REF_TYPE}" != "tag" ]; then
+            echo "::error::Run the release on a v* tag, not ${GITHUB_REF_TYPE} ${GITHUB_REF_NAME}."
+            exit 1
+          fi
           tag="${GITHUB_REF_NAME#v}"
           project=$(python3 -c "import tomllib,pathlib; print(tomllib.loads(pathlib.Path('pyproject.toml').read_text())['project']['version'])")
           echo "tag version:     ${tag}"
