@@ -3,6 +3,7 @@ import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import urlsplit, urlunsplit
 
 logger = logging.getLogger(__name__)
 
@@ -246,6 +247,29 @@ class Config:
         config.log_level = os.getenv("LOG_LEVEL", "INFO")
 
         return config
+
+
+def redact_url(url: str) -> str:
+    """``url`` safe to log or show: login details, query values and fragment masked.
+
+    Hosted CDP endpoints usually carry an API key in the query string
+    (``wss://host/?token=...``) or as ``user:key@host``, so a CDP URL is never
+    printed as given.
+    """
+    try:
+        parts = urlsplit(url)
+        netloc = parts.netloc
+        if "@" in netloc:
+            netloc = "***@" + netloc.rsplit("@", 1)[1]
+        query = "&".join(
+            f"{name}=***" if sep else "***"
+            for name, sep, _ in (pair.partition("=") for pair in parts.query.split("&") if pair)
+        )
+        return urlunsplit(
+            (parts.scheme, netloc, parts.path, query, "***" if parts.fragment else "")
+        )
+    except ValueError:
+        return "<unparseable URL>"
 
 
 # Global configuration instance

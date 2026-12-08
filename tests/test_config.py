@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from browsercontrol.config import Config
+from browsercontrol.config import Config, redact_url
 
 
 class TestPathConfig:
@@ -44,3 +44,27 @@ class TestPathConfig:
         monkeypatch.setenv("BROWSER_EXECUTABLE_PATH", "/usr/bin/google-chrome")
 
         assert Config.from_env().executable_path == Path("/usr/bin/google-chrome")
+
+
+class TestRedactUrl:
+    """CDP URLs often carry an API key; redact_url keeps it out of logs and results."""
+
+    @pytest.mark.parametrize(
+        ("url", "expected"),
+        [
+            ("http://localhost:9222", "http://localhost:9222"),
+            ("wss://cdp.example.com/session/1", "wss://cdp.example.com/session/1"),
+            (
+                "wss://cdp.example.com/?token=sk-secret&region=us",
+                "wss://cdp.example.com/?token=***&region=***",
+            ),
+            ("wss://cdp.example.com/?sk-secret", "wss://cdp.example.com/?***"),
+            ("wss://user:sk-secret@cdp.example.com:443/x", "wss://***@cdp.example.com:443/x"),
+            ("wss://cdp.example.com/#sk-secret", "wss://cdp.example.com/#***"),
+        ],
+    )
+    def test_masks_credentials(self, url: str, expected: str) -> None:
+        assert redact_url(url) == expected
+
+    def test_unparseable_url_is_not_echoed(self) -> None:
+        assert "sk-secret" not in redact_url("http://[sk-secret")

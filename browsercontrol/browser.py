@@ -16,7 +16,7 @@ from playwright.async_api import (
     async_playwright,
 )
 
-from browsercontrol.config import config
+from browsercontrol.config import config, redact_url
 from browsercontrol.elements import (
     ElementError,
     ElementMap,
@@ -358,10 +358,13 @@ class BrowserManager:
         """Connect to a running Chrome and use its default (logged-in) context."""
         if self._playwright is None:
             raise RuntimeError("Playwright is not running")
-        logger.info(f"Attaching to Chrome over CDP at {cdp_url}")
-        self._browser = await self._playwright.chromium.connect_over_cdp(
-            cdp_url, timeout=config.timeout_ms
-        )
+        logger.info(f"Attaching to Chrome over CDP at {redact_url(cdp_url)}")
+        try:
+            self._browser = await self._playwright.chromium.connect_over_cdp(
+                cdp_url, timeout=config.timeout_ms
+            )
+        except Exception as e:  # Playwright's message quotes the URL, token and all
+            raise RuntimeError(str(e).replace(cdp_url, redact_url(cdp_url))) from None
         if self._browser.contexts:
             return self._browser.contexts[0]
         return await self._browser.new_context()
