@@ -225,6 +225,23 @@ class TestBrowserLifecycle:
             browser_mgr._install_chromium.assert_not_called()
 
     @pytest.mark.asyncio
+    async def test_cdp_token_is_not_logged_or_raised(self, mock_playwright, caplog):
+        """A hosted CDP URL's API key stays out of the log and the error message."""
+        url = "wss://cdp.example.com/?token=sk-secret"
+        mock_playwright.chromium.connect_over_cdp.side_effect = Exception(
+            f"connect ECONNREFUSED at {url}"
+        )
+        browser_mgr = BrowserManager()
+        browser_mgr._playwright = mock_playwright
+
+        with caplog.at_level("INFO"), pytest.raises(RuntimeError) as excinfo:
+            await browser_mgr._attach_over_cdp(url)
+
+        assert "sk-secret" not in str(excinfo.value)
+        assert "token=***" in str(excinfo.value)
+        assert "sk-secret" not in caplog.text
+
+    @pytest.mark.asyncio
     async def test_configured_executable_is_passed_to_launch(
         self, mock_playwright, mock_context, mock_page
     ):

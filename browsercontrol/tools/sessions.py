@@ -10,7 +10,7 @@ from fastmcp import FastMCP
 from fastmcp.utilities.types import Image
 
 from browsercontrol.browser import browser
-from browsercontrol.config import config
+from browsercontrol.config import config, redact_url
 from browsercontrol.navigation_policy import check_navigation_allowed
 from browsercontrol.tools._summary import get_screenshot_with_summary
 
@@ -116,7 +116,7 @@ def register_session_tools(mcp: FastMCP) -> None:
         for s in browser.list_sessions():
             kind = "isolated" if s["isolated"] else "persistent profile"
             if not s["isolated"] and browser.cdp_url:
-                kind = f"attached Chrome at {browser.cdp_url}"
+                kind = f"attached Chrome at {redact_url(browser.cdp_url)}"
             marker = "  <- current" if s["current"] else ""
             lines.append(f"  {s['name']} ({kind}, {s['tabs']} tab(s)) {s['url']}{marker}")
         return "\n".join(lines)
@@ -206,9 +206,11 @@ def register_session_tools(mcp: FastMCP) -> None:
             await browser.connect_over_cdp(cdp_url)
         except Exception as e:
             logger.error(f"Connect to Chrome failed: {e}")
-            raise RuntimeError(f"Could not attach to Chrome at {cdp_url}: {e}\n\n{CDP_HELP}")
+            raise RuntimeError(
+                f"Could not attach to Chrome at {redact_url(cdp_url)}: {e}\n\n{CDP_HELP}"
+            ) from None
         image, summary = await get_screenshot_with_summary(browser)
-        return f"Attached to Chrome at {cdp_url}\n\n{summary}", image
+        return f"Attached to Chrome at {redact_url(cdp_url)}\n\n{summary}", image
 
     @mcp.tool()
     async def disconnect_chrome() -> tuple[str, Image]:

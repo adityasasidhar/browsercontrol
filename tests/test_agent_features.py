@@ -209,6 +209,21 @@ class TestToolErrors:
             with pytest.raises(RuntimeError, match="--remote-debugging-port"):
                 await connect()
 
+    @pytest.mark.asyncio
+    async def test_connect_result_hides_cdp_token(self, mock_browser_manager: Any) -> None:
+        url = "wss://cdp.example.com/?token=sk-secret"
+        mock_browser_manager.connect_over_cdp = AsyncMock()
+        with patch("browsercontrol.tools.sessions.browser", mock_browser_manager):
+            connect = await _tool(register_session_tools, "connect_to_chrome")
+            text, _ = await connect(cdp_url=url)
+            assert "sk-secret" not in text
+            assert "token=***" in text
+
+            mock_browser_manager.connect_over_cdp = AsyncMock(side_effect=OSError("refused"))
+            with pytest.raises(RuntimeError) as excinfo:
+                await connect(cdp_url=url)
+            assert "sk-secret" not in str(excinfo.value)
+
 
 class TestSessions:
     def test_clients_are_bound_independently(self) -> None:
