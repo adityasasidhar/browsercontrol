@@ -137,7 +137,8 @@ async def test_text_mode_skips_the_screenshot(mock_page: MagicMock) -> None:
     mgr = _manager(mock_page)
     mgr.session.response_mode = "text"
     with patch(
-        "browsercontrol.browser.collect_elements", AsyncMock(return_value=[_elem("a", "x")])
+        "browsercontrol.browser.collect_elements",
+        AsyncMock(return_value=([_elem("a", "x")], "main")),
     ):
         data, elem_map = await mgr.screenshot_with_som()
     assert data == b""
@@ -150,7 +151,7 @@ async def test_force_image_overrides_the_mode(mock_page: MagicMock) -> None:
     mgr = _manager(mock_page)
     mgr.session.response_mode = "none"
     mock_page.screenshot.return_value = _png()
-    with patch("browsercontrol.browser.collect_elements", AsyncMock(return_value=[])):
+    with patch("browsercontrol.browser.collect_elements", AsyncMock(return_value=([], "main"))):
         data, _ = await mgr.screenshot_with_som(force_image=True)
     assert data.startswith(b"\x89PNG")
 
@@ -166,7 +167,7 @@ async def test_diff_mode_sends_an_image_only_when_the_page_changed(mock_page: Ma
     ]
     with patch(
         "browsercontrol.browser.collect_elements",
-        AsyncMock(side_effect=lambda *_: [dict(e) for e in elements]),
+        AsyncMock(side_effect=lambda *_: ([dict(e) for e in elements], "main")),
     ):
         first, _ = await mgr.screenshot_with_som()
         second, _ = await mgr.screenshot_with_som()
@@ -180,7 +181,9 @@ async def test_elements_are_numbered_in_reading_order(mock_page: MagicMock) -> N
     mgr = _manager(mock_page)
     mgr.session.response_mode = "text"
     elements = [_elem("a", "bottom", y=300), _elem("a", "right", x=400), _elem("a", "left")]
-    with patch("browsercontrol.browser.collect_elements", AsyncMock(return_value=elements)):
+    with patch(
+        "browsercontrol.browser.collect_elements", AsyncMock(return_value=(elements, "main"))
+    ):
         _, elem_map = await mgr.screenshot_with_som()
     assert [e["text"] for e in elem_map.values()] == ["left", "right", "bottom"]
 
@@ -190,7 +193,7 @@ async def test_downscaling_records_the_scale(mock_page: MagicMock) -> None:
     mgr = _manager(mock_page)
     mock_page.screenshot.return_value = _png(1280, 720)
     with (
-        patch("browsercontrol.browser.collect_elements", AsyncMock(return_value=[])),
+        patch("browsercontrol.browser.collect_elements", AsyncMock(return_value=([], "main"))),
         patch("browsercontrol.browser.config.image_max_width", 640),
     ):
         await mgr.screenshot_with_som()
@@ -340,7 +343,7 @@ async def test_failed_capture_is_retried_with_an_image(mock_page: MagicMock) -> 
     mock_page.screenshot.side_effect = [RuntimeError("capture failed"), _png()]
     with patch(
         "browsercontrol.browser.collect_elements",
-        AsyncMock(side_effect=lambda *_: [dict(e) for e in elements]),
+        AsyncMock(side_effect=lambda *_: ([dict(e) for e in elements], "main")),
     ):
         with pytest.raises(RuntimeError):
             await mgr.screenshot_with_som()
@@ -353,7 +356,7 @@ async def test_screenshots_are_taken_in_css_pixels(mock_page: MagicMock) -> None
     """Marks and click_at use CSS pixels, so a 2x device must not double the image."""
     mgr = _manager(mock_page)
     mock_page.screenshot.return_value = _png()
-    with patch("browsercontrol.browser.collect_elements", AsyncMock(return_value=[])):
+    with patch("browsercontrol.browser.collect_elements", AsyncMock(return_value=([], "main"))):
         await mgr.screenshot_with_som()
     assert mock_page.screenshot.await_args.kwargs["scale"] == "css"
 
@@ -374,7 +377,7 @@ async def test_scale_goes_to_the_session_that_took_the_screenshot(mock_page: Mag
 
     mock_page.screenshot.side_effect = switch_during_capture
     with (
-        patch("browsercontrol.browser.collect_elements", AsyncMock(return_value=[])),
+        patch("browsercontrol.browser.collect_elements", AsyncMock(return_value=([], "main"))),
         patch("browsercontrol.browser.config.image_max_width", 640),
     ):
         await mgr.screenshot_with_som()

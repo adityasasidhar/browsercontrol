@@ -53,7 +53,7 @@ Returns text and a fresh annotated screenshot.
 | `role` | `str \| None` | `None` | Optional ARIA role to restrict matches to |
 | `nth` | `int` | `1` | Which match to scroll to, 1-based (default 1) |
 
-Searches every frame and open shadow root, including content scrolled out of view, scrolls to a match, and lists every match with the number it has in the new screenshot. A match inside a button maps to the button.
+Searches visible text, form labels, ARIA labels, placeholders, titles, alt text, and non-password field values across frames and open shadow roots. Exact matches come first, including when the exact match is off screen or in another frame. `nth` chooses among the first 50 ranked matches. The result lists up to 15 of these, always including the chosen match and its number when available. A match inside a button maps to the button.
 
 ```text
 → find("Delete account")
@@ -62,7 +62,7 @@ Found 2 match(es) for 'Delete account'; scrolled to match 1.
   2. h2 'Delete account' -> off-screen; find('Delete account', nth=2) scrolls to it
 ```
 
-`find("", role="button")` lists every button on the page.
+Use `find("Billing email", role="textbox")` to find a field by its label or `find("", role="button")` to browse buttons.
 
 ## `scroll` {#scroll}
 

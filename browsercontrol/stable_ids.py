@@ -5,11 +5,11 @@ sees them (``elements.py``). An element gets its old ID back when:
 
 1. its DOM node is still there (same key) and still shows the same content
    (same fingerprint), or
-2. a framework re-rendered it as a new node with the same frame, fingerprint, and
+2. a framework re-rendered it as a new node in the same document with the same fingerprint and
    DOM path, which is the same element as far as the agent can tell.
 
-Anything else gets the next unused number. Numbering restarts at 1 on a new
-document (every collected frame's document token is new), or when the URL changed
+Anything else gets the next unused number. Numbering restarts at 1 when the main
+document changes, or when the URL changed
 and nothing matched (a single-page app's route change), so IDs stay small. It
 never restarts on a scroll: a view of all-new elements in the same document keeps
 counting up, so no number ever names two elements of one page.
@@ -24,12 +24,17 @@ ElementMap = dict[int, dict[str, Any]]
 # (scrolled out and in, re-rendered) gets its number again. Oldest go first.
 MAX_REMEMBERED = 5000
 
-PrintKey = tuple[Any, str, str]
+PrintKey = tuple[Any, str, str, str | None]
 
 
 def print_key(elem: dict[str, Any]) -> PrintKey:
-    """What identifies an element across re-renders: its frame, fingerprint, and DOM path."""
-    return (elem.get("_frame"), str(elem.get("_fp") or ""), str(elem.get("_path") or ""))
+    """Identify an element across re-renders within its document."""
+    return (
+        elem.get("_frame"),
+        str(elem.get("_fp") or ""),
+        str(elem.get("_path") or ""),
+        elem.get("_doc"),
+    )
 
 
 @dataclass
@@ -44,18 +49,18 @@ class IdRegistry:
     # URL at the last screenshot and the map shown with it, for the diff response mode.
     url: str | None = None
     shown: ElementMap | None = None
-    # Whether the last assign() restarted the numbering.
-    was_reset: bool = False
-    # Document tokens seen since the last restart, and the URL of the last assign().
-    docs: set[str] = field(default_factory=set)
+    # Internal refreshes can restart numbering before the agent sees the new IDs.
+    revision: int = 0
+    shown_revision: int = 0
+    main_doc: str | None = None
     assigned_url: str | None = None
 
     def reset(self) -> None:
+        self.revision += 1
         self.next_id = 1
         self.by_key.clear()
         self.by_print.clear()
         self.owners.clear()
-        self.docs.clear()
 
     def _match(self, elements: list[dict[str, Any]]) -> list[int | None]:
         """The remembered ID for each element, or None where it is new."""
@@ -69,7 +74,8 @@ class IdRegistry:
                 continue
             owner = self.owners.get(eid)
             # Same node, different content: a recycled node is a different element.
-            if owner is not None and owner[1][1] == print_key(elem)[1]:
+            pkey = print_key(elem)
+            if owner is not None and owner[1][1] == pkey[1] and owner[1][3] == pkey[3]:
                 ids[i] = eid
                 used.add(eid)
         for i, elem in enumerate(elements):
@@ -82,22 +88,20 @@ class IdRegistry:
                 used.add(eid)
         return ids
 
-    def _is_new_page(self, elements: list[dict[str, Any]], ids: list[int | None], url: str) -> bool:
-        if not self.owners or not elements:
-            return False
-        docs = {str(e["_doc"]) for e in elements if e.get("_doc")}
-        if docs and self.docs and not docs & self.docs:
-            return True
-        return url != self.assigned_url and all(eid is None for eid in ids)
-
-    def assign(self, elements: list[dict[str, Any]], url: str = "") -> ElementMap:
+    def assign(
+        self, elements: list[dict[str, Any]], url: str = "", main_doc: str | None = None
+    ) -> ElementMap:
         """Give each element (in display order) its stable ID. Returns the new element map."""
         ids = self._match(elements)
-        self.was_reset = self._is_new_page(elements, ids, url)
-        if self.was_reset:
+        new_document = (
+            main_doc is not None and self.main_doc is not None and main_doc != self.main_doc
+        )
+        new_route = elements and url != self.assigned_url and all(eid is None for eid in ids)
+        if self.owners and (new_document or new_route):
             self.reset()
             ids = [None] * len(elements)
-        self.docs.update(str(e["_doc"]) for e in elements if e.get("_doc"))
+        if main_doc is not None:
+            self.main_doc = main_doc
         self.assigned_url = url
         result: ElementMap = {}
         for elem, eid in zip(elements, ids, strict=True):

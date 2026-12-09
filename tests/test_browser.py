@@ -552,13 +552,13 @@ class TestElementMapping:
         return mgr
 
     @pytest.mark.asyncio
-    async def test_get_interactive_elements_uses_a_fresh_generation(self, mock_page):
+    async def test_refresh_element_map_uses_a_fresh_generation(self, mock_page):
         """Each collection gets a new generation so data-bc-id values never repeat."""
         mgr = self._manager(mock_page)
-        collect = AsyncMock(return_value=[{"tag": "button"}])
+        collect = AsyncMock(return_value=([], "main"))
         with patch("browsercontrol.browser.collect_elements", collect):
-            assert await mgr.get_interactive_elements() == [{"tag": "button"}]
-            await mgr.get_interactive_elements()
+            await mgr.refresh_element_map()
+            await mgr.refresh_element_map()
 
         assert [c.args for c in collect.await_args_list] == [(mock_page, 1), (mock_page, 2)]
 
@@ -570,7 +570,7 @@ class TestElementMapping:
         render = MagicMock(return_value=(b"annotated_image", 1.0))
 
         with (
-            patch("browsercontrol.browser.collect_elements", AsyncMock(return_value=[])),
+            patch("browsercontrol.browser.collect_elements", AsyncMock(return_value=([], "main"))),
             patch("browsercontrol.browser.render", render),
         ):
             screenshot_bytes, elem_map = await mgr.screenshot_with_som()
@@ -590,7 +590,10 @@ class TestElementMapping:
         ]
 
         with (
-            patch("browsercontrol.browser.collect_elements", AsyncMock(return_value=elements)),
+            patch(
+                "browsercontrol.browser.collect_elements",
+                AsyncMock(return_value=(elements, "main")),
+            ),
             patch("browsercontrol.browser.render", MagicMock(return_value=(b"img", 1.0))),
         ):
             await mgr.screenshot_with_som()

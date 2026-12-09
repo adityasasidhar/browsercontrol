@@ -28,7 +28,7 @@ An element is numbered when it is **interactive**, **in the viewport**, and **no
 
 **Not covered** means the element itself is what you would click at that spot. A control under a cookie banner, modal, or sticky header gets no number. There is one exception: checkboxes, radios, and file inputs that a site makes transparent and replaces with a styled stand-in are still numbered, because they still work.
 
-Detection runs in **every frame**, cross-origin iframes included, and descends into **open shadow roots**. **Disabled** controls are numbered too, drawn grey, and listed as `(disabled)`, so the agent can see that a button exists but needs something first.
+Detection runs in **every frame**, cross-origin iframes included, and descends into **open shadow roots**. The text list uses form labels and ARIA labels to identify fields and icon buttons. **Disabled** controls are numbered too, drawn grey, and listed as `(disabled)`, so the agent can see that a button exists but needs something first.
 
 ## A number stays with its element {#stable-ids}
 
@@ -37,11 +37,11 @@ Every action ends with a fresh map, but numbers are **stable**: an element keeps
 How an element is recognized:
 
 1. **Same node.** The first time BrowserControl sees an element it tags the node. If that node is still there and shows the same content, it keeps its number.
-2. **Same element, new node.** Frameworks often re-render a list by replacing its nodes. A new node in the same frame, with the same content and the same place in the DOM, gets the old number.
+2. **Same element, new node.** Frameworks often re-render a list by replacing its nodes. A new node in the same document, with the same content and the same place in the DOM, gets the old number.
 
 A node that now shows different content (a recycled row in a virtual list) is a different element and gets a new number.
 
-Numbering restarts at 1 on a **new page**: a navigation or reload, or a single-page app route change after which nothing is recognized. Scrolling never restarts it.
+Numbering restarts at 1 on a **new page**: a navigation or reload, or a single-page app route change after which nothing is recognized. Scrolling never restarts it. If navigation happens during an action or batch, the old numbers are stale until BrowserControl shows the new page.
 
 Only elements in view are listed. A number whose element scrolled out of view or left the page is refused as stale until it comes back. Maps are kept per tab, so an ID from one tab never resolves against another.
 

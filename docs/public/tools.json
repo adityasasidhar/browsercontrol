@@ -11,7 +11,7 @@
       "signature": "find(query: str, role: str | None = None, nth: int = 1)",
       "returns": "text + screenshot",
       "summary": "Search the whole page, including content scrolled out of view, and scroll to a match.",
-      "details": "Matches visible text and aria-label/placeholder/title/alt/value. With role (e.g. \"button\", \"link\", \"textbox\", \"heading\", \"checkbox\"), only elements of that role match, and query filters them by name (may be empty). Returns every match with the element ID it maps to in the new screenshot.",
+      "details": "Matches visible text, form labels, ARIA labels, placeholders, titles, alt text, and non-password field values. Exact matches appear before partial matches. With role (e.g. \"button\", \"link\", \"textbox\", \"heading\", \"checkbox\"), query may be empty to list elements of that role. Lists up to 15 of the first 50 matches, including the chosen match, with IDs where available.",
       "params": [
         {
           "name": "query",

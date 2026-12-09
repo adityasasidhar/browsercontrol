@@ -7,7 +7,7 @@ from fastmcp import FastMCP
 from fastmcp.utilities.types import Image
 
 from browsercontrol.browser import browser
-from browsercontrol.elements import ACTION_TIMEOUT_MS, FIND_ATTR
+from browsercontrol.elements import ACTION_TIMEOUT_MS, ELEMENT_LABEL_JS, FIND_ATTR
 from browsercontrol.tools._summary import get_screenshot_with_summary
 
 logger = logging.getLogger(__name__)
@@ -18,8 +18,12 @@ MAX_LISTED = 15
 # Runs in one frame. Tags matching, rendered elements (scrolled away or not)
 # with FIND_ATTR and describes them. Text matches are the deepest elements
 # holding the text; role matches use the element's explicit or implicit role.
-FIND_JS = r"""
+FIND_JS = (
+    r"""
 ({query, role, attr, prefix, limit}) => {
+"""
+    + ELEMENT_LABEL_JS
+    + r"""
     const all = [];
     const walk = root => {
         for (const el of root.querySelectorAll('*')) {
@@ -32,7 +36,6 @@ FIND_JS = r"""
 
     const SKIP = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'HEAD', 'META', 'TITLE',
                           'LINK', 'HTML', 'BODY']);
-    const clean = s => (s || '').replace(/\s+/g, ' ').trim();
     const roleOf = el => {
         const explicit = (el.getAttribute('role') || '').split(' ')[0];
         if (explicit) return explicit;
@@ -54,47 +57,51 @@ FIND_JS = r"""
         }
         return '';
     };
-    const attrs = el => [el.getAttribute('aria-label'), el.getAttribute('placeholder'),
-                         el.getAttribute('title'), el.getAttribute('alt'),
-                         ['INPUT', 'TEXTAREA'].includes(el.tagName) ? el.value : null];
     const rendered = el => {
         const style = getComputedStyle(el);
         if (style.display === 'none' || style.visibility === 'hidden') return false;
         const r = el.getBoundingClientRect();
         return r.width > 0 && r.height > 0;
     };
-    const q = query.toLowerCase();
+    const q = clean(query).toLowerCase();
     const hits = text => !q || text.toLowerCase().includes(q);
 
-    let matches = [];
+    const matches = [];
     for (const el of all) {
         if (SKIP.has(el.tagName)) continue;
-        if (role) {
-            if (roleOf(el) !== role) continue;
-            if (!hits(clean([el.innerText, ...attrs(el)].join(' ')))) continue;
-        } else {
-            if (!q) continue;
-            const inAttrs = hits(clean(attrs(el).join(' ')));
-            // Deepest holder of the text: its own text matches, but no child's does.
-            const text = clean(el.innerText);
-            const inText = hits(text) && !Array.from(el.children).some(c => hits(clean(c.innerText)));
-            if (!inAttrs && !inText) continue;
-        }
-        if (rendered(el)) matches.push(el);
+        const actualRole = roleOf(el);
+        if (role && actualRole !== role) continue;
+        if (!role && !q) continue;
+        const label = controlLabel(el);
+        const text = clean(el.innerText);
+        const value = ['INPUT', 'TEXTAREA'].includes(el.tagName) && el.type !== 'password'
+            ? el.value : '';
+        const names = [label, el.getAttribute('placeholder'), el.getAttribute('title'), value]
+            .map(clean).filter(Boolean);
+        // Without a role filter, prefer the deepest holder of visible text.
+        const textMatches = hits(text) && (role ||
+            !Array.from(el.children).some(child => hits(clean(child.innerText))));
+        if (!textMatches && !names.some(hits)) continue;
+        if (!rendered(el)) continue;
+        const exact = Boolean(q) && (textMatches && text.toLowerCase() === q ||
+            names.some(name => name.toLowerCase() === q));
+        matches.push({el, role: actualRole, text: label || text || names[0] || '', exact});
     }
-    matches = matches.slice(0, limit);
-    return matches.map((el, i) => {
+    matches.sort((a, b) => Number(b.exact) - Number(a.exact));
+    return matches.slice(0, limit).map(({el, role, text, exact}, i) => {
         const tagValue = prefix + i;
         el.setAttribute(attr, tagValue);
         return {
             tag: tagValue,
             name: el.tagName.toLowerCase(),
-            role: roleOf(el),
-            text: clean(el.innerText || attrs(el).find(Boolean) || '').substring(0, 80),
+            role,
+            text: text.substring(0, 80),
+            exact,
         };
     });
 }
 """
+)
 
 # Runs on a match after the screenshot: the SoM ref of the match itself, its
 # closest marked ancestor (across shadow roots), or its first marked descendant,
@@ -126,10 +133,11 @@ def register_search_tools(mcp: FastMCP) -> None:
         """
         Search the whole page, including content scrolled out of view, and scroll to a match.
 
-        Matches visible text and aria-label/placeholder/title/alt/value. With role
-        (e.g. "button", "link", "textbox", "heading", "checkbox"), only elements
-        of that role match, and query filters them by name (may be empty).
-        Returns every match with the element ID it maps to in the new screenshot.
+        Matches visible text, form labels, ARIA labels, placeholders, titles, alt text,
+        and non-password field values. Exact matches appear before partial matches.
+        With role (e.g. "button", "link", "textbox", "heading", "checkbox"), query
+        may be empty to list elements of that role. Lists up to 15 of the first 50
+        matches, including the chosen match, with IDs where available.
 
         Args:
             query: Text to look for (case-insensitive substring)
@@ -159,8 +167,9 @@ def register_search_tools(mcp: FastMCP) -> None:
                     logger.debug(f"find skipped frame {frame.url}: {e}")
                     continue
                 matches += [{**m, "frame": frame} for m in found]
-                if len(matches) >= MAX_MATCHES:
-                    break
+
+            matches.sort(key=lambda match: not match["exact"])
+            matches = matches[:MAX_MATCHES]
 
             what = f"{role} " if role else ""
             what += repr(query) if query else "elements"
@@ -177,7 +186,10 @@ def register_search_tools(mcp: FastMCP) -> None:
             image, summary = await get_screenshot_with_summary(browser)
             ref_to_id = {entry.get("_ref"): eid for eid, entry in browser.get_element_map().items()}
             lines = [f"Found {len(matches)} match(es) for {what}; scrolled to match {nth}."]
-            for i, match in enumerate(matches[:MAX_LISTED], start=1):
+            listed = list(enumerate(matches[:MAX_LISTED], start=1))
+            if nth > MAX_LISTED:
+                listed[-1] = (nth, chosen)
+            for i, match in listed:
                 loc = match["frame"].locator(f'[{FIND_ATTR}="{match["tag"]}"]')
                 try:
                     info = await loc.evaluate(REF_JS)

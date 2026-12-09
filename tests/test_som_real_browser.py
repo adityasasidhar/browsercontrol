@@ -23,6 +23,7 @@ from browsercontrol.browser import BrowserManager
 from browsercontrol.config import config
 from browsercontrol.elements import ElementNotFoundError, StaleElementError, strip_marks
 from browsercontrol.tools import (
+    register_batch_tools,
     register_content_tools,
     register_devtools,
     register_form_tools,
@@ -155,7 +156,8 @@ STABLE_PAGE = """<!doctype html><html><body style="margin:0;font:16px sans-serif
 </script>
 </body></html>"""
 
-OTHER_PAGE = """<!doctype html><body><a href="/">home</a><button>other</button></body>"""
+OTHER_PAGE = """<!doctype html><body><a href="/">home</a>
+<button onclick="this.textContent = 'clicked'">other</button></body>"""
 
 
 @pytest.fixture(scope="module")
@@ -204,7 +206,8 @@ async def tools(manager: BrowserManager) -> AsyncIterator[FastMCP]:
     register_form_tools(mcp)
     register_content_tools(mcp)
     register_devtools(mcp)
-    modules = ("interaction", "forms", "content", "devtools")
+    register_batch_tools(mcp)
+    modules = ("interaction", "forms", "content", "devtools", "batch")
     patches = [patch(f"browsercontrol.tools.{m}.browser", manager) for m in modules]
     for p in patches:
         p.start()
@@ -464,6 +467,21 @@ async def test_new_page_restarts_numbering(manager, server):
     await _load(manager, server, "/stable")
     elem_map = await _load(manager, server, "/other")
     assert sorted(elem_map) == [1, 2]
+
+
+async def test_batch_refuses_reused_ids_until_the_new_page_is_shown(manager, tools, server):
+    old = await _load(manager, server, "/stable")
+    steps = [
+        {"action": "navigate", "url": f"http://127.0.0.1:{server}/other"},
+        {"action": "click", "element_id": _find(old, "beta")},
+        {"action": "click", "element_id": _find(old, "beta")},
+    ]
+    text, _ = await _call(tools, "act", steps=steps, stop_on_error=False)
+    assert text.count("is stale") == 2
+    assert await manager.page.locator("button").inner_text() == "other"
+    new_id = _find(manager.shown_element_map(), "other")
+    await _call(tools, "click", element_id=new_id)
+    assert await manager.page.locator("button").inner_text() == "clicked"
 
 
 async def test_id_from_an_older_layout_still_reaches_its_element(manager, tools, server):

@@ -142,7 +142,7 @@ INSTRUCTIONS = """Full-featured browser automation for AI agents.
 
 Features:
 - Set of Marks (SoM): Screenshots show numbered interactive elements.
-- find(): Search the whole page, off-screen content included, and scroll to it.
+- find(): Search by text or control label across the whole page and scroll to a match.
 - act(): Batch several steps into one call with one screenshot.
 - Developer Tools: Console logs, network requests with headers and bodies, errors.
 - Network Control: Mock or block requests, wait for responses, export HAR.
@@ -156,7 +156,8 @@ Features:
 
 Element IDs are stable: an element keeps its number across clicks, scrolls, and
 screenshots for as long as it stays on the page, and new elements get new
-numbers. Numbering restarts on a new page. Only elements in view are listed; an ID
+numbers. Numbering restarts on a new page. Use the returned IDs after navigation.
+Only elements in view are listed; an ID
 whose element left the page or the view is refused as stale. Text after "Notice:"
 reports dialogs and downloads that happened during the last action.
 

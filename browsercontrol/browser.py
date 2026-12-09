@@ -634,27 +634,31 @@ class BrowserManager:
 
         Raises ElementNotFoundError or StaleElementError (both ElementError).
         """
+        registry = self._id_registries.get(self.page) if self.is_started else None
+        new_numbering = "the page changed and the new IDs have not been shown yet"
+        if registry is not None and registry.revision != registry.shown_revision:
+            raise StaleElementError(element_id, new_numbering)
         try:
             return await locate(element_id, self.get_element_map())
         except ElementError:
             if not self.is_started:
                 raise
-            if element_id not in await self.refresh_element_map():
-                if 0 < element_id < self._registry(self.page).next_id:
+            refreshed = await self.refresh_element_map()
+            registry = self._registry(self.page)
+            if registry.revision != registry.shown_revision:
+                raise StaleElementError(element_id, new_numbering) from None
+            if element_id not in refreshed:
+                if 0 < element_id < registry.next_id:
                     # An ID this tab handed out earlier: the element left.
                     raise StaleElementError(
                         element_id, "it is no longer on the page, or not in view"
                     ) from None
                 raise
         logger.debug(f"Element {element_id} re-resolved after the page changed")
-        return await locate(element_id, self.get_element_map())
+        return await locate(element_id, refreshed)
 
-    async def get_interactive_elements(self) -> list[dict[str, Any]]:
-        """Collect visible, unobscured interactive elements across all frames.
-
-        Covers open shadow roots and every frame (cross-origin included), and
-        tags each element so it can be resolved later by ID.
-        """
+    async def get_interactive_elements(self) -> tuple[list[dict[str, Any]], str | None]:
+        """Collect visible controls across all frames and return the main document token."""
         self._som_generation += 1
         return await collect_elements(self.page, self._som_generation)
 
@@ -665,11 +669,11 @@ class BrowserManager:
     async def refresh_element_map(self) -> ElementMap:
         """Re-collect the active tab's elements, keeping stable IDs, without a screenshot."""
         page = self.page
-        elements = await self.get_interactive_elements()
+        elements, main_doc = await self.get_interactive_elements()
         # Reading order (rows top to bottom, then left to right): new elements are
         # numbered in it, and the element list reads like the page.
         elements.sort(key=lambda e: (round(e["y"] / 10), e["x"]))
-        new_map = self._registry(page).assign(elements, page.url)
+        new_map = self._registry(page).assign(elements, page.url, main_doc)
         # Maps are per tab, so IDs from one tab never resolve against another.
         self._element_maps = {p: m for p, m in self._element_maps.items() if not p.is_closed()}
         self._element_maps[page] = new_map
@@ -712,14 +716,20 @@ class BrowserManager:
         registry = self._registry(page)
         previous, previous_url = registry.shown, registry.url
         new_map = await self.refresh_element_map()
+        revision = registry.revision
         url = page.url
         mode = "image" if force_image else self.response_mode
         # After a renumbering (a new document) the old map says nothing about this one.
         send = wants_image(
-            mode, None if registry.was_reset else previous, new_map, previous_url, url
+            mode,
+            None if revision != registry.shown_revision else previous,
+            new_map,
+            previous_url,
+            url,
         )
         if not send:
             registry.shown, registry.url = new_map, url
+            registry.shown_revision = revision
             logger.debug(f"Collected {len(new_map)} elements without a screenshot ({mode})")
             return b"", new_map
 
@@ -734,6 +744,7 @@ class BrowserManager:
         )
         # Only now is this the diff baseline, so a failed capture is retried with an image.
         registry.shown, registry.url = new_map, url
+        registry.shown_revision = revision
         logger.debug(f"Captured screenshot with {len(new_map)} elements")
         return data, new_map
 

@@ -63,15 +63,15 @@ def _page(*frames):
     return page
 
 
-def _res(*elements, vw=800, vh=600):
-    return {"vw": vw, "vh": vh, "elements": list(elements)}
+def _res(*elements, vw=800, vh=600, doc=None):
+    return {"vw": vw, "vh": vh, "elements": list(elements), "doc": doc}
 
 
 class TestCollectElements:
     @pytest.mark.asyncio
     async def test_main_frame_elements_keep_their_coordinates(self):
         main = _frame(result=_res(_raw("g1f0-1")))
-        [elem] = await collect_elements(_page(main), 1)
+        [elem], _ = await collect_elements(_page(main), 1)
 
         main.evaluate.assert_awaited_once()
         assert main.evaluate.await_args.args[1] == "g1f0"
@@ -85,15 +85,18 @@ class TestCollectElements:
 
     @pytest.mark.asyncio
     async def test_child_frame_elements_are_mapped_through_the_owner_iframe(self):
-        main = _frame(result=_res())
+        main = _frame(result=_res(doc="main"))
         child = _frame(
-            parent=main, result=_res(_raw("g1f1-1"), vw=300), owner_eval=_owner_hits((105, 207))
+            parent=main,
+            result=_res(_raw("g1f1-1"), vw=300, doc="child"),
+            owner_eval=_owner_hits((105, 207)),
         )
-        [elem] = await collect_elements(_page(main, child), 1)
+        [elem], main_doc = await collect_elements(_page(main, child), 1)
 
         assert (elem["x"], elem["y"]) == (115, 227)
         assert elem["_local"] == (10, 20, 30, 40), "frame-local box is kept for staleness"
         assert elem["_frame"] is child
+        assert elem["_doc"] == "child" and main_doc == "main"
         child.owner.evaluate.assert_awaited_once()
         assert child.owner.evaluate.await_args.args[1] == [[10, 20, 30, 40]]
 
@@ -102,7 +105,7 @@ class TestCollectElements:
         main = _frame(result=_res())
         middle = _frame(parent=main, result=_res(), owner_eval=_owner_hits((100, 0)))
         inner = _frame(parent=middle, result=_res(_raw("x")), owner_eval=_owner_hits((5, 50)))
-        [elem] = await collect_elements(_page(main, middle, inner), 1)
+        [elem], _ = await collect_elements(_page(main, middle, inner), 1)
 
         assert (elem["x"], elem["y"]) == (115, 70)
         assert middle.owner.evaluate.await_args.args[1] == [[15, 70, 30, 40]]
@@ -116,7 +119,7 @@ class TestCollectElements:
             result=_res(_raw("shown"), _raw("covered")),
             owner_eval=_owner_hits(visible=[True, False]),
         )
-        elems = await collect_elements(_page(main, child), 1)
+        elems, _ = await collect_elements(_page(main, child), 1)
         assert [e["_ref"] for e in elems] == ["shown"]
 
     @pytest.mark.asyncio
@@ -128,7 +131,7 @@ class TestCollectElements:
             result=_res(_raw("in"), _raw("below-fold")),
             owner_eval=_owner_hits(visible=[True, False]),
         )
-        elems = await collect_elements(_page(main, child), 1)
+        elems, _ = await collect_elements(_page(main, child), 1)
         assert [e["_ref"] for e in elems] == ["in"]
 
     @pytest.mark.asyncio
@@ -138,7 +141,7 @@ class TestCollectElements:
             parent=main, result=_res(_raw("d")), owner_error=PlaywrightError("Frame was detached")
         )
         broken = _frame(parent=main, error=PlaywrightError("Frame was detached"))
-        elems = await collect_elements(_page(main, detached, broken), 1)
+        elems, _ = await collect_elements(_page(main, detached, broken), 1)
 
         assert [e["_ref"] for e in elems] == ["m"]
         broken.owner.evaluate.assert_not_awaited()

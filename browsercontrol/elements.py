@@ -43,21 +43,49 @@ ACTION_TIMEOUT_MS = 10_000
 
 ElementMap = dict[int, dict[str, Any]]
 
+# Shared by collection, target verification, and find(). Read labels in the
+# control's own DOM tree so the same markup works inside frames and shadow roots.
+ELEMENT_LABEL_JS = r"""
+    const clean = value => (value || '').replace(/\s+/g, ' ').trim();
+    function controlLabel(el) {
+        const refs = clean(el.getAttribute('aria-labelledby'));
+        if (refs) {
+            const root = el.getRootNode();
+            const label = clean(refs.split(' ').map(id => {
+                const node = root.getElementById(id);
+                return node && (node.getAttribute('aria-label') || node.textContent);
+            }).join(' '));
+            if (label) return label;
+        }
+        const label = clean(el.getAttribute('aria-label')) ||
+            clean(Array.from(el.labels || [], node => node.innerText || node.textContent).join(' '));
+        if (label) return label;
+        if (el.tagName === 'INPUT' && ['button', 'submit', 'reset'].includes(el.type)) {
+            return clean(el.value) || (el.type === 'submit' ? 'Submit' : el.type === 'reset' ? 'Reset' : '');
+        }
+        return clean(el.getAttribute('alt'));
+    }
+"""
+
 # JS expression (over ``el``) identifying what an element is, recorded at
 # collection and compared at resolution, so a node a framework recycled for
-# different content is refused. Digits are masked so counters and relative
-# timestamps ("3 min ago") do not make every element stale.
-FINGERPRINT_EXPR = """[
+# different content is refused. Mask digits in visible text to tolerate counters,
+# but preserve them in labels, IDs and links that can distinguish targets.
+FINGERPRINT_EXPR = """JSON.stringify([
     el.tagName, el.id || '', el.getAttribute('role') || '', el.getAttribute('href') || '',
-    el.getAttribute('name') || '', el.getAttribute('aria-label') || '',
-    (el.innerText || el.placeholder || '').trim().substring(0, 80)
-].join('|').replace(/[0-9]+/g, '#')"""
+    el.getAttribute('name') || '', controlLabel(el), el.getAttribute('type') || '',
+    el.getAttribute('placeholder') || '', el.title || '',
+    clean(el.innerText).substring(0, 80).replace(/[0-9]+/g, '#')
+])"""
 
 # Runs inside one frame. Takes a ref prefix, returns that frame's viewport size
 # and the visible, unobscured interactive elements in frame-local coordinates.
 COLLECT_JS = (
     """
 (prefix) => {
+"""
+    + ELEMENT_LABEL_JS
+    + """
     const ATTR = 'data-bc-id';
     const KEY = 'data-bc-key';
     // Keys seen in this walk: a node the page cloned carries its original's key.
@@ -183,7 +211,7 @@ COLLECT_JS = (
             x: rect.left, y: rect.top, width: rect.width, height: rect.height,
             tag: el.tagName.toLowerCase(),
             type: el.type || el.tagName.toLowerCase(),
-            text: text || el.placeholder || el.getAttribute('aria-label') || el.title || '',
+            text: (controlLabel(el) || text || el.placeholder || el.title || '').substring(0, 80),
             href: el.href || '',
             id: el.id || null,
             className: className || null,
@@ -338,20 +366,26 @@ def _place(
     return elem
 
 
-async def collect_elements(page: Page, generation: int) -> list[dict[str, Any]]:
+async def collect_elements(page: Page, generation: int) -> tuple[list[dict[str, Any]], str | None]:
     """Collect and tag interactive elements across every frame of the page.
 
     Elements inside iframes are kept only where the iframe itself shows through
     every ancestor frame, so nothing hidden behind a parent-page overlay or
     scrolled out of the main viewport gets a number.
+
+    Return the main document token even if it has no visible controls.
     """
     collected: list[dict[str, Any]] = []
+    main_doc: str | None = None
     for index, frame in enumerate(page.frames):
         try:
             result = await frame.evaluate(COLLECT_JS, f"g{generation}f{index}")
         except PlaywrightError as e:
             logger.debug(f"Element collection failed in frame {frame.url}: {e}")
             continue
+        doc = result.get("doc")
+        if frame.parent_frame is None:
+            main_doc = doc
         raws = result["elements"]
         if not raws:
             continue
@@ -361,14 +395,18 @@ async def collect_elements(page: Page, generation: int) -> list[dict[str, Any]]:
             continue
         for raw, (box, visible) in zip(raws, placed, strict=True):
             if visible:
-                collected.append(_place(raw, box, frame, result.get("doc")))
-    return collected
+                collected.append(_place(raw, box, frame, doc))
+    return collected, main_doc
 
 
 # Frame-local [x, y, width, height] of an element plus its fingerprint.
 LOCATE_JS = (
-    "el => { const r = el.getBoundingClientRect(); return {rect: [r.x, r.y, r.width, r.height], "
-    "fp: " + FINGERPRINT_EXPR + "}; }"
+    "el => {"
+    + ELEMENT_LABEL_JS
+    + "const r = el.getBoundingClientRect(); return {rect: [r.x, r.y, r.width, r.height], "
+    + "fp: "
+    + FINGERPRINT_EXPR
+    + "}; }"
 )
 
 

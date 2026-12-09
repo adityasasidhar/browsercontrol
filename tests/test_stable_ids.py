@@ -54,7 +54,7 @@ def test_re_rendered_node_keeps_its_id_by_fingerprint_and_path() -> None:
     # A framework replaced both nodes: new keys, same content and place.
     elem_map = reg.assign([_el("x", "A", "body/button:0"), _el("y", "B", "body/button:1")])
     assert _texts(elem_map) == {1: "A", 2: "B"}
-    assert not reg.was_reset
+    assert reg.revision == 0
 
 
 def test_recycled_node_with_new_content_is_a_new_element() -> None:
@@ -72,11 +72,11 @@ def test_element_that_comes_back_gets_its_id_again() -> None:
 
 def test_new_document_restarts_numbering() -> None:
     reg = IdRegistry()
-    reg.assign([_el("a", "A", doc="d1"), _el("b", "B", doc="d1")], "https://x/1")
+    reg.assign([_el("a", "A", doc="d1"), _el("b", "B", doc="d1")], "https://x/1", "d1")
     # A reload: new document, even though the elements look the same.
-    elem_map = reg.assign([_el("b2", "B", doc="d2"), _el("c", "C", doc="d2")], "https://x/1")
+    elem_map = reg.assign([_el("b2", "B", doc="d2"), _el("c", "C", doc="d2")], "https://x/1", "d2")
     assert _texts(elem_map) == {1: "B", 2: "C"}
-    assert reg.was_reset
+    assert reg.revision == 1
 
 
 def test_route_change_with_nothing_in_common_restarts_numbering() -> None:
@@ -84,7 +84,7 @@ def test_route_change_with_nothing_in_common_restarts_numbering() -> None:
     reg.assign([_el("a", "A", doc="d1")], "https://x/#/inbox")
     elem_map = reg.assign([_el("c", "C", doc="d1")], "https://x/#/settings")
     assert _texts(elem_map) == {1: "C"}
-    assert reg.was_reset
+    assert reg.revision == 1
 
 
 def test_scrolling_to_all_new_elements_keeps_counting() -> None:
@@ -93,16 +93,17 @@ def test_scrolling_to_all_new_elements_keeps_counting() -> None:
     reg.assign([_el("a", "A", doc="d1"), _el("b", "B", doc="d1")], "https://x/")
     middle = reg.assign([_el("far", "F", doc="d1")], "https://x/")
     assert _texts(middle) == {3: "F"}
-    assert not reg.was_reset
+    assert reg.revision == 0
     back = reg.assign([_el("a", "A", doc="d1"), _el("b", "B", doc="d1")], "https://x/")
     assert _texts(back) == {1: "A", 2: "B"}
 
 
 def test_iframe_reload_does_not_restart_numbering() -> None:
     reg = IdRegistry()
-    reg.assign([_el("a", "A", doc="main"), _el("i", "I", doc="frame1")], "https://x/")
-    elem_map = reg.assign([_el("a", "A", doc="main"), _el("j", "J", doc="frame2")], "https://x/")
-    assert _texts(elem_map) == {1: "A", 3: "J"}
+    reg.assign([_el("a", "A", doc="main"), _el("i", "I", doc="frame1")], "https://x/", "main")
+    elem_map = reg.assign([_el("j", "I", doc="frame2")], "https://x/", "main")
+    assert _texts(elem_map) == {3: "I"}
+    assert reg.revision == 0
 
 
 def test_clone_with_copied_key_does_not_steal_the_id() -> None:

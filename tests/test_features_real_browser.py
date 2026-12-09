@@ -245,6 +245,33 @@ async def test_find_scrolls_to_offscreen_match_and_maps_it_to_an_id(
     assert "match(es) for button elements" in by_role
 
 
+async def test_find_uses_form_and_aria_labels_and_prefers_exact_matches(
+    tools: FastMCP, manager: BrowserManager
+) -> None:
+    await manager.page.set_content("""
+        <label for="email">Billing email</label><input id="email">
+        <button>Save a draft</button>
+        <div style="height:2000px"></div>
+        <iframe srcdoc='<div id="host"></div><script>
+          document.querySelector("#host").attachShadow({mode:"open"}).innerHTML =
+            `<span id="name" hidden>Save</span><button aria-labelledby="name"
+              onclick="this.dataset.clicked = 1">✓</button>`;
+        </script>'></iframe>
+    """)
+    fields, _ = await call(tools, "find", query="Billing email", role="textbox")
+    assert "input[text] - Billing email" in fields
+    assert "textbox 'Billing email' -> element [" in fields
+    draft = element_id(fields, "Save a draft")
+
+    buttons, _ = await call(tools, "find", query="Save", role="button")
+    assert "1. button 'Save' -> element [" in buttons
+    assert "2. button 'Save a draft'" in buttons
+    save = element_id(buttons, "button[submit] - Save")
+    assert save > draft
+    await call(tools, "click", element_id=save)
+    assert await manager.page.frame_locator("iframe").locator("button[data-clicked]").count() == 1
+
+
 async def test_act_runs_steps_with_one_screenshot(
     tools: FastMCP, manager: BrowserManager, server: int
 ) -> None:
