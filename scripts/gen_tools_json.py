@@ -74,7 +74,10 @@ def _signature(name: str, fn: Any) -> str:
 
 def _returns(fn: Any) -> str:
     ann = _type_name(inspect.signature(fn).return_annotation)
-    return "text + screenshot" if "Image" in ann else "text"
+    if "Image" not in ann:
+        return "text"
+    # A merged tool whose actions mix plain data and screenshots: str | tuple[str, Image].
+    return "text, or text + screenshot" if ann.startswith("str |") else "text + screenshot"
 
 
 async def build() -> dict[str, Any]:

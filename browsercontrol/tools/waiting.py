@@ -1,6 +1,7 @@
 """Waiting for page conditions, answering JS dialogs, and listing downloads."""
 
 import logging
+from typing import Literal
 
 from fastmcp import FastMCP
 from fastmcp.utilities.types import Image
@@ -21,16 +22,18 @@ def register_waiting_tools(mcp: FastMCP) -> None:
     async def wait_for(
         text: str | None = None,
         selector: str | None = None,
-        state: str = "visible",
+        state: Literal["visible", "hidden", "attached", "detached"] = "visible",
         network_idle: bool = False,
         timeout_seconds: float = 10.0,
+        seconds: float | None = None,
     ) -> tuple[str, Image]:
         """
-        Wait until a condition holds instead of sleeping a fixed time.
+        Wait until a condition holds, or for a fixed time.
 
         Give text, a CSS selector, and/or network_idle. With none, it waits for the
         page to settle (load, network quiet, DOM quiet). Returns the screenshot
-        either way and says whether the wait timed out.
+        either way and says whether the wait timed out. Pass seconds only for a
+        plain pause (animations); prefer a condition.
 
         Args:
             text: Wait for an element containing this text
@@ -38,9 +41,18 @@ def register_waiting_tools(mcp: FastMCP) -> None:
             state: "visible" (default), "hidden", "attached", or "detached"
             network_idle: Also wait until no request has been in flight for 500ms
             timeout_seconds: Give up after this long (default 10)
+            seconds: Just pause this long, then return the screenshot (no condition)
         """
         try:
             await browser.ensure_started()
+            if seconds is not None:
+                if text or selector or network_idle:
+                    raise ValueError("seconds is a plain pause; don't combine it with a condition")
+                ms = int(seconds * 1000)
+                await browser.page.wait_for_timeout(ms)
+                browser.log_action("wait", ms=ms)
+                image, summary = await get_screenshot_with_summary(browser)
+                return f"Waited {seconds}s\n\n{summary}", image
             if state not in WAIT_STATES:
                 raise ValueError(f"state must be one of {', '.join(WAIT_STATES)}")
             timeout_ms = int(timeout_seconds * 1000)
@@ -56,7 +68,7 @@ def register_waiting_tools(mcp: FastMCP) -> None:
                     continue
                 waited.append(f"{label} to be {state}")
                 try:
-                    await locator.wait_for(state=state, timeout=timeout_ms)  # type: ignore[arg-type]
+                    await locator.wait_for(state=state, timeout=timeout_ms)
                 except PlaywrightTimeoutError:
                     timed_out.append(label)
 

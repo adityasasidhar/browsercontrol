@@ -1,6 +1,7 @@
 import logging
 from datetime import datetime
 from pathlib import Path
+from typing import Literal
 
 from fastmcp import FastMCP
 
@@ -20,11 +21,10 @@ _recording_active: bool = False
 def register_recording_tools(mcp: FastMCP) -> None:
     """Register session recording tools with the MCP server."""
 
-    @mcp.tool()
-    async def start_recording(name: str = "") -> str:
+    async def _start_recording(name: str = "") -> str:
         """
         Start recording the browser session as a Playwright trace.
-        The trace will be saved when stop_recording is called. Also restarts the
+        The trace will be saved by recording(action="stop"). Also restarts the
         action log, so export_test() afterwards covers exactly this recording.
 
         Args:
@@ -38,7 +38,7 @@ def register_recording_tools(mcp: FastMCP) -> None:
         await browser.ensure_started()
 
         if _recording_active:
-            return "Recording already in progress. Call stop_recording() first."
+            return "Recording already in progress. Call recording(action='stop') first."
 
         # Create recordings directory
         recordings_dir = config.recordings_dir
@@ -57,10 +57,11 @@ def register_recording_tools(mcp: FastMCP) -> None:
         browser.clear_action_log()
         logger.info(f"Started recording: {_recording_path}")
 
-        return f"Recording started: {_recording_path.name}\nCall stop_recording() when done."
+        return (
+            f"Recording started: {_recording_path.name}\nCall recording(action='stop') when done."
+        )
 
-    @mcp.tool()
-    async def stop_recording() -> str:
+    async def _stop_recording() -> str:
         """
         Stop recording and save the session trace.
 
@@ -72,7 +73,7 @@ def register_recording_tools(mcp: FastMCP) -> None:
         await browser.ensure_started()
 
         if not _recording_active:
-            return "No recording in progress. Call start_recording() first."
+            return "No recording in progress. Call recording(action='start') first."
 
         await browser.page.context.tracing.stop(path=str(_recording_path))
         result_path = _recording_path
@@ -84,8 +85,7 @@ def register_recording_tools(mcp: FastMCP) -> None:
 
         return f"Recording saved: {result_path}\nView with: npx playwright show-trace {result_path}"
 
-    @mcp.tool()
-    async def take_snapshot(name: str = "") -> str:
+    async def _take_snapshot(name: str = "") -> str:
         """
         Take a named snapshot (screenshot + HTML) for later reference.
 
@@ -132,8 +132,7 @@ def register_recording_tools(mcp: FastMCP) -> None:
             logger.error(f"Take snapshot failed: {e}")
             raise RuntimeError(f"Failed to take snapshot: {e}")
 
-    @mcp.tool()
-    async def list_recordings() -> str:
+    async def _list_recordings() -> str:
         """
         List all saved recordings and snapshots.
 
@@ -168,13 +167,41 @@ def register_recording_tools(mcp: FastMCP) -> None:
         return "\n".join(lines)
 
     @mcp.tool()
-    async def export_test(name: str = "", language: str = "python", clear: bool = False) -> str:
+    async def recording(
+        action: Literal["start", "stop", "snapshot", "list"] = "list",
+        name: str = "",
+    ) -> str:
+        """
+        Record the session as a Playwright trace, or save snapshots.
+
+        - "start": start a trace (and restart the action log, so export_test()
+          afterwards covers exactly this recording).
+        - "stop": stop and save the trace; open it with `playwright show-trace`.
+        - "snapshot": save a screenshot and the page HTML for later reference.
+        - "list" (default): the saved recordings and snapshots.
+
+        Args:
+            action: "start", "stop", "snapshot", or "list" (default)
+            name: For "start" and "snapshot": a file name (default: timestamp)
+        """
+        if action == "start":
+            return await _start_recording(name)
+        if action == "stop":
+            return await _stop_recording()
+        if action == "snapshot":
+            return await _take_snapshot(name)
+        return await _list_recordings()
+
+    @mcp.tool()
+    async def export_test(
+        name: str = "", language: Literal["python", "typescript"] = "python", clear: bool = False
+    ) -> str:
         """
         Turn the actions taken so far into a replayable Playwright test file.
 
         Covers navigation, clicks, typing, keys, selects, checkboxes, uploads, drags,
         scrolls, waits for text, dialog answers, and request mocks, since the
-        session started or since start_recording(). Elements are located by test
+        session started or since recording(action="start"). Elements are located by test
         id, role and name, label, placeholder, text, or CSS, never by SoM IDs.
         Typed passwords become environment variables. Review before committing.
 

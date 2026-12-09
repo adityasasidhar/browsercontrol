@@ -26,8 +26,8 @@ class TestCreateTab:
             with patch("browsercontrol.tools.tabs.get_screenshot_with_summary") as mock_screenshot:
                 mock_screenshot.return_value = (None, "Summary")
 
-                tool = await mcp_server.get_tool("create_tab")
-                result = await tool.fn()
+                tool = await mcp_server.get_tool("tabs")
+                result = await tool.fn(action="new")
 
                 mock_browser_manager.create_tab.assert_called_once_with(None)
                 assert "Created new tab" in result[0]
@@ -41,8 +41,8 @@ class TestCreateTab:
             with patch("browsercontrol.tools.tabs.get_screenshot_with_summary") as mock_screenshot:
                 mock_screenshot.return_value = (None, "Summary")
 
-                tool = await mcp_server.get_tool("create_tab")
-                result = await tool.fn(url="https://example.com")
+                tool = await mcp_server.get_tool("tabs")
+                result = await tool.fn(action="new", url="https://example.com")
 
                 mock_browser_manager.create_tab.assert_called_once_with("https://example.com")
                 assert "navigated to https://example.com" in result[0]
@@ -60,8 +60,8 @@ class TestSwitchTab:
             with patch("browsercontrol.tools.tabs.get_screenshot_with_summary") as mock_screenshot:
                 mock_screenshot.return_value = (None, "Summary")
 
-                tool = await mcp_server.get_tool("switch_tab")
-                result = await tool.fn(index=1)
+                tool = await mcp_server.get_tool("tabs")
+                result = await tool.fn(action="switch", index=1)
 
                 mock_browser_manager.switch_to_tab.assert_called_once_with(1)
                 assert "Switched to tab 1" in result[0]
@@ -79,8 +79,8 @@ class TestCloseTab:
             with patch("browsercontrol.tools.tabs.get_screenshot_with_summary") as mock_screenshot:
                 mock_screenshot.return_value = (None, "Summary")
 
-                tool = await mcp_server.get_tool("close_tab")
-                result = await tool.fn(index=1)
+                tool = await mcp_server.get_tool("tabs")
+                result = await tool.fn(action="close", index=1)
 
                 mock_browser_manager.close_tab.assert_called_once_with(1)
                 assert "Closed tab 1" in result[0]
@@ -100,8 +100,8 @@ class TestListTabs:
         ]
 
         with patch("browsercontrol.tools.tabs.browser", mock_browser_manager):
-            tool = await mcp_server.get_tool("list_tabs")
-            result = await tool.fn()
+            tool = await mcp_server.get_tool("tabs")
+            result = await tool.fn(action="list")
 
             assert "Open Tabs:" in result
             assert "[0] Tab 1" in result
@@ -129,10 +129,10 @@ class TestTabErrorPaths:
     @pytest.mark.parametrize(
         ("tool_name", "args", "method", "message"),
         [
-            ("create_tab", {"url": "https://example.com"}, "create_tab", "Create tab failed"),
-            ("switch_tab", {"index": 4}, "switch_to_tab", "Switch tab failed"),
-            ("close_tab", {"index": 4}, "close_tab", "Close tab failed"),
-            ("list_tabs", {}, "list_tabs", "List tabs failed"),
+            ("new", {"url": "https://example.com"}, "create_tab", "Create tab failed"),
+            ("switch", {"index": 4}, "switch_to_tab", "Switch tab failed"),
+            ("close", {"index": 4}, "close_tab", "Close tab failed"),
+            ("list", {}, "list_tabs", "List tabs failed"),
         ],
     )
     async def test_manager_error_is_wrapped(
@@ -142,17 +142,17 @@ class TestTabErrorPaths:
             "Tab index 4 out of range (0-1)"
         )
 
-        tool = await tabs(tool_name)
+        tool = await tabs("tabs")
         with pytest.raises(RuntimeError, match=rf"{message}: Tab index 4 out of range \(0-1\)"):
-            await tool(**args)
+            await tool(action=tool_name, **args)
 
     @pytest.mark.parametrize(
         ("tool_name", "args", "message"),
         [
-            ("create_tab", {}, "Create tab failed"),
-            ("switch_tab", {"index": 0}, "Switch tab failed"),
-            ("close_tab", {"index": 0}, "Close tab failed"),
-            ("list_tabs", {}, "List tabs failed"),
+            ("new", {}, "Create tab failed"),
+            ("switch", {"index": 0}, "Switch tab failed"),
+            ("close", {"index": 0}, "Close tab failed"),
+            ("list", {}, "List tabs failed"),
         ],
     )
     async def test_browser_start_failure_is_wrapped(
@@ -160,16 +160,16 @@ class TestTabErrorPaths:
     ):
         mock_browser_manager.ensure_started.side_effect = RuntimeError("no chromium")
 
-        tool = await tabs(tool_name)
+        tool = await tabs("tabs")
         with pytest.raises(RuntimeError, match=f"{message}: no chromium"):
-            await tool(**args)
+            await tool(action=tool_name, **args)
 
     @pytest.mark.parametrize(
         ("tool_name", "args", "method"),
         [
-            ("create_tab", {}, "create_tab"),
-            ("switch_tab", {"index": 0}, "switch_to_tab"),
-            ("close_tab", {"index": 0}, "close_tab"),
+            ("new", {}, "create_tab"),
+            ("switch", {"index": 0}, "switch_to_tab"),
+            ("close", {"index": 0}, "close_tab"),
         ],
     )
     async def test_screenshot_failure_after_the_action_is_wrapped(
@@ -177,25 +177,25 @@ class TestTabErrorPaths:
     ):
         mock_browser_manager.screenshot_with_som.side_effect = RuntimeError("page crashed")
 
-        tool = await tabs(tool_name)
+        tool = await tabs("tabs")
         with pytest.raises(RuntimeError, match="failed: page crashed"):
-            await tool(**args)
+            await tool(action=tool_name, **args)
 
         getattr(mock_browser_manager, method).assert_awaited_once()
 
     async def test_failed_create_tab_does_not_take_a_screenshot(self, tabs, mock_browser_manager):
         mock_browser_manager.create_tab.side_effect = RuntimeError("context closed")
 
-        tool = await tabs("create_tab")
+        tool = await tabs("tabs")
         with pytest.raises(RuntimeError, match="Create tab failed: context closed"):
-            await tool()
+            await tool(action="new")
 
         mock_browser_manager.screenshot_with_som.assert_not_awaited()
 
     async def test_list_tabs_with_no_tabs_returns_only_the_header(self, tabs, mock_browser_manager):
         mock_browser_manager.list_tabs.return_value = []
 
-        tool = await tabs("list_tabs")
+        tool = await tabs("tabs")
         assert await tool() == "Open Tabs:"
 
     async def test_list_tabs_marks_only_the_active_tab(self, tabs, mock_browser_manager):
@@ -204,8 +204,15 @@ class TestTabErrorPaths:
             {"index": 1, "title": "B", "url": "https://b.test", "active": True},
         ]
 
-        tool = await tabs("list_tabs")
+        tool = await tabs("tabs")
         lines = (await tool()).splitlines()
 
         assert lines[1] == "  [0] A - https://a.test"
         assert lines[2] == "* [1] B - https://b.test"
+
+
+async def test_switch_and_close_need_an_index(tabs):
+    tool = await tabs("tabs")
+    for action in ("switch", "close"):
+        with pytest.raises(ValueError, match="needs index"):
+            await tool(action=action)

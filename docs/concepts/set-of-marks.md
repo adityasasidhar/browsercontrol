@@ -74,7 +74,7 @@ A number this tab never handed out gets `Error: Element 42 not found. Valid IDs:
 | It's below the fold and you know its text | `find("Delete account")` searches the whole page, iframes and shadow DOM included, scrolls to it, and returns its number. |
 | You're exploring | `scroll("down")` and read the new map. |
 | You can see it, but it has no number | Something covers it. Close the banner or modal first. |
-| It's a canvas or a map with no elements | `click_at(x, y)` with coordinates from the screenshot. |
+| It's a canvas or a map with no elements | `click(x=..., y=...)` with coordinates from the screenshot. |
 
 ## Crowded pages
 
@@ -82,8 +82,8 @@ On a page with hundreds of controls, picking from the screenshot gets noisy. Som
 
 - **Search instead of scanning.** `find("Add to cart", role="button")` lists every match with its number and skips text that isn't a button.
 - **Batch.** Once you have the numbers you need, `act` runs the steps in a single call.
-- **Extract instead of reading.** [`extract_table`, `extract_links`, and `extract`](/reference/extraction) return structured data without picking elements at all.
-- **Read one element.** `get_text(id)` returns an element's full, current text.
+- **Extract instead of reading.** [`extract`](/reference/extraction) returns tables, links, and schema fields as structured data without picking elements at all.
+- **Read one element.** `get_page_content(format="text", element_id=id)` returns an element's full, current text.
 
 ## Why not selectors?
 

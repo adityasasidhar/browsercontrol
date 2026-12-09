@@ -172,7 +172,7 @@ def mcp_server() -> FastMCP:
 class TestTools:
     """Every tool that takes a URL refuses a blocked one before touching the browser."""
 
-    async def test_navigate_to_blocked(
+    async def test_navigate_blocked(
         self,
         policy: None,
         mcp_server: FastMCP,
@@ -181,24 +181,24 @@ class TestTools:
     ) -> None:
         register_navigation_tools(mcp_server)
         with patch("browsercontrol.tools.navigation.browser", mock_browser_manager):
-            tool = await mcp_server.get_tool("navigate_to")
+            tool = await mcp_server.get_tool("navigate")
             with pytest.raises(RuntimeError) as err:
                 await tool.fn(url="https://evil.com/")
         assert "Navigation to 'https://evil.com/' is blocked" in str(err.value)
         assert "BROWSER_ALLOWED_DOMAINS" in str(err.value)
         mock_page.goto.assert_not_called()
 
-    async def test_navigate_to_unsafe_scheme_names_the_setting(
+    async def test_navigate_unsafe_scheme_names_the_setting(
         self, mcp_server: FastMCP, mock_browser_manager: MagicMock, mock_page: MagicMock
     ) -> None:
         register_navigation_tools(mcp_server)
         with patch("browsercontrol.tools.navigation.browser", mock_browser_manager):
-            tool = await mcp_server.get_tool("navigate_to")
+            tool = await mcp_server.get_tool("navigate")
             with pytest.raises(RuntimeError, match="BROWSER_ALLOW_UNSAFE_SCHEMES"):
                 await tool.fn(url="file:///etc/passwd")
         mock_page.goto.assert_not_called()
 
-    async def test_navigate_to_allowed_subdomain(
+    async def test_navigate_allowed_subdomain(
         self,
         policy: None,
         mcp_server: FastMCP,
@@ -213,7 +213,7 @@ class TestTools:
                 AsyncMock(return_value=(None, "Summary")),
             ),
         ):
-            tool = await mcp_server.get_tool("navigate_to")
+            tool = await mcp_server.get_tool("navigate")
             text, _ = await tool.fn(url="https://docs.example.com/")
         assert "Navigated to https://docs.example.com/" in text
         mock_page.goto.assert_called_once()
@@ -232,7 +232,7 @@ class TestTools:
                 AsyncMock(return_value=(None, "Summary")),
             ),
         ):
-            tool = await mcp_server.get_tool("navigate_to")
+            tool = await mcp_server.get_tool("navigate")
             with pytest.raises(RuntimeError, match=r"127\.0\.0\.1"):
                 await tool.fn(url="http://localhost:3000")
         assert mock_page.goto.call_count == 1
@@ -272,11 +272,11 @@ class TestTools:
     ) -> None:
         register_tab_tools(mcp_server)
         with patch("browsercontrol.tools.tabs.browser", mock_browser_manager):
-            tool = await mcp_server.get_tool("create_tab")
+            tool = await mcp_server.get_tool("tabs")
             with pytest.raises(RuntimeError, match="BROWSER_ALLOW_UNSAFE_SCHEMES"):
-                await tool.fn(url="javascript:alert(1)")
+                await tool.fn(action="new", url="javascript:alert(1)")
             with pytest.raises(RuntimeError, match=r"https://evil\.com/"):
-                await tool.fn(url="https://evil.com/")
+                await tool.fn(action="new", url="https://evil.com/")
         mock_browser_manager.create_tab.assert_not_awaited()
 
     async def test_create_tab_without_url_is_not_restricted(
@@ -290,17 +290,17 @@ class TestTools:
                 AsyncMock(return_value=(None, "Summary")),
             ),
         ):
-            tool = await mcp_server.get_tool("create_tab")
-            await tool.fn()
+            tool = await mcp_server.get_tool("tabs")
+            await tool.fn(action="new")
         mock_browser_manager.create_tab.assert_awaited_once_with(None)
 
-    async def test_create_session_blocked_creates_no_session(
+    async def test_session_create_blocked_creates_no_session(
         self, policy: None, mcp_server: FastMCP, mock_browser_manager: MagicMock
     ) -> None:
         register_session_tools(mcp_server)
         mock_browser_manager.create_session = AsyncMock()
         with patch("browsercontrol.tools.sessions.browser", mock_browser_manager):
-            tool = await mcp_server.get_tool("create_session")
+            tool = await mcp_server.get_tool("session")
             with pytest.raises(RuntimeError, match="BROWSER_ALLOWED_DOMAINS"):
-                await tool.fn(name="s", url="https://evil.com/")
+                await tool.fn(action="create", name="s", url="https://evil.com/")
         mock_browser_manager.create_session.assert_not_awaited()

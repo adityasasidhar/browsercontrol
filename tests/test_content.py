@@ -54,8 +54,8 @@ class TestGetText:
         mock_browser_manager.resolve_element = AsyncMock(return_value=locator)
 
         with patch("browsercontrol.tools.content.browser", mock_browser_manager):
-            tool = await mcp_server.get_tool("get_text")
-            result = await tool.fn(element_id=1)
+            tool = await mcp_server.get_tool("get_page_content")
+            result = await tool.fn(format="text", element_id=1)
 
         mock_browser_manager.resolve_element.assert_awaited_once_with(1)
         assert result == f"Element 1 text: {full_text}"
@@ -68,8 +68,8 @@ class TestGetText:
         mock_browser_manager.resolve_element = AsyncMock(return_value=locator)
 
         with patch("browsercontrol.tools.content.browser", mock_browser_manager):
-            tool = await mcp_server.get_tool("get_text")
-            result = await tool.fn(element_id=1)
+            tool = await mcp_server.get_tool("get_page_content")
+            result = await tool.fn(format="text", element_id=1)
 
         assert result.endswith("[text truncated]")
 
@@ -81,8 +81,8 @@ class TestGetText:
         )
 
         with patch("browsercontrol.tools.content.browser", mock_browser_manager):
-            tool = await mcp_server.get_tool("get_text")
-            result = await tool.fn(element_id=9)
+            tool = await mcp_server.get_tool("get_page_content")
+            result = await tool.fn(format="text", element_id=9)
 
         assert result == "Error: Element 9 not found. Valid IDs: [1, 2]"
 
@@ -98,8 +98,8 @@ class TestGetAccessibilityTree:
         mock_browser_manager.page.locator = MagicMock(return_value=locator)
 
         with patch("browsercontrol.tools.content.browser", mock_browser_manager):
-            tool = await mcp_server.get_tool("get_accessibility_tree")
-            result = await tool.fn()
+            tool = await mcp_server.get_tool("get_page_content")
+            result = await tool.fn(format="aria")
 
         mock_browser_manager.page.locator.assert_called_once_with("body")
         locator.aria_snapshot.assert_awaited_once_with(depth=None)
@@ -113,8 +113,8 @@ class TestGetAccessibilityTree:
         mock_browser_manager.resolve_element = AsyncMock(return_value=locator)
 
         with patch("browsercontrol.tools.content.browser", mock_browser_manager):
-            tool = await mcp_server.get_tool("get_accessibility_tree")
-            result = await tool.fn(element_id=3, depth=2)
+            tool = await mcp_server.get_tool("get_page_content")
+            result = await tool.fn(format="aria", element_id=3, depth=2)
 
         mock_browser_manager.resolve_element.assert_awaited_once_with(3)
         locator.aria_snapshot.assert_awaited_once_with(depth=2)
@@ -128,8 +128,8 @@ class TestGetAccessibilityTree:
         )
 
         with patch("browsercontrol.tools.content.browser", mock_browser_manager):
-            tool = await mcp_server.get_tool("get_accessibility_tree")
-            result = await tool.fn(element_id=4)
+            tool = await mcp_server.get_tool("get_page_content")
+            result = await tool.fn(format="aria", element_id=4)
 
         assert result.startswith("Error: ")
         assert "4" in result
@@ -142,8 +142,8 @@ class TestGetAccessibilityTree:
         mock_browser_manager.page.locator = MagicMock(return_value=locator)
 
         with patch("browsercontrol.tools.content.browser", mock_browser_manager):
-            tool = await mcp_server.get_tool("get_accessibility_tree")
-            result = await tool.fn()
+            tool = await mcp_server.get_tool("get_page_content")
+            result = await tool.fn(format="aria")
 
         assert "[tree truncated" in result
         assert result.count("z") == MAX_TREE_CHARS
@@ -163,8 +163,8 @@ class TestGetPageInfo:
         with patch("browsercontrol.tools.content.browser", mock_browser_manager):
             mock_browser_manager.page = mock_page
 
-            tool = await mcp_server.get_tool("get_page_info")
-            result = await tool.fn()
+            tool = await mcp_server.get_tool("get_page_content")
+            result = await tool.fn(format="info")
 
             assert result == "Title: Example Page\nURL: https://example.com"
 

@@ -176,7 +176,7 @@ class BrowserManager:
     ) -> Session:
         """Open an isolated context (no cookies or storage shared) and bind the caller to it.
 
-        ``storage_state`` is a file from ``save_auth_state`` to start the context signed in.
+        ``storage_state`` is a file from ``session(action="save_auth")`` to start the context signed in.
         """
         if not name or name in self._sessions or name in self._pending_names:
             raise ValueError(f"Session name {name!r} is empty or already in use")
@@ -733,7 +733,7 @@ class BrowserManager:
             logger.debug(f"Collected {len(new_map)} elements without a screenshot ({mode})")
             return b"", new_map
 
-        # CSS pixels, like the element boxes and click_at, whatever the device scale factor.
+        # CSS pixels, like the element boxes and click(x=, y=), whatever the device scale factor.
         screenshot_bytes = await page.screenshot(type="png", scale="css", style=HIDE_POINTER_STYLE)
         data, session.image_scale = render(
             screenshot_bytes,

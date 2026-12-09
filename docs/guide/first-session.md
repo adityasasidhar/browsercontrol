@@ -15,7 +15,7 @@ Ask your agent:
 
 > Open https://www.selenium.dev/selenium/web/web-form.html with BrowserControl. Tell me the numbers of the text input and the Submit button.
 
-The agent calls `navigate_to`, and BrowserControl answers with this:
+The agent calls `navigate`, and BrowserControl answers with this:
 
 <figure>
 

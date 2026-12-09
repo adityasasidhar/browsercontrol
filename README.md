@@ -7,7 +7,7 @@
 <h3 align="center">Give your AI agent a real browser</h3>
 
 <p align="center">
-  Set of Marks browser automation · MCP server · <b>80 tools</b>
+  Set of Marks browser automation · MCP server · <b>39 tools</b>
 </p>
 
 <p align="center">
@@ -18,7 +18,7 @@
   <a href="https://glama.ai/mcp/servers/adityasasidhar/browsercontrol"><img src="https://glama.ai/mcp/servers/adityasasidhar/browsercontrol/badges/score.svg" alt="adityasasidhar/browsercontrol MCP server"></a>
   <br>
   <a href="https://adityasasidhar.github.io/browsercontrol/"><img src="https://img.shields.io/badge/docs-read_the_guide-7c5cff?logo=readthedocs&logoColor=white" alt="Documentation"></a>
-  <a href="https://adityasasidhar.github.io/browsercontrol/reference/"><img src="https://img.shields.io/badge/MCP-80_tools-7c5cff?logo=modelcontextprotocol&logoColor=white" alt="80 MCP tools"></a>
+  <a href="https://adityasasidhar.github.io/browsercontrol/reference/"><img src="https://img.shields.io/badge/MCP-39_tools-7c5cff?logo=modelcontextprotocol&logoColor=white" alt="39 MCP tools"></a>
   <a href="https://adityasasidhar.github.io/browsercontrol/llms.txt"><img src="https://img.shields.io/badge/llms.txt-for_agents-555?logo=markdown&logoColor=white" alt="llms.txt"></a>
   <a href="https://registry.modelcontextprotocol.io/v0/servers?search=io.github.adityasasidhar/browsercontrol"><img src="https://img.shields.io/badge/MCP_Registry-listed-555" alt="MCP Registry"></a>
 </p>
@@ -129,7 +129,7 @@ This is called [Set of Marks](https://adityasasidhar.github.io/browsercontrol/co
 | **Test edge cases** | Fake or block API responses, slow the network, go offline, and emulate phones, locations, timezones, and dark mode. |
 | **Record** | Save Playwright traces, and turn what the agent did into a runnable Playwright test. |
 
-See [all 80 tools](https://adityasasidhar.github.io/browsercontrol/reference/), with every parameter.
+See [all 39 tools](https://adityasasidhar.github.io/browsercontrol/reference/), with every parameter.
 
 ## Common setups
 

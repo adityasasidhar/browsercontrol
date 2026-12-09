@@ -126,8 +126,7 @@ async def _remove_route(session: Session, route: dict[str, Any]) -> None:
 def register_network_tools(mcp: FastMCP) -> None:
     """Register network control tools with the MCP server."""
 
-    @mcp.tool()
-    async def mock_route(
+    async def _mock_route(
         url_pattern: str,
         status: int = 200,
         body: str = "",
@@ -192,8 +191,7 @@ def register_network_tools(mcp: FastMCP) -> None:
             logger.error(f"Mock route failed: {e}")
             raise RuntimeError(f"Mock route failed: {e}")
 
-    @mcp.tool()
-    async def clear_mocks(url_pattern: str | None = None) -> str:
+    async def _clear_mocks(url_pattern: str | None = None) -> str:
         """
         Remove request mocks so requests reach the network again.
 
@@ -212,6 +210,39 @@ def register_network_tools(mcp: FastMCP) -> None:
         except Exception as e:
             logger.error(f"Clear mocks failed: {e}")
             raise RuntimeError(f"Clear mocks failed: {e}")
+
+    @mcp.tool()
+    async def mock_route(
+        url_pattern: str | None = None,
+        status: int = 200,
+        body: str = "",
+        content_type: str = "application/json",
+        headers: dict[str, str] | None = None,
+        abort: bool = False,
+        remove: bool = False,
+    ) -> str:
+        """
+        Answer matching requests with a canned response, or block them, in every tab.
+
+        Use it to test error states (status=500), stub an API, or block trackers
+        (abort=True). Replaces any earlier mock with the same pattern. remove=True
+        takes mocks away again, so requests reach the network.
+
+        Args:
+            url_pattern: Substring of the URL, a glob like "**/api/users*", or "re:<regex>"
+            status: HTTP status to return (default 200)
+            body: Response body (e.g. a JSON string)
+            content_type: Content-Type of the body (default application/json)
+            headers: Extra response headers
+            abort: Fail matching requests with a network error instead of responding
+            remove: Remove the mock for url_pattern (or every mock, if url_pattern is
+                omitted) instead of adding one
+        """
+        if remove:
+            return await _clear_mocks(url_pattern)
+        if url_pattern is None:
+            raise ValueError("mock_route needs url_pattern (or remove=True)")
+        return await _mock_route(url_pattern, status, body, content_type, headers, abort)
 
     @mcp.tool()
     async def get_request_details(request_id: int, include_body: bool = True) -> str:

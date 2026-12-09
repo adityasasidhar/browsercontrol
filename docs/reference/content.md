@@ -1,6 +1,6 @@
 ---
 title: Content
-description: Read the page as Markdown, read one element, run JavaScript, take screenshots, and choose how much each result shows.
+description: Read the page as Markdown, ARIA, or one element's text, run JavaScript, take screenshots, and choose how much each result shows.
 ---
 
 # Content
@@ -9,75 +9,44 @@ Read what's on the page, and take screenshots on demand.
 
 | Tool | Does | Returns |
 | --- | --- | --- |
-| [`get_page_content`](#get_page_content) | Get the page content as markdown text. | text + screenshot |
-| [`get_text`](#get_text) | Get the full, current text of an element by its ID. | text |
-| [`get_accessibility_tree`](#get_accessibility_tree) | Get the accessibility tree (ARIA snapshot) of the page or one element as text. | text |
-| [`get_page_info`](#get_page_info) | Get current page URL and title. | text |
+| [`get_page_content`](#get_page_content) | Read the page as text. | text, or text + screenshot |
 | [`screenshot`](#screenshot) | Take a screenshot of the page. | text + screenshot |
-| [`set_response_mode`](#set_response_mode) | Choose how much each tool result shows, to save tokens. | text |
-| [`run_javascript`](#run_javascript) | Execute JavaScript and return the result. | text + screenshot |
+| [`set_response_mode`](#set_response_mode) | Choose how much each tool result shows, to save tokens. Applies to this session. | text |
+| [`run_javascript`](#run_javascript) | Run JavaScript in the page and return its result (objects as JSON). | text + screenshot |
 | [`save_pdf`](#save_pdf) | Save the current page as a PDF in the downloads directory (needs headless Chromium). | text |
 
 ## `get_page_content` {#get_page_content}
 
-Get the page content as markdown text.
+Read the page as text.
 
 ```python
-get_page_content()
+get_page_content(format: Literal['markdown', 'text', 'aria', 'info'] = 'markdown', element_id: int | None = None, depth: int | None = None)
 ```
 
-Returns text and a fresh annotated screenshot.
-
-Returns the page as Markdown, with scripts and styles stripped, cut off at 30,000 characters, plus the annotated screenshot. For one element, use `get_text`; for structured data, the [extraction tools](/reference/extraction).
-
-## `get_text` {#get_text}
-
-Get the full, current text of an element by its ID.
-
-```python
-get_text(element_id: int)
-```
-
-Returns text only.
+Returns text, or text and a fresh annotated screenshot, depending on the action (see below).
 
 | Parameter | Type | Default | Description |
 | --- | --- | --- | --- |
-| `element_id` | `int` | required | The number label of the element |
+| `format` | `Literal["markdown", "text", "aria", "info"]` | `"markdown"` | "markdown" (default), "text", "aria", or "info" |
+| `element_id` | `int \| None` | `None` | The element to read, for "text" (required) and "aria" |
+| `depth` | `int \| None` | `None` | For "aria": maximum nesting depth to include; omit for the full tree |
 
-Reads the live element, so it returns the whole text rather than the 40-character label from the element list (up to 10,000 characters). Form fields return their current value.
+| `format` | Returns |
+| --- | --- |
+| `markdown` | The page as Markdown, with scripts and styles stripped, cut off at 30,000 characters, plus the annotated screenshot. |
+| `text` | The full, current text of `element_id` (required), read from the live element, so it is the whole text rather than the 40-character label from the element list (up to 10,000 characters). Form fields return their current value. Text only. |
+| `aria` | Playwright's YAML-like ARIA snapshot of the page, or of `element_id`: roles, accessible names, and text, nested as the page is (up to 20,000 characters; pass `depth` or `element_id` to narrow a larger tree). It is much cheaper than a screenshot, so use it to read text-heavy pages or to find headings, landmarks, and form controls before acting. Element IDs still come from the annotated screenshot. Text only. |
+| `info` | Just the page title and URL. Text only. |
 
-## `get_accessibility_tree` {#get_accessibility_tree}
-
-Get the accessibility tree (ARIA snapshot) of the page or one element as text.
-
-```python
-get_accessibility_tree(element_id: int | None = None, depth: int | None = None)
-```
-
-Returns text only.
-
-| Parameter | Type | Default | Description |
-| --- | --- | --- | --- |
-| `element_id` | `int \| None` | `None` | Number label of an element to snapshot; omit for the whole page |
-| `depth` | `int \| None` | `None` | Maximum nesting depth to include; omit for the full tree |
-
-Returns Playwright's YAML-like ARIA snapshot: roles, accessible names, and text, nested as the page is (up to 20,000 characters; pass `depth` or `element_id` to narrow a larger tree). It is much cheaper than a screenshot, so use it to read text-heavy pages or to find headings, landmarks, and form controls before acting. Element IDs still come from the annotated screenshot.
-
-## `get_page_info` {#get_page_info}
-
-Get current page URL and title.
-
-```python
-get_page_info()
-```
-
-Returns text only.
+For structured data, use [`extract`](/reference/extraction).
 
 ```text
-→ get_page_info()
-Current page info:
-  URL: https://en.wikipedia.org/wiki/Python_(programming_language)
-  Title: Python (programming language) - Wikipedia
+→ get_page_content()
+→ get_page_content(format="text", element_id=12)
+→ get_page_content(format="aria", depth=3)
+→ get_page_content(format="info")
+Title: Python (programming language) - Wikipedia
+URL: https://en.wikipedia.org/wiki/Python_(programming_language)
 ```
 
 ## `screenshot` {#screenshot}
@@ -132,7 +101,7 @@ Element IDs work the same in every mode, and an element keeps its number across 
 
 ## `run_javascript` {#run_javascript}
 
-Execute JavaScript and return the result.
+Run JavaScript in the page and return its result (objects as JSON).
 
 ```python
 run_javascript(script: str)
@@ -142,13 +111,14 @@ Returns text and a fresh annotated screenshot.
 
 | Parameter | Type | Default | Description |
 | --- | --- | --- | --- |
-| `script` | `str` | required | JavaScript code to execute |
+| `script` | `str` | required | JavaScript code to run, e.g. "document.title" or "() => window.myApp.state" |
 
-Evaluates JavaScript in the page and returns the result as JSON, with a fresh screenshot. Errors come back as `Error: …`. Use it to read state; for acting on the page, numbered tools are safer.
+Evaluates JavaScript in the page and returns the result, with a fresh screenshot. Objects and arrays come back as JSON, `null` and `undefined` as `undefined`, and a promise is awaited. A JavaScript error comes back as `JavaScript error: …` text rather than failing the call. Use it to read state, inspect variables, or debug; for acting on the page, numbered tools are safer.
 
 ```text
 → run_javascript("document.title")
 → run_javascript("[...document.querySelectorAll('img')].length")
+→ run_javascript("({user: window.app.user, flags: window.app.flags})")
 ```
 
 ## `save_pdf` {#save_pdf}

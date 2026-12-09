@@ -3,53 +3,44 @@ title: Recording
 description: Playwright traces, snapshots, and exporting a session as a Playwright test.
 ---
 
-# Recording
+# Recording {#recording-page}
 
 Keep a record of what happened. Traces go to `~/.browsercontrol/recordings`, snapshots to `~/.browsercontrol/snapshots`, and tests to `~/.browsercontrol/generated_tests`; see [Configuration](/reference/configuration#paths) to move them.
 
 | Tool | Does | Returns |
 | --- | --- | --- |
-| [`start_recording`](#start_recording) | Start recording the browser session as a Playwright trace. The trace will be saved when stop_recording is called. Also restarts the action log, so export_test() afterwards covers exactly this recording. | text |
-| [`stop_recording`](#stop_recording) | Stop recording and save the session trace. | text |
+| [`recording`](#recording) | Record the session as a Playwright trace, or save snapshots. | text |
 | [`export_test`](#export_test) | Turn the actions taken so far into a replayable Playwright test file. | text |
-| [`take_snapshot`](#take_snapshot) | Take a named snapshot (screenshot + HTML) for later reference. | text |
-| [`list_recordings`](#list_recordings) | List all saved recordings and snapshots. | text |
 
-## `start_recording` {#start_recording}
+## `recording` {#recording}
 
-Start recording the browser session as a Playwright trace. The trace will be saved when stop_recording is called. Also restarts the action log, so export_test() afterwards covers exactly this recording.
+Record the session as a Playwright trace, or save snapshots.
 
 ```python
-start_recording(name: str = '')
+recording(action: Literal['start', 'stop', 'snapshot', 'list'] = 'list', name: str = '')
 ```
 
 Returns text only.
 
 | Parameter | Type | Default | Description |
 | --- | --- | --- | --- |
-| `name` | `str` | `""` | Optional name for the recording (default: timestamp) |
+| `action` | `Literal["start", "stop", "snapshot", "list"]` | `"list"` | "start", "stop", "snapshot", or "list" (default) |
+| `name` | `str` | `""` | For "start" and "snapshot": a file name (default: timestamp) |
 
-Starts a Playwright trace and restarts the action log, so `export_test` afterwards covers exactly this recording. Without a name, a timestamp is used.
+| `action` | Does |
+| --- | --- |
+| `start` | Starts a Playwright trace and restarts the action log, so `export_test` afterwards covers exactly this recording. |
+| `stop` | Saves the trace and returns its path and the command to open it. |
+| `snapshot` | Saves a PNG screenshot and the page's HTML (with BrowserControl's markers removed) under `name`. |
+| `list` | Lists recent traces and snapshots with their paths. The default. |
+
+Without a `name`, `start` and `snapshot` use a timestamp.
 
 ```text
-→ start_recording("checkout")
+→ recording("start", "checkout")
 Recording started: checkout.zip
-Call stop_recording() when done.
-```
-
-## `stop_recording` {#stop_recording}
-
-Stop recording and save the session trace.
-
-```python
-stop_recording()
-```
-
-Returns text only.
-
-Saves the trace and returns its path and the command to open it.
-
-```text
+Call recording(action='stop') when done.
+→ recording("stop")
 Recording saved: /home/me/.browsercontrol/recordings/checkout.zip
 View with: npx playwright show-trace /home/me/.browsercontrol/recordings/checkout.zip
 ```
@@ -59,7 +50,7 @@ View with: npx playwright show-trace /home/me/.browsercontrol/recordings/checkou
 Turn the actions taken so far into a replayable Playwright test file.
 
 ```python
-export_test(name: str = '', language: str = 'python', clear: bool = False)
+export_test(name: str = '', language: Literal['python', 'typescript'] = 'python', clear: bool = False)
 ```
 
 Returns text only.
@@ -67,10 +58,10 @@ Returns text only.
 | Parameter | Type | Default | Description |
 | --- | --- | --- | --- |
 | `name` | `str` | `""` | Test name and file name (default: timestamp) |
-| `language` | `str` | `"python"` | "python" (pytest-playwright) or "typescript" (@playwright/test) |
+| `language` | `Literal["python", "typescript"]` | `"python"` | "python" (pytest-playwright) or "typescript" (@playwright/test) |
 | `clear` | `bool` | `False` | Empty the action log afterwards, to start the next test fresh |
 
-Writes the actions so far (since the session started, or since `start_recording`) as a test file, and returns its path, the command to run it, and the code. `language` is `python` (pytest-playwright, `test_<name>.py`) or `typescript` (`@playwright/test`, `<name>.spec.ts`). `clear=True` empties the action log afterwards.
+Writes the actions so far (since the session started, or since `recording("start")`) as a test file, and returns its path, the command to run it, and the code. `language` is `python` (pytest-playwright, `test_<name>.py`) or `typescript` (`@playwright/test`, `<name>.spec.ts`). `clear=True` empties the action log afterwards.
 
 ```python
 def test_checkout(page: Page) -> None:
@@ -83,34 +74,6 @@ def test_checkout(page: Page) -> None:
 ```
 
 Elements are located by test id, role and name, label, placeholder, or text, falling back to a CSS path, each checked against the live page. Covers navigation, clicks, typing, keys, selects, checkboxes, uploads, drags, scrolls, waits for text, dialog answers, and request mocks. Typed passwords become `BC_SECRET_n` environment variables. Review the file before committing.
-
-## `take_snapshot` {#take_snapshot}
-
-Take a named snapshot (screenshot + HTML) for later reference.
-
-```python
-take_snapshot(name: str = '')
-```
-
-Returns text only.
-
-| Parameter | Type | Default | Description |
-| --- | --- | --- | --- |
-| `name` | `str` | `""` | Optional name for the snapshot (default: timestamp) |
-
-Saves a PNG screenshot and the page's HTML (with BrowserControl's markers removed) under the given name. Without a name, a timestamp is used.
-
-## `list_recordings` {#list_recordings}
-
-List all saved recordings and snapshots.
-
-```python
-list_recordings()
-```
-
-Returns text only.
-
-Lists recent traces and snapshots with their paths.
 
 ## See also
 

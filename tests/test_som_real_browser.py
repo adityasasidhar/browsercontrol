@@ -357,11 +357,13 @@ async def test_get_text_reads_live_page(manager, tools, server):
     elem_map = await _load(manager, server)
     filled = next(k for k, e in elem_map.items() if e.get("id") == "filled")
     await manager.page.fill("#filled", "edited value")
-    assert await _call(tools, "get_text", element_id=filled) == (
+    assert await _call(tools, "get_page_content", format="text", element_id=filled) == (
         f"Element {filled} text: edited value"
     )
 
-    long_text = await _call(tools, "get_text", element_id=_find(elem_map, "card title"))
+    long_text = await _call(
+        tools, "get_page_content", format="text", element_id=_find(elem_map, "card title")
+    )
     assert "card body" in long_text, "full text, not the truncated summary label"
 
 

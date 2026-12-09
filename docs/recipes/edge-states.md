@@ -11,9 +11,9 @@ The bugs that hurt are in states a real backend rarely produces on demand: a 500
 
 ```text
 → mock_route("/api/cart", status=500, body='{"error": "internal"}')
-→ navigate_to("http://localhost:3000/cart")
+→ navigate("http://localhost:3000/cart")
 → get_console_logs()
-→ clear_mocks()
+→ mock_route(remove=True)
 ```
 
 <div class="steps">
@@ -31,18 +31,18 @@ Patterns can be a **substring** (`/api/cart`), a **glob** (`**/api/*`), or a **r
 ### Load the page and check it
 
 ```text
-→ navigate_to("http://localhost:3000/cart")
+→ navigate("http://localhost:3000/cart")
 ```
 
-The screenshot shows what a user would see. `get_console_logs()` and `get_page_errors()` show what they wouldn't.
+The screenshot shows what a user would see. `get_console_logs()` shows what they wouldn't: console messages and uncaught errors.
 
 ### Clean up
 
 ```text
-→ clear_mocks()
+→ mock_route(remove=True)
 ```
 
-Mocks stay until you clear them. `clear_mocks("/api/cart")` removes just one.
+Mocks stay until you clear them. `mock_route("/api/cart", remove=True)` removes just one.
 
 </div>
 
@@ -60,8 +60,8 @@ Mocks stay until you clear them. `clear_mocks("/api/cart")` removes just one.
 ## Slow and offline
 
 ```text
-→ throttle_network("slow-3g")
-→ refresh_page()
+→ emulate(network="slow-3g")
+→ navigate("reload")
 ```
 
 Check spinners, skeletons, and timeouts. Profiles are `slow-3g`, `fast-3g`, and `4g` (Chrome DevTools' presets), `offline`, and `none` to restore the network.

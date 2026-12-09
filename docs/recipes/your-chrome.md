@@ -11,11 +11,11 @@ Let the agent work in your own Chrome, with the sites you're already signed in t
 
 ```text
 → connect_to_chrome("http://localhost:9222")
-→ navigate_to("https://shop.example.com/orders")
+→ navigate("https://shop.example.com/orders")
 → find("Order #", role="link")
 → click(14)
 → get_page_content()
-→ disconnect_chrome()
+→ connect_to_chrome(disconnect=True)
 ```
 
 <div class="steps">
@@ -70,7 +70,7 @@ connect_to_chrome("http://localhost:9222")
 
 :::
 
-The agent opens a tab of its own rather than taking over the one you're looking at. `list_tabs()` and `switch_tab()` reach your other tabs if you ask it to.
+The agent opens a tab of its own rather than taking over the one you're looking at. `tabs()` and `tabs("switch", index)` reach your other tabs if you ask it to.
 
 ### Work as usual
 
@@ -79,7 +79,7 @@ Every tool works the same: numbered screenshots, `find`, `act`, extraction, netw
 ### Detach
 
 ```text
-→ disconnect_chrome()
+→ connect_to_chrome(disconnect=True)
 ```
 
 This only detaches. Your Chrome and its tabs keep running, and BrowserControl goes back to its own browser. Stopping the server has the same effect.

@@ -1,9 +1,12 @@
+import json
 import logging
 import re
 from pathlib import Path
+from typing import Any, Literal
 
 from fastmcp import FastMCP
 from fastmcp.utilities.types import Image
+from playwright.async_api import Error as PlaywrightError
 
 from browsercontrol.browser import browser
 from browsercontrol.config import RESPONSE_MODES, config
@@ -36,11 +39,24 @@ def _pdf_file_name(file_name: str | None, title: str) -> str:
     return name
 
 
+def _format_js_value(value: Any) -> str:
+    """Show a JS result the way a console would: objects as JSON, null/undefined by name."""
+    if value is None:
+        return "undefined"
+    if isinstance(value, (dict, list)):
+        try:
+            return json.dumps(value, indent=2, ensure_ascii=False)
+        except (TypeError, ValueError):
+            return str(value)
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    return str(value)
+
+
 def register_content_tools(mcp: FastMCP) -> None:
     """Register content extraction tools with the MCP server."""
 
-    @mcp.tool()
-    async def get_page_content() -> tuple[str, Image]:
+    async def _get_page_content() -> tuple[str, Image]:
         """Get the page content as markdown text."""
         try:
             await browser.ensure_started()
@@ -59,8 +75,7 @@ def register_content_tools(mcp: FastMCP) -> None:
             logger.error(f"Get page content failed: {e}")
             raise RuntimeError(f"Get page content failed: {e}")
 
-    @mcp.tool()
-    async def get_text(element_id: int) -> str:
+    async def _get_text(element_id: int) -> str:
         """
         Get the full, current text of an element by its ID.
 
@@ -86,8 +101,7 @@ def register_content_tools(mcp: FastMCP) -> None:
             logger.error(f"Get text failed: {e}")
             raise RuntimeError(f"Get text failed: {e}")
 
-    @mcp.tool()
-    async def get_accessibility_tree(
+    async def _get_accessibility_tree(
         element_id: int | None = None, depth: int | None = None
     ) -> str:
         """
@@ -125,8 +139,7 @@ def register_content_tools(mcp: FastMCP) -> None:
             logger.error(f"Get accessibility tree failed: {e}")
             raise RuntimeError(f"Get accessibility tree failed: {e}")
 
-    @mcp.tool()
-    async def get_page_info() -> str:
+    async def _get_page_info() -> str:
         """Get current page URL and title."""
         try:
             await browser.ensure_started()
@@ -140,19 +153,61 @@ def register_content_tools(mcp: FastMCP) -> None:
             raise RuntimeError(f"Get page info failed: {e}")
 
     @mcp.tool()
-    async def run_javascript(script: str) -> tuple[str, Image]:
+    async def get_page_content(
+        format: Literal["markdown", "text", "aria", "info"] = "markdown",
+        element_id: int | None = None,
+        depth: int | None = None,
+    ) -> str | tuple[str, Image]:
         """
-        Execute JavaScript and return the result.
+        Read the page as text.
+
+        - "markdown" (default): the whole page as markdown, plus the screenshot.
+        - "text": the full, current text of element_id (form fields give their
+          value), not the truncated label from the summary.
+        - "aria": the accessibility tree (ARIA snapshot) of the page, or of
+          element_id. Much cheaper than a screenshot: use it to read text-heavy
+          pages or to learn their structure (headings, landmarks, lists, links,
+          form controls) before acting.
+        - "info": just the page title and URL.
 
         Args:
-            script: JavaScript code to execute
+            format: "markdown" (default), "text", "aria", or "info"
+            element_id: The element to read, for "text" (required) and "aria"
+            depth: For "aria": maximum nesting depth to include; omit for the full tree
+        """
+        if format == "text":
+            if element_id is None:
+                return 'Error: get_page_content(format="text") needs element_id.'
+            return await _get_text(element_id)
+        if format == "aria":
+            return await _get_accessibility_tree(element_id, depth)
+        if format == "info":
+            return await _get_page_info()
+        return await _get_page_content()
+
+    @mcp.tool()
+    async def run_javascript(script: str) -> tuple[str, Image]:
+        """
+        Run JavaScript in the page and return its result (objects as JSON).
+
+        The script is an expression or a function body's worth of statements; the
+        value of the last expression is returned, and a promise is awaited. A
+        JavaScript error is reported as text, not raised. Use it to read state,
+        inspect variables, or change the page.
+
+        Args:
+            script: JavaScript code to run, e.g. "document.title" or "() => window.myApp.state"
         """
         try:
             await browser.ensure_started()
             logger.info(f"Executing JavaScript: {script[:50]}...")
-            result = await browser.page.evaluate(script)
+            try:
+                value = await browser.page.evaluate(script)
+                result = f"Result: {_format_js_value(value)}"
+            except PlaywrightError as e:
+                result = f"JavaScript error: {str(e).splitlines()[0]}"
             image, summary = await get_screenshot_with_summary(browser)
-            return f"Result: {result}\n\n{summary}", image
+            return f"{result}\n\n{summary}", image
 
         except Exception as e:
             logger.error(f"Run JavaScript failed: {e}")

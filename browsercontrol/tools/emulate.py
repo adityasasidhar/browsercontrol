@@ -1,12 +1,12 @@
-"""Emulation tools: devices, geolocation, timezone, color scheme, network throttling.
+"""Emulation tools: devices, viewport, geolocation, timezone, color scheme, throttling.
 
 Settings apply to every open tab of the caller's session and are re-applied to
-tabs opened later. reset_emulation() undoes all of them.
+tabs opened later. emulate(reset=True) undoes all of them.
 """
 
 import logging
 from collections.abc import Awaitable, Callable
-from typing import Any
+from typing import Any, Literal
 
 from fastmcp import FastMCP
 from fastmcp.utilities.types import Image
@@ -35,7 +35,7 @@ def register_emulation_tools(mcp: FastMCP) -> None:
     @mcp.tool()
     async def list_devices(contains: str = "") -> str:
         """
-        List device names accepted by emulate_device and create_session.
+        List device names accepted by emulate(device=...) and session(action="create").
 
         Args:
             contains: Only names containing this (case-insensitive), e.g. "iphone"
@@ -46,168 +46,188 @@ def register_emulation_tools(mcp: FastMCP) -> None:
             return f"No devices match {contains!r}."
         return f"{len(names)} device(s):\n" + "\n".join(f"  {n}" for n in names)
 
-    @mcp.tool()
-    async def emulate_device(name: str) -> tuple[str, Image]:
-        """
-        Emulate a phone or tablet's screen size, user agent, and touch input.
+    async def _device(name: str) -> str:
+        if name.lower() in ("", "none", "desktop"):
+            descriptor: dict[str, Any] | None = None
+            browser.session.emulation.pop("device", None)
+        else:
+            descriptor = browser.device_descriptor(name)
+            browser.session.emulation["device"] = descriptor
 
-        Pass "none" to go back to the desktop viewport. Pixel ratio and the mobile
-        layout viewport need a new context: use create_session(name, device) for a
-        fully faithful device.
+        async def apply(page: Page) -> None:
+            await emulation.apply_device(page, descriptor)
 
-        Args:
-            name: A device from list_devices(), e.g. "iPhone 13" or "Pixel 7"
-        """
-        try:
-            await browser.ensure_started()
-            if name.lower() in ("", "none", "desktop"):
-                descriptor: dict[str, Any] | None = None
-                browser.session.emulation.pop("device", None)
-            else:
-                descriptor = browser.device_descriptor(name)
-                browser.session.emulation["device"] = descriptor
+        await _each_tab(apply)
+        await browser.page.reload()
+        await browser.settle()
+        what = f"Emulating {name}" if descriptor else "Device emulation cleared"
+        return f"{what} (page reloaded)"
 
-            async def apply(page: Page) -> None:
-                await emulation.apply_device(page, descriptor)
-
-            await _each_tab(apply)
-            await browser.page.reload()
-            await browser.settle()
-            image, summary = await get_screenshot_with_summary(browser)
-            what = f"Emulating {name}" if descriptor else "Device emulation cleared"
-            return f"{what} (page reloaded)\n\n{summary}", image
-        except Exception as e:
-            logger.error(f"Emulate device failed: {e}")
-            raise RuntimeError(f"Emulate device failed: {e}")
-
-    @mcp.tool()
-    async def set_geolocation(latitude: float, longitude: float, accuracy: float = 10.0) -> str:
-        """
-        Report a fake location to sites, and grant them the geolocation permission.
-
-        Args:
-            latitude: Latitude in degrees, e.g. 51.5074
-            longitude: Longitude in degrees, e.g. -0.1278
-            accuracy: Accuracy radius in meters (default 10)
-        """
-        try:
-            await browser.ensure_started()
-            context = browser.page.context
-            await context.grant_permissions(["geolocation"])
-            await context.set_geolocation(
-                {"latitude": latitude, "longitude": longitude, "accuracy": accuracy}
+    async def _viewport(width: int, height: int) -> str:
+        # Validate before applying: a zero/negative viewport makes every
+        # subsequent screenshot fail, which would break every other tool.
+        if width < 1 or height < 1:
+            raise ValueError(
+                f"Invalid viewport {width}x{height}: width and height must be at least 1."
             )
-            browser.session.emulation["geolocation"] = (latitude, longitude, accuracy)
-            return f"Geolocation set to {latitude}, {longitude} (±{accuracy}m)."
-        except Exception as e:
-            logger.error(f"Set geolocation failed: {e}")
-            raise RuntimeError(f"Set geolocation failed: {e}")
+        await browser.page.set_viewport_size({"width": width, "height": height})
+        return f"Viewport set to {width}x{height}"
+
+    async def _geolocation(latitude: float, longitude: float, accuracy: float) -> str:
+        context = browser.page.context
+        await context.grant_permissions(["geolocation"])
+        await context.set_geolocation(
+            {"latitude": latitude, "longitude": longitude, "accuracy": accuracy}
+        )
+        browser.session.emulation["geolocation"] = (latitude, longitude, accuracy)
+        return f"Geolocation set to {latitude}, {longitude} (±{accuracy}m)"
+
+    async def _timezone(timezone_id: str) -> str:
+        if timezone_id:
+            browser.session.emulation["timezone"] = timezone_id
+        else:
+            browser.session.emulation.pop("timezone", None)
+
+        async def apply(page: Page) -> None:
+            await emulation.apply_timezone(page, timezone_id or None)
+
+        await _each_tab(apply)
+        return f"Timezone set to {timezone_id}" if timezone_id else "Timezone reset"
+
+    async def _color_scheme(scheme: str) -> str:
+        if scheme not in emulation.COLOR_SCHEMES:
+            raise ValueError(f"color_scheme must be one of {', '.join(emulation.COLOR_SCHEMES)}")
+        browser.session.emulation["color_scheme"] = scheme
+
+        async def apply(page: Page) -> None:
+            await page.emulate_media(color_scheme=scheme)  # type: ignore[arg-type]
+
+        await _each_tab(apply)
+        await browser.settle(1000)
+        return f"Color scheme set to {scheme}"
+
+    async def _network(profile: str) -> str:
+        if profile not in NETWORK_CHOICES:
+            raise ValueError(f"network must be one of {', '.join(NETWORK_CHOICES)}")
+        context = browser.page.context
+        await context.set_offline(profile == "offline")
+        speed = profile if profile in emulation.NETWORK_PROFILES else None
+        if speed:
+            browser.session.emulation["network"] = speed
+        else:
+            browser.session.emulation.pop("network", None)
+
+        async def apply(page: Page) -> None:
+            await emulation.apply_network(page, speed)
+
+        # Offline is Playwright's; a CDP "no throttling" call would turn it back on.
+        if profile == "offline":
+            return 'Network is offline; emulate(network="none") restores it'
+        await _each_tab(apply)
+        return f"Network throttled to {speed}" if speed else "Network throttling removed"
+
+    async def _reset() -> str:
+        context = browser.page.context
+        browser.session.emulation.clear()
+        await context.clear_permissions()
+        await context.set_offline(False)
+
+        async def apply(page: Page) -> None:
+            await emulation.apply_device(page, None)
+            await emulation.apply_timezone(page, None)
+            await emulation.apply_network(page, None)
+            await page.emulate_media(color_scheme=None)
+
+        await _each_tab(apply)
+        await browser.page.reload()
+        await browser.settle()
+        return "Emulation reset (page reloaded)"
+
+    def _current() -> str:
+        settings = browser.session.emulation
+        if not settings:
+            return "No emulation is active."
+        lines = ["Active emulation:"]
+        for key, value in settings.items():
+            if key == "device" and isinstance(value, dict):
+                value = value.get("user_agent", "custom device")[:60]
+            lines.append(f"  {key}: {value}")
+        return "\n".join(lines)
 
     @mcp.tool()
-    async def set_timezone(timezone_id: str) -> str:
+    async def emulate(
+        device: str | None = None,
+        width: int | None = None,
+        height: int | None = None,
+        color_scheme: Literal["dark", "light", "no-preference"] | None = None,
+        timezone: str | None = None,
+        latitude: float | None = None,
+        longitude: float | None = None,
+        accuracy: float = 10.0,
+        network: Literal["slow-3g", "fast-3g", "4g", "offline", "none"] | None = None,
+        reset: bool = False,
+    ) -> str | tuple[str, Image]:
         """
-        Make pages see a different timezone (Date, Intl).
+        Emulate a device, screen size, color scheme, timezone, location, or slow network.
+
+        Set any of the options in one call; settings apply to every tab of the session
+        and to tabs opened later, until changed or reset. With no options, it reports
+        the active emulation. Returns the screenshot when the page's look changes
+        (device, viewport, color scheme, reset).
+
+        A device sets screen size, user agent, and touch input (the page reloads);
+        "none" goes back to the desktop. Pixel ratio and the mobile layout viewport
+        need a new context: use session(action="create", device=...) for a fully
+        faithful device.
 
         Args:
-            timezone_id: IANA name such as "America/New_York" or "Asia/Tokyo"; "" resets
+            device: A device from list_devices(), e.g. "iPhone 13" or "Pixel 7"; "none" clears it
+            width: Viewport width in pixels (with height)
+            height: Viewport height in pixels (with width)
+            color_scheme: prefers-color-scheme: "dark", "light", or "no-preference"
+            timezone: IANA name such as "America/New_York" or "Asia/Tokyo"; "" resets it
+            latitude: Fake location latitude in degrees, e.g. 51.5074 (with longitude);
+                also grants the geolocation permission
+            longitude: Fake location longitude in degrees, e.g. -0.1278 (with latitude)
+            accuracy: Location accuracy radius in meters (default 10)
+            network: "slow-3g", "fast-3g", "4g", "offline", or "none" to remove throttling
+            reset: Undo all emulation (device, viewport size from the device, location,
+                timezone, color scheme, throttling); use it alone
         """
+        others = (device, width, height, color_scheme, timezone, latitude, longitude, network)
         try:
+            if reset and any(v is not None for v in others):
+                raise ValueError("reset=True undoes everything; don't combine it with settings")
+            if (width is None) != (height is None):
+                raise ValueError("give width and height together")
+            if (latitude is None) != (longitude is None):
+                raise ValueError("give latitude and longitude together")
             await browser.ensure_started()
-            if timezone_id:
-                browser.session.emulation["timezone"] = timezone_id
+            if reset:
+                done = [await _reset()]
             else:
-                browser.session.emulation.pop("timezone", None)
-
-            async def apply(page: Page) -> None:
-                await emulation.apply_timezone(page, timezone_id or None)
-
-            await _each_tab(apply)
-            return f"Timezone set to {timezone_id}." if timezone_id else "Timezone reset."
+                done = []
+                if device is not None:
+                    done.append(await _device(device))
+                if width is not None and height is not None:
+                    done.append(await _viewport(width, height))
+                if latitude is not None and longitude is not None:
+                    done.append(await _geolocation(latitude, longitude, accuracy))
+                if timezone is not None:
+                    done.append(await _timezone(timezone))
+                if network is not None:
+                    done.append(await _network(network))
+                if color_scheme is not None:
+                    done.append(await _color_scheme(color_scheme))
+            if not done:
+                return _current()
+            message = ". ".join(done) + "."
+            if reset or device is not None or width is not None or color_scheme is not None:
+                image, summary = await get_screenshot_with_summary(browser)
+                return f"{message}\n\n{summary}", image
+            return message
         except Exception as e:
-            logger.error(f"Set timezone failed: {e}")
-            raise RuntimeError(f"Set timezone failed: {e}")
-
-    @mcp.tool()
-    async def set_color_scheme(scheme: str = "dark") -> tuple[str, Image]:
-        """
-        Emulate prefers-color-scheme to check dark or light mode.
-
-        Args:
-            scheme: "dark", "light", or "no-preference"
-        """
-        try:
-            await browser.ensure_started()
-            if scheme not in emulation.COLOR_SCHEMES:
-                raise ValueError(f"scheme must be one of {', '.join(emulation.COLOR_SCHEMES)}")
-            browser.session.emulation["color_scheme"] = scheme
-
-            async def apply(page: Page) -> None:
-                await page.emulate_media(color_scheme=scheme)  # type: ignore[arg-type]
-
-            await _each_tab(apply)
-            await browser.settle(1000)
-            image, summary = await get_screenshot_with_summary(browser)
-            return f"Color scheme set to {scheme}\n\n{summary}", image
-        except Exception as e:
-            logger.error(f"Set color scheme failed: {e}")
-            raise RuntimeError(f"Set color scheme failed: {e}")
-
-    @mcp.tool()
-    async def throttle_network(profile: str = "slow-3g") -> str:
-        """
-        Slow the network down or take it offline, to test loading and offline states.
-
-        Args:
-            profile: "slow-3g", "fast-3g", "4g", "offline", or "none" to remove throttling
-        """
-        try:
-            await browser.ensure_started()
-            if profile not in NETWORK_CHOICES:
-                raise ValueError(f"profile must be one of {', '.join(NETWORK_CHOICES)}")
-            context = browser.page.context
-            await context.set_offline(profile == "offline")
-            speed = profile if profile in emulation.NETWORK_PROFILES else None
-            if speed:
-                browser.session.emulation["network"] = speed
-            else:
-                browser.session.emulation.pop("network", None)
-
-            async def apply(page: Page) -> None:
-                await emulation.apply_network(page, speed)
-
-            # Offline is Playwright's; a CDP "no throttling" call would turn it back on.
-            if profile != "offline":
-                await _each_tab(apply)
-            if profile == "offline":
-                return "Network is offline. throttle_network('none') restores it."
-            return "Network throttling removed." if not speed else f"Network throttled to {speed}."
-        except Exception as e:
-            logger.error(f"Throttle network failed: {e}")
-            raise RuntimeError(f"Throttle network failed: {e}")
-
-    @mcp.tool()
-    async def reset_emulation() -> tuple[str, Image]:
-        """Undo all emulation: device, geolocation, timezone, color scheme, and throttling."""
-        try:
-            await browser.ensure_started()
-            context = browser.page.context
-            browser.session.emulation.clear()
-            await context.clear_permissions()
-            await context.set_offline(False)
-
-            async def apply(page: Page) -> None:
-                await emulation.apply_device(page, None)
-                await emulation.apply_timezone(page, None)
-                await emulation.apply_network(page, None)
-                await page.emulate_media(color_scheme=None)
-
-            await _each_tab(apply)
-            await browser.page.reload()
-            await browser.settle()
-            image, summary = await get_screenshot_with_summary(browser)
-            return f"Emulation reset (page reloaded)\n\n{summary}", image
-        except Exception as e:
-            logger.error(f"Reset emulation failed: {e}")
-            raise RuntimeError(f"Reset emulation failed: {e}")
+            logger.error(f"Emulate failed: {e}")
+            raise RuntimeError(f"Emulate failed: {e}")
 
     logger.debug("Registered emulation tools")

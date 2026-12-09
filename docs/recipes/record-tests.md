@@ -13,13 +13,13 @@ Two outputs, from the same run:
 > Walk through the login flow on staging while recording, then export it as a test.
 
 ```text
-→ start_recording("login_flow")
-→ navigate_to("https://staging.example.com/login")
+→ recording("start", "login_flow")
+→ navigate("https://staging.example.com/login")
 → type_text(3, "user@example.com")
 → type_text(4, "correct-horse-battery")
 → click(5)
 → wait_for(text="Dashboard")
-→ stop_recording()
+→ recording("stop")
 → export_test("login_flow")
 ```
 
@@ -28,9 +28,9 @@ Two outputs, from the same run:
 ### Start recording
 
 ```text
-→ start_recording("login_flow")
+→ recording("start", "login_flow")
 Recording started: login_flow.zip
-Call stop_recording() when done.
+Call recording(action='stop') when done.
 ```
 
 It also restarts the action log, so the test you export afterwards covers exactly this run.
@@ -42,7 +42,7 @@ Call tools as usual. Every action goes into the trace and the action log. Wait f
 ### Stop and view the trace
 
 ```text
-→ stop_recording()
+→ recording("stop")
 Recording saved: /home/me/.browsercontrol/recordings/login_flow.zip
 View with: npx playwright show-trace /home/me/.browsercontrol/recordings/login_flow.zip
 ```
@@ -80,4 +80,4 @@ The response includes the file path (`test_login_flow.py` or `login_flow.spec.ts
 
 ## Snapshots
 
-For a single moment rather than a whole flow, `take_snapshot("checkout-error")` saves a PNG and the page's HTML to `~/.browsercontrol/snapshots`. `list_recordings()` lists recent traces and snapshots.
+For a single moment rather than a whole flow, `recording("snapshot", "checkout-error")` saves a PNG and the page's HTML to `~/.browsercontrol/snapshots`. `recording()` lists recent traces and snapshots.

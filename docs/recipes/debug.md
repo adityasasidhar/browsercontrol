@@ -8,8 +8,8 @@ description: Find out why a page is broken with BrowserControl's console, page e
 > The Users page on localhost:3000 is blank. Find out why.
 
 ```text
-→ navigate_to("http://localhost:3000/users")
-→ get_page_errors()
+→ navigate("http://localhost:3000/users")
+→ get_console_logs(errors_only=True)
 → get_console_logs()
 → get_network_requests()
 → get_request_details(14)
@@ -22,7 +22,7 @@ BrowserControl records console messages, uncaught errors, and network traffic fo
 ### Open the page
 
 ```text
-→ navigate_to("http://localhost:3000/users")
+→ navigate("http://localhost:3000/users")
 ```
 
 If `localhost` refuses the connection, BrowserControl retries with `127.0.0.1` on its own.
@@ -30,7 +30,7 @@ If `localhost` refuses the connection, BrowserControl retries with `127.0.0.1` o
 ### Start with uncaught errors
 
 ```text
-→ get_page_errors()
+→ get_console_logs(errors_only=True)
 Page Errors:
  TypeError: Cannot read properties of undefined (reading 'map')
    at UserList (http://localhost:3000/src/UserList.tsx:14:22)
@@ -76,7 +76,7 @@ To see what one action causes, clear the buffers first so only new entries show:
 → get_console_logs(clear=True)
 → get_network_requests(clear=True)
 → click(7)                        # the button that misbehaves
-→ get_page_errors()
+→ get_console_logs(errors_only=True)
 → get_console_logs()
 → get_network_requests()
 ```
@@ -88,9 +88,9 @@ If the click fires a request you care about, `wait_for_response("/api/save")` ri
 | Question | Tool |
 | --- | --- |
 | Why is this element invisible or misplaced? | `inspect_element(id)`: tag, attributes, size, position, and computed styles |
-| What's in this variable? | `run_in_console("window.__APP_STATE__")` |
+| What's in this variable? | `run_javascript("window.__APP_STATE__")` |
 | Is the page slow? | `get_page_performance()`: time to first byte, first contentful paint, load timings, resource count, JS heap |
-| What cookies does it have? | `get_cookies()` |
-| Can I share this with someone? | `export_har("users-500")` saves the traffic; `take_snapshot("users-500")` saves a screenshot and the HTML |
+| What cookies does it have? | `cookies()` |
+| Can I share this with someone? | `export_har("users-500")` saves the traffic; `recording("snapshot", "users-500")` saves a screenshot and the HTML |
 
 Captured data is also available without a tool call, as [MCP resources](/reference/resources) like `browser://errors` and `browser://network`.

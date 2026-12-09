@@ -23,7 +23,7 @@ BrowserControl reads its settings from environment variables once, at startup. C
 | [`BROWSER_RECORDINGS_DIR`](#paths) | beside the profile | Traces and HAR files. |
 | [`BROWSER_SNAPSHOTS_DIR`](#paths) | beside the profile | Snapshots. |
 | [`BROWSER_DOWNLOADS_DIR`](#paths) | beside the profile | Downloads. |
-| [`BROWSER_AUTH_DIR`](#paths) | beside the profile | Saved login states (`save_auth_state`). |
+| [`BROWSER_AUTH_DIR`](#paths) | beside the profile | Saved login states (`session(action="save_auth")`). |
 | [`BROWSER_GENERATED_TESTS_DIR`](#paths) | beside the profile | Tests written by `export_test`. |
 | [`BROWSER_TRANSPORT`](#transport) | `stdio` | `stdio`, `http`, or `sse`. |
 | [`BROWSER_HOST`](#transport) | `127.0.0.1` | HTTP bind address. |
@@ -99,7 +99,7 @@ In the visible window, an arrow follows the agent's mouse actions and highlights
 
 ### `BROWSER_VIEWPORT_WIDTH` and `BROWSER_VIEWPORT_HEIGHT` {#viewport}
 
-The starting viewport, `1280` × `720` by default. Agents can change it while running with [`set_viewport`](/reference/devtools#set_viewport) or [`emulate_device`](/reference/emulation#emulate_device).
+The starting viewport, `1280` × `720` by default. Agents can change it while running with [`emulate`](/reference/emulation#emulate) (`width`/`height`, or `device`).
 
 ### `BROWSER_TIMEOUT` {#browser_timeout}
 
@@ -149,7 +149,7 @@ What each tool result carries: `image` (annotated screenshot and element list, t
 
 `BROWSER_IMAGE_FORMAT` is `png` (default), `jpeg`, or `webp`. `BROWSER_IMAGE_QUALITY` (default `80`) applies to `jpeg` and `webp`. JPEG and WebP make the result several times smaller to send. Many models bill images by their pixel size rather than their file size, though, so that alone may not lower the token count.
 
-`BROWSER_IMAGE_MAX_WIDTH` downscales wider screenshots to that width, keeping the aspect ratio, which lowers the token cost of each image. For example, `960` on the default 1280 × 720 viewport sends 960 × 540 images, about 44% fewer pixels. Numbered labels are drawn after scaling, so they stay legible. [`click_at`](/reference/interaction#click_at) takes coordinates on the image and maps them back to the page.
+`BROWSER_IMAGE_MAX_WIDTH` downscales wider screenshots to that width, keeping the aspect ratio, which lowers the token cost of each image. For example, `960` on the default 1280 × 720 viewport sends 960 × 540 images, about 44% fewer pixels. Numbered labels are drawn after scaling, so they stay legible. [`click(x=..., y=...)`](/reference/interaction#click) takes coordinates on the image and maps them back to the page.
 
 ```json
 "env": { "BROWSER_IMAGE_FORMAT": "webp", "BROWSER_IMAGE_MAX_WIDTH": "960" }
@@ -182,7 +182,7 @@ Which tool groups the server offers. Every tool definition takes up the agent's 
 | Variable | Default | Holds |
 | --- | --- | --- |
 | `BROWSER_RECORDINGS_DIR` | `~/.browsercontrol/recordings` | Playwright traces and HAR exports |
-| `BROWSER_SNAPSHOTS_DIR` | `~/.browsercontrol/snapshots` | `take_snapshot` PNG and HTML |
+| `BROWSER_SNAPSHOTS_DIR` | `~/.browsercontrol/snapshots` | `recording(action="snapshot")` PNG and HTML |
 | `BROWSER_DOWNLOADS_DIR` | `~/.browsercontrol/downloads` | Downloads (never overwritten) |
 | `BROWSER_AUTH_DIR` | `~/.browsercontrol/auth` | Saved login states; contains session tokens |
 | `BROWSER_GENERATED_TESTS_DIR` | `~/.browsercontrol/generated_tests` | `export_test` output |
@@ -220,7 +220,7 @@ BROWSER_AUTH_TOKENS="alice:$(openssl rand -hex 32),bob:$(openssl rand -hex 32)" 
 
 ## Navigation policy {#navigation-policy}
 
-Limits what the navigation tools (`navigate_to`, the `navigate` step of `act`, `create_tab`, and the `url` of `create_session`) will open.
+Limits what the navigation tools (`navigate`, the `navigate` step of `act`, `tabs(action="new")`, and the `url` of `session(action="create")`) will open.
 
 ### `BROWSER_ALLOWED_DOMAINS`
 

@@ -6,6 +6,35 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** the server now has 39 tools instead of 80. Each family of related operations is
+  one tool, chosen by its arguments, so agents get a shorter list to read and choose from. Old name
+  → new call:
+
+  | Before | Now |
+  | --- | --- |
+  | `navigate_to(url)`, `go_back()`, `go_forward()`, `refresh_page()` | `navigate(url)`, with `url` = `"back"`, `"forward"`, or `"reload"` for history |
+  | `double_click(id)`, `right_click(id)`, `click_at(x, y)` | `click(id, count=2)`, `click(id, button="right")`, `click(x=…, y=…)` |
+  | `scroll_to_element(id)` | `scroll(element_id=id)` |
+  | `wait(seconds)` | `wait_for(seconds=…)` |
+  | `verify_text`, `verify_url(pattern)`, `verify_value(id, expected)` | `verify(text=…)`, `verify(url=…)`, `verify(value=…, element_id=id)` |
+  | `get_text(id)`, `get_accessibility_tree(id, depth)`, `get_page_info()` | `get_page_content(format="text" \| "aria" \| "info", element_id, depth)` |
+  | `extract_table(…)`, `extract_links(…)` | `extract(kind="table", …)`, `extract(kind="links", …)`; `extract(schema=…)` is unchanged |
+  | `create_tab`, `switch_tab`, `close_tab`, `list_tabs` | `tabs(action="new" \| "switch" \| "close" \| "list", index, url)` |
+  | `create_session`, `switch_session`, `list_sessions`, `close_session`, `save_auth_state`, `list_auth_states` | `session(action="create" \| "switch" \| "list" \| "close" \| "save_auth" \| "list_auth", …)` |
+  | `disconnect_chrome()` | `connect_to_chrome(disconnect=True)` |
+  | `get_page_errors()` | `get_console_logs()` (now includes uncaught errors), or `get_console_logs(errors_only=True)` |
+  | `run_in_console(code)` | `run_javascript(script)`, which now returns objects as JSON and reports JavaScript errors as text |
+  | `get_cookies`, `set_cookie`, `delete_cookie`, `clear_cookies` | `cookies(action="get" \| "set" \| "delete" \| "clear", …)` |
+  | `get_storage`, `set_storage`, `clear_storage` | `storage(action="get" \| "set" \| "clear", …)` |
+  | `clear_mocks(pattern)` | `mock_route(pattern, remove=True)` |
+  | `emulate_device`, `set_color_scheme`, `set_timezone`, `set_geolocation`, `throttle_network`, `reset_emulation`, and `set_viewport` | `emulate(device, width, height, color_scheme, timezone, latitude, longitude, accuracy, network, reset)`, any combination in one call; `emulate()` reports what is active |
+  | `start_recording`, `stop_recording`, `take_snapshot`, `list_recordings` | `recording(action="start" \| "stop" \| "snapshot" \| "list", name)` |
+
+  Viewport resizing moved from the `devtools` toolset to `emulation`. The `act` step names, the
+  `browser://` resources, and `export_test` output are unchanged.
+
 ## [0.5.1] - 2026-12-08
 
 ### Security

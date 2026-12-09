@@ -1,75 +1,48 @@
 ---
 title: Assertions
-description: Verify text, the URL, and field values, and record passing checks as expect() lines in export_test.
+description: Verify text, the URL, or a field value, and record passing checks as expect() lines in export_test.
 ---
 
 # Assertions
 
-These tools check the page and answer `PASS:` or `FAIL:` without a screenshot. A mismatch is not an error. Each passing check is recorded in the session's action log, so [`export_test`](/reference/recording#export_test) turns it into an `expect()` assertion in the generated Playwright test.
+`verify` checks the page and answers `PASS:` or `FAIL:` without a screenshot. A mismatch is not an error. Each passing check is recorded in the session's action log, so [`export_test`](/reference/recording#export_test) turns it into an `expect()` assertion in the generated Playwright test.
 
 | Tool | Does | Returns |
 | --- | --- | --- |
-| [`verify_text`](#verify_text) | Check that text is (or is not) on the page, or inside one element. | text |
-| [`verify_url`](#verify_url) | Check that the current URL matches a pattern. | text |
-| [`verify_value`](#verify_value) | Check that an input, textarea, or select has exactly the expected value. | text |
+| [`verify`](#verify) | Check the page: text on it, its URL, or a form field's value. Give exactly one of text, url, or value. | text |
 
-## `verify_text` {#verify_text}
+## `verify` {#verify}
 
-Check that text is (or is not) on the page, or inside one element.
+Check the page: text on it, its URL, or a form field's value. Give exactly one of text, url, or value.
 
 ```python
-verify_text(text: str, element_id: int | None = None, present: bool = True)
+verify(text: str | None = None, url: str | None = None, value: str | None = None, element_id: int | None = None, present: bool = True)
 ```
 
 Returns text only.
 
 | Parameter | Type | Default | Description |
 | --- | --- | --- | --- |
-| `text` | `str` | required | The text to look for |
-| `element_id` | `int \| None` | `None` | Only look inside this element's text (from the latest screenshot) |
-| `present` | `bool` | `True` | False to check that the text is NOT there |
+| `text` | `str \| None` | `None` | Text that should be visible on the page (or inside element_id) |
+| `url` | `str \| None` | `None` | A pattern the current URL should match: a plain substring, a glob with `*` or `?`, or `re:<regex>` |
+| `value` | `str \| None` | `None` | The exact value the input, textarea, or select element_id holds |
+| `element_id` | `int \| None` | `None` | For text, only look inside this element; for value, the field (number from the latest screenshot) |
+| `present` | `bool` | `True` | With text, False checks that the text is NOT there |
 
-Without `element_id`, the check passes when an element with that text is visible. With one, it passes when the element's text contains it. `present=False` inverts either check.
+Give exactly one of `text`, `url`, or `value`; anything else is an error, as is `value` without `element_id`.
+
+| Check | Passes when | In the exported test |
+| --- | --- | --- |
+| `text` | An element with that text is visible on the page; with `element_id`, that element's text contains it. `present=False` inverts either check. | `expect(page.get_by_text("...").first).to_be_visible()`, or `to_contain_text` / `not_to_contain_text` on the element's locator |
+| `url` | The current URL matches the pattern: `re:` for a regular expression, `*` or `?` for a glob, anything else a substring. | `expect(page).to_have_url(...)` |
+| `value` | The input, textarea, or select `element_id` holds exactly that value. | `expect(locator).to_have_value(...)`. Values of password fields are never recorded, so their check becomes a comment. |
 
 ```text
-→ verify_text(text="Order confirmed")
+→ verify(text="Order confirmed")
 PASS: 'Order confirmed' is visible on the page
+→ verify(url="/checkout/done")
+→ verify(value="ada@example.com", element_id=4)
 ```
-
-In the exported test this becomes `expect(page.get_by_text("Order confirmed").first).to_be_visible()`, or `to_contain_text` / `not_to_contain_text` on the element's locator.
-
-## `verify_url` {#verify_url}
-
-Check that the current URL matches a pattern.
-
-```python
-verify_url(pattern: str)
-```
-
-Returns text only.
-
-| Parameter | Type | Default | Description |
-| --- | --- | --- | --- |
-| `pattern` | `str` | required | A plain substring, a glob with `*` or `?`, or `re:<regex>` |
-
-Prefix `re:` for a regular expression, `*` or `?` for a glob, anything else is a substring. The exported test uses `expect(page).to_have_url(...)`.
-
-## `verify_value` {#verify_value}
-
-Check that an input, textarea, or select has exactly the expected value.
-
-```python
-verify_value(element_id: int, expected: str)
-```
-
-Returns text only.
-
-| Parameter | Type | Default | Description |
-| --- | --- | --- | --- |
-| `element_id` | `int` | required | The field's number from the latest screenshot |
-| `expected` | `str` | required | The value the field should hold |
-
-The exported test uses `expect(locator).to_have_value(...)`. Values of password fields are never recorded, so their check becomes a comment.
 
 ## See also
 

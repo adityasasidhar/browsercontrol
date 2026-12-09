@@ -3,82 +3,49 @@ title: Tabs
 description: Open, list, switch between, and close tabs.
 ---
 
-# Tabs
+# Tabs {#tabs-page}
 
 Tabs belong to the current [session](/concepts/sessions) and share its cookies. Each keeps its own element map. Indexes start at 0.
 
 | Tool | Does | Returns |
 | --- | --- | --- |
-| [`create_tab`](#create_tab) | Create a new tab and switch to it. | text + screenshot |
-| [`list_tabs`](#list_tabs) | List all open tabs with their indices, titles, and URLs. | text |
-| [`switch_tab`](#switch_tab) | Switch to a specific tab by its index. | text + screenshot |
-| [`close_tab`](#close_tab) | Close a specific tab by its index. | text + screenshot |
+| [`tabs`](#tabs) | List, open, switch, or close tabs. | text, or text + screenshot |
 
-## `create_tab` {#create_tab}
+## `tabs` {#tabs}
 
-Create a new tab and switch to it.
+List, open, switch, or close tabs.
 
 ```python
-create_tab(url: str | None = None)
+tabs(action: Literal['list', 'new', 'switch', 'close'] = 'list', index: int | None = None, url: str | None = None)
 ```
 
-Returns text and a fresh annotated screenshot.
+Returns text, or text and a fresh annotated screenshot, depending on the action (see below).
 
 | Parameter | Type | Default | Description |
 | --- | --- | --- | --- |
-| `url` | `str \| None` | `None` | Optional URL to open in the new tab. |
+| `action` | `Literal["list", "new", "switch", "close"]` | `"list"` | "list" (default), "new", "switch", or "close" |
+| `index` | `int \| None` | `None` | The 0-based tab index, for "switch" and "close" |
+| `url` | `str \| None` | `None` | URL to open, for "new" |
 
-Opens a tab, switches to it, and returns its screenshot. Without `url`, the tab is blank.
+| `action` | Does | Returns |
+| --- | --- | --- |
+| `list` | Lists the open tabs with their indexes, titles, and URLs. `*` marks the active tab. | text |
+| `new` | Opens a tab, at `url` if given (else blank), and switches to it. The URL goes through the same [navigation policy](/reference/configuration#navigation-policy) as `navigate`. | text + screenshot |
+| `switch` | Focuses tab `index` and returns its screenshot and element map. | text + screenshot |
+| `close` | Closes tab `index`. Closing the active tab switches to another open one, and the indexes after it shift down by one. | text + screenshot |
 
-## `list_tabs` {#list_tabs}
-
-List all open tabs with their indices, titles, and URLs.
-
-```python
-list_tabs()
-```
-
-Returns text only.
-
-Text only, so it's cheap. `*` marks the active tab.
+`switch` and `close` need `index`.
 
 ```text
+→ tabs()
 Open Tabs:
   [0] GitHub - https://github.com
 * [1] Hacker News - https://news.ycombinator.com
+
+→ tabs("new", url="https://example.com")
+→ tabs("switch", index=0)
+→ tabs("close", index=1)
 ```
-
-## `switch_tab` {#switch_tab}
-
-Switch to a specific tab by its index.
-
-```python
-switch_tab(index: int)
-```
-
-Returns text and a fresh annotated screenshot.
-
-| Parameter | Type | Default | Description |
-| --- | --- | --- | --- |
-| `index` | `int` | required | The 0-based index of the tab to switch to. |
-
-Focuses the tab and returns its screenshot and element map.
-
-## `close_tab` {#close_tab}
-
-Close a specific tab by its index.
-
-```python
-close_tab(index: int)
-```
-
-Returns text and a fresh annotated screenshot.
-
-| Parameter | Type | Default | Description |
-| --- | --- | --- | --- |
-| `index` | `int` | required | The 0-based index of the tab to close. |
-
-Closes the tab. Closing the active tab switches to another open one. Indexes after it shift down by one.
 
 ## See also
 

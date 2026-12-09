@@ -1,6 +1,6 @@
 ---
 title: Extract data
-description: Pull tables, links, and arbitrary fields out of a page as JSON with extract_table, extract_links, and schema-based extract.
+description: Pull tables, links, and arbitrary fields out of a page as JSON with extract.
 ---
 
 # Extract data
@@ -8,7 +8,7 @@ description: Pull tables, links, and arbitrary fields out of a page as JSON with
 > Get every product on this page with its name, price, and link, as JSON.
 
 ```text
-→ navigate_to("https://shop.test/keyboards")
+→ navigate("https://shop.test/keyboards")
 → extract({"products": [{"_selector": ".product", "name": "h3", "price": ".price", "url": "a@href"}]})
 ```
 
@@ -17,19 +17,19 @@ Reading data off a screenshot is slow and error-prone. The extraction tools retu
 ## Tables
 
 ```text
-→ extract_table()
+→ extract(kind="table")
 table #1: 2 row(s), 2 header(s)
 [{"Name": "Apple", "Price": "1"}, {"Name": "Pear", "Price": "2"}]
 ```
 
-- Pick a table by any element inside it, `extract_table(element_id=12)`, or by position, `extract_table(index=2)`.
+- Pick a table by any element inside it, `extract(kind="table", element_id=12)`, or by position, `extract(kind="table", index=2)`.
 - `output_format` is `json` (rows keyed by header), `markdown`, or `csv`.
 - Works on HTML `<table>` (honoring `<thead>`, an all-`<th>` first row, and `colspan`) and on ARIA `role="table"` and `role="grid"` widgets.
 
 ## Links
 
 ```text
-→ extract_links(contains="docs", limit=50)
+→ extract(kind="links", contains="docs", limit=50)
 ```
 
 Every link on the page, shadow DOM included, as `{text, href, visible}`, with absolute URLs and duplicates removed. `contains` filters by text or URL.
@@ -60,7 +60,7 @@ Describe the shape you want, using CSS selectors as values:
 | `[{"_selector": ".card", …}]` | One object per match, fields relative to it |
 | `{"_selector": "#main", …}` | One object, scoped to the first match |
 
-Schema selectors run against the main document, not inside iframes or shadow roots. For those, use `get_text(id)` on numbered elements.
+Schema selectors run against the main document, not inside iframes or shadow roots. For those, use `get_page_content(format="text", element_id=id)` on numbered elements.
 
 ## Pages that load more as you scroll
 

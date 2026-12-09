@@ -45,7 +45,7 @@ async def apply_device(page: Page, device: dict[str, Any] | None) -> None:
     The size goes through Playwright's viewport, not CDP device metrics: Playwright
     re-applies its own viewport on every screenshot, which would undo a CDP
     override. Pixel ratio and the mobile layout viewport can only be set when a
-    context is created (create_session with a device).
+    context is created (session(action="create") with a device).
     """
     client = await cdp(page)
     if device is None:

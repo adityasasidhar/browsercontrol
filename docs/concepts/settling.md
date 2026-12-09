@@ -39,7 +39,7 @@ Some things take longer than any sensible budget: a report that renders after te
 | An element to appear or go away | `wait_for(selector=".spinner", state="hidden")` |
 | All network activity to stop | `wait_for(network_idle=True)` (500 ms with nothing in flight) |
 | A specific API call | `wait_for_response("/api/orders")`, called right after the action that sends it |
-| Nothing in particular | `wait(seconds)`, as a last resort |
+| Nothing in particular | `wait_for(seconds=...)`, as a last resort |
 
 `wait_for` and `wait_for_response` time out after 10 seconds by default (`timeout_seconds`). A timeout isn't an error: the response says what timed out and still includes the screenshot.
 

@@ -5,6 +5,7 @@ import logging
 import os
 import re
 from pathlib import Path
+from typing import Literal
 
 from fastmcp import FastMCP
 from fastmcp.utilities.types import Image
@@ -45,8 +46,7 @@ def saved_auth_states() -> list[str]:
 def register_session_tools(mcp: FastMCP) -> None:
     """Register session and CDP tools with the MCP server."""
 
-    @mcp.tool()
-    async def create_session(
+    async def _create_session(
         name: str,
         device: str | None = None,
         url: str | None = None,
@@ -57,13 +57,13 @@ def register_session_tools(mcp: FastMCP) -> None:
 
         Use it to log in as a second user, test signed-out flows, or keep agents
         apart. The session is in memory only and is lost when closed. Pass
-        auth_state to start it already signed in from a save_auth_state file.
+        auth_state to start it already signed in from a session(action="save_auth") file.
 
         Args:
-            name: A name for the session, used by switch_session and close_session
+            name: A name for the session, used to switch to and close it
             device: Optional device to emulate for the whole session (see list_devices)
             url: Optional URL to open in the session
-            auth_state: Optional saved login state to load (see list_auth_states)
+            auth_state: Optional saved login state to load (see session(action="list_auth"))
         """
         try:
             if url:
@@ -91,8 +91,7 @@ def register_session_tools(mcp: FastMCP) -> None:
             logger.error(f"Create session failed: {e}")
             raise RuntimeError(f"Create session failed: {e}")
 
-    @mcp.tool()
-    async def switch_session(name: str) -> tuple[str, Image]:
+    async def _switch_session(name: str) -> tuple[str, Image]:
         """
         Switch to another session. "default" is the persistent, logged-in profile.
 
@@ -108,8 +107,7 @@ def register_session_tools(mcp: FastMCP) -> None:
             logger.error(f"Switch session failed: {e}")
             raise RuntimeError(f"Switch session failed: {e}")
 
-    @mcp.tool()
-    async def list_sessions() -> str:
+    async def _list_sessions() -> str:
         """List browser sessions, their tabs, and which one you are using."""
         await browser.ensure_started()
         lines = ["Sessions:"]
@@ -121,8 +119,7 @@ def register_session_tools(mcp: FastMCP) -> None:
             lines.append(f"  {s['name']} ({kind}, {s['tabs']} tab(s)) {s['url']}{marker}")
         return "\n".join(lines)
 
-    @mcp.tool()
-    async def close_session(name: str) -> str:
+    async def _close_session(name: str) -> str:
         """
         Close an isolated session and discard its cookies and tabs.
 
@@ -136,13 +133,12 @@ def register_session_tools(mcp: FastMCP) -> None:
             logger.error(f"Close session failed: {e}")
             raise RuntimeError(f"Close session failed: {e}")
 
-    @mcp.tool()
-    async def save_auth_state(name: str) -> str:
+    async def _save_auth_state(name: str) -> str:
         """
         Save the current session's login state (cookies, localStorage, IndexedDB) to a file.
 
         Log in once, save it, then start isolated sessions already signed in with
-        create_session(name, auth_state=...). The file holds session tokens: treat
+        session(action="create", auth_state=...). The file holds session tokens: treat
         it like a password. Saving again under the same name overwrites it.
 
         Args:
@@ -167,15 +163,14 @@ def register_session_tools(mcp: FastMCP) -> None:
                 f"Saved auth state {name!r} to {path}\n"
                 f"  {cookies} cookie(s); storage for {len(origins)} origin(s)"
                 + (f": {shown}" if origins else "")
-                + f"\nLoad it with create_session(name, auth_state={name!r})."
+                + f'\nLoad it with session(action="create", name=..., auth_state={name!r}).'
             )
         except Exception as e:
             logger.error(f"Save auth state failed: {e}")
             raise RuntimeError(f"Save auth state failed: {e}")
 
-    @mcp.tool()
-    async def list_auth_states() -> str:
-        """List login states saved with save_auth_state."""
+    async def _list_auth_states() -> str:
+        """List login states saved with session(action="save_auth")."""
         names = saved_auth_states()
         if not names:
             return f"No saved auth states in {config.auth_dir}."
@@ -190,12 +185,11 @@ def register_session_tools(mcp: FastMCP) -> None:
                 lines.append(f"  {name} (unreadable)")
         return "\n".join(lines)
 
-    @mcp.tool()
-    async def connect_to_chrome(cdp_url: str = "http://localhost:9222") -> tuple[str, Image]:
+    async def _connect_to_chrome(cdp_url: str = "http://localhost:9222") -> tuple[str, Image]:
         """
         Attach to your own running Chrome so the agent uses its logged-in sessions.
 
-        The agent works in a new tab of that Chrome; list_tabs/switch_tab reach the
+        The agent works in a new tab of that Chrome; tabs() reaches the
         others. Disconnecting never closes your Chrome. Isolated sessions created
         afterwards open as incognito-like contexts in it.
 
@@ -212,8 +206,7 @@ def register_session_tools(mcp: FastMCP) -> None:
         image, summary = await get_screenshot_with_summary(browser)
         return f"Attached to Chrome at {redact_url(cdp_url)}\n\n{summary}", image
 
-    @mcp.tool()
-    async def disconnect_chrome() -> tuple[str, Image]:
+    async def _disconnect_chrome() -> tuple[str, Image]:
         """Detach from an attached Chrome (leaving it open) and go back to the managed browser."""
         try:
             if browser.cdp_url is None:
@@ -227,5 +220,70 @@ def register_session_tools(mcp: FastMCP) -> None:
         except Exception as e:
             logger.error(f"Disconnect Chrome failed: {e}")
             raise RuntimeError(f"Disconnect Chrome failed: {e}")
+
+    @mcp.tool()
+    async def session(
+        action: Literal["list", "create", "switch", "close", "save_auth", "list_auth"] = "list",
+        name: str | None = None,
+        device: str | None = None,
+        url: str | None = None,
+        auth_state: str | None = None,
+    ) -> str | tuple[str, Image]:
+        """
+        Manage browser sessions: isolated contexts with their own cookies, storage, and tabs.
+
+        - "list" (default): the sessions, their tabs, and which one you are using.
+        - "create": open an isolated session called name and switch to it, to log in
+          as a second user, test signed-out flows, or keep agents apart. It is in
+          memory only and is lost when closed. Optional device (see list_devices),
+          url, and auth_state (start already signed in from a saved state).
+        - "switch": switch to session name; "default" is the persistent, logged-in profile.
+        - "close": close isolated session name and discard its cookies and tabs.
+        - "save_auth": save this session's login state (cookies, localStorage,
+          IndexedDB) to a file called name, to load later with "create" and
+          auth_state. The file holds session tokens: treat it like a password.
+        - "list_auth": list the saved login states.
+
+        Args:
+            action: "list" (default), "create", "switch", "close", "save_auth", or "list_auth"
+            name: The session name (create, switch, close) or saved-state name (save_auth;
+                letters, digits, '.', '_', '-')
+            device: For "create": a device to emulate for the whole session
+            url: For "create": a URL to open in the new session
+            auth_state: For "create": a saved login state to load
+        """
+        if action == "list":
+            return await _list_sessions()
+        if action == "list_auth":
+            return await _list_auth_states()
+        if not name:
+            raise ValueError(f"session(action={action!r}) needs name")
+        if action == "create":
+            return await _create_session(name, device, url, auth_state)
+        if action == "switch":
+            return await _switch_session(name)
+        if action == "close":
+            return await _close_session(name)
+        return await _save_auth_state(name)
+
+    @mcp.tool()
+    async def connect_to_chrome(
+        cdp_url: str = "http://localhost:9222", disconnect: bool = False
+    ) -> tuple[str, Image]:
+        """
+        Attach to your own running Chrome so the agent uses its logged-in sessions.
+
+        The agent works in a new tab of that Chrome; tabs() reaches the others.
+        Disconnecting never closes your Chrome. Isolated sessions created afterwards
+        open as incognito-like contexts in it.
+
+        Args:
+            cdp_url: Chrome's remote debugging endpoint (default http://localhost:9222)
+            disconnect: Detach from the attached Chrome (leaving it open) and go back
+                to the managed browser instead
+        """
+        if disconnect:
+            return await _disconnect_chrome()
+        return await _connect_to_chrome(cdp_url)
 
     logger.debug("Registered session tools")

@@ -1,30 +1,24 @@
 import logging
+from typing import Literal
 
 from fastmcp import FastMCP
 from fastmcp.utilities.types import Image
 
 from browsercontrol.browser import browser
 from browsercontrol.config import config
+from browsercontrol.elements import ElementError
 from browsercontrol.navigation_policy import NavigationBlockedError, check_navigation_allowed
-from browsercontrol.tools._summary import get_screenshot_with_summary
+from browsercontrol.tools._summary import element_error_result, get_screenshot_with_summary
 
 logger = logging.getLogger(__name__)
+
+HISTORY_ACTIONS = ("back", "forward", "reload")
 
 
 def register_navigation_tools(mcp: FastMCP) -> None:
     """Register navigation tools with the MCP server."""
 
-    @mcp.tool()
-    async def navigate_to(url: str) -> tuple[str, Image]:
-        """
-        Navigate to a URL. Returns an annotated screenshot with numbered interactive elements.
-
-        Args:
-            url: The URL to navigate to
-
-        Returns:
-            Element summary and annotated screenshot
-        """
+    async def _goto(url: str) -> tuple[str, Image]:
         try:
             check_navigation_allowed(url)
             await browser.ensure_started()
@@ -62,63 +56,75 @@ def register_navigation_tools(mcp: FastMCP) -> None:
             except Exception:
                 raise RuntimeError(f"Navigation failed: {e}")
 
-    @mcp.tool()
-    async def go_back() -> tuple[str, Image]:
-        """Navigate back to the previous page."""
+    async def _history(kind: str) -> tuple[str, Image]:
+        done = {
+            "back": "Navigated back",
+            "forward": "Navigated forward",
+            "reload": "Page refreshed",
+        }
+        failed = {"back": "going back", "forward": "going forward", "reload": "refreshing"}
         try:
             await browser.ensure_started()
-            await browser.page.go_back(timeout=config.timeout_ms)
+            page = browser.page
+            if kind == "back":
+                await page.go_back(timeout=config.timeout_ms)
+            elif kind == "forward":
+                await page.go_forward(timeout=config.timeout_ms)
+            else:
+                await page.reload(timeout=config.timeout_ms)
             await browser.settle()
-            browser.log_action("back")
+            browser.log_action(kind)
             image, summary = await get_screenshot_with_summary(browser)
-            return f"Navigated back\n\n{summary}", image
+            return f"{done[kind]}\n\n{summary}", image
         except Exception as e:
-            logger.error(f"Go back failed: {e}")
+            logger.error(f"Navigate {kind} failed: {e}")
             image, summary = await get_screenshot_with_summary(browser)
-            return f"Error going back: {e}\n\n{summary}", image
+            return f"Error {failed[kind]}: {e}\n\n{summary}", image
 
     @mcp.tool()
-    async def go_forward() -> tuple[str, Image]:
-        """Navigate forward to the next page."""
-        try:
-            await browser.ensure_started()
-            await browser.page.go_forward(timeout=config.timeout_ms)
-            await browser.settle()
-            browser.log_action("forward")
-            image, summary = await get_screenshot_with_summary(browser)
-            return f"Navigated forward\n\n{summary}", image
-        except Exception as e:
-            logger.error(f"Go forward failed: {e}")
-            image, summary = await get_screenshot_with_summary(browser)
-            return f"Error going forward: {e}\n\n{summary}", image
-
-    @mcp.tool()
-    async def refresh_page() -> tuple[str, Image]:
-        """Refresh the current page."""
-        try:
-            await browser.ensure_started()
-            await browser.page.reload(timeout=config.timeout_ms)
-            await browser.settle()
-            browser.log_action("reload")
-            image, summary = await get_screenshot_with_summary(browser)
-            return f"Page refreshed\n\n{summary}", image
-        except Exception as e:
-            logger.error(f"Refresh failed: {e}")
-            image, summary = await get_screenshot_with_summary(browser)
-            return f"Error refreshing: {e}\n\n{summary}", image
-
-    @mcp.tool()
-    async def scroll(direction: str = "down", amount: str = "medium") -> tuple[str, Image]:
+    async def navigate(url: str) -> tuple[str, Image]:
         """
-        Scroll the page.
+        Open a URL, or move through history. Returns the annotated screenshot.
+
+        Args:
+            url: The URL to open, or "back", "forward", or "reload" to go back,
+                go forward, or refresh the current page.
+        """
+        kind = url.strip().lower()
+        if kind in HISTORY_ACTIONS:
+            return await _history(kind)
+        return await _goto(url)
+
+    @mcp.tool()
+    async def scroll(
+        direction: Literal["up", "down", "left", "right"] = "down",
+        amount: str = "medium",
+        element_id: int | None = None,
+    ) -> tuple[str, Image]:
+        """
+        Scroll the page, or bring one element into view.
 
         Args:
             direction: "up", "down", "left", or "right"
             amount: "small" (100px), "medium" (400px), "large" (800px),
                     "page" (full viewport), "top", "bottom", or pixels like "500"
+            element_id: Scroll this element (number label) into the middle of the
+                viewport instead; direction and amount are ignored
         """
         try:
             await browser.ensure_started()
+
+            if element_id is not None:
+                try:
+                    locator = await browser.resolve_element(element_id)
+                except ElementError as e:
+                    return await element_error_result(browser, e)
+                await locator.evaluate(
+                    "el => el.scrollIntoView({block: 'center', inline: 'nearest'})"
+                )
+                await browser.page.wait_for_timeout(300)
+                image, summary = await get_screenshot_with_summary(browser)
+                return f"Scrolled to element {element_id}\n\n{summary}", image
 
             amount_map = {"small": 100, "medium": 400, "large": 800, "page": 720}
 

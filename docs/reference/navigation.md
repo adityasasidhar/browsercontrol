@@ -9,32 +9,39 @@ Open pages, move through history, scroll, and search the whole page for the elem
 
 | Tool | Does | Returns |
 | --- | --- | --- |
-| [`navigate_to`](#navigate_to) | Navigate to a URL. Returns an annotated screenshot with numbered interactive elements. | text + screenshot |
+| [`navigate`](#navigate) | Open a URL, or move through history. Returns the annotated screenshot. | text + screenshot |
 | [`find`](#find) | Search the whole page, including content scrolled out of view, and scroll to a match. | text + screenshot |
-| [`scroll`](#scroll) | Scroll the page. | text + screenshot |
-| [`go_back`](#go_back) | Navigate back to the previous page. | text + screenshot |
-| [`go_forward`](#go_forward) | Navigate forward to the next page. | text + screenshot |
-| [`refresh_page`](#refresh_page) | Refresh the current page. | text + screenshot |
+| [`scroll`](#scroll) | Scroll the page, or bring one element into view. | text + screenshot |
 
-## `navigate_to` {#navigate_to}
+## `navigate` {#navigate}
 
-Navigate to a URL. Returns an annotated screenshot with numbered interactive elements.
+Open a URL, or move through history. Returns the annotated screenshot.
 
 ```python
-navigate_to(url: str)
+navigate(url: str)
 ```
 
 Returns text and a fresh annotated screenshot.
 
 | Parameter | Type | Default | Description |
 | --- | --- | --- | --- |
-| `url` | `str` | required | The URL to navigate to |
+| `url` | `str` | required | The URL to open, or "back", "forward", or "reload" to go back, go forward, or refresh the current page. |
 
 Opens the URL in the current tab and waits for it to settle. `http`, `https`, and `about:blank` URLs work. `javascript:`, `file:`, `data:`, and `chrome:` URLs are blocked unless [`BROWSER_ALLOW_UNSAFE_SCHEMES`](/reference/configuration#navigation-policy) is `true`, and when [`BROWSER_ALLOWED_DOMAINS`](/reference/configuration#navigation-policy) is set, so is any host outside it. A blocked URL returns an error that names the URL and the setting. If a `localhost` URL refuses the connection, it retries with `127.0.0.1`. Navigation times out after [`BROWSER_TIMEOUT`](/reference/configuration#browser_timeout) (30 s).
 
+Three words move through the tab's history instead (case doesn't matter):
+
+| `url` | Does |
+| --- | --- |
+| `back` | Goes back one entry in the tab's history. |
+| `forward` | Goes forward one entry. |
+| `reload` | Reloads the current page and waits for it to settle. |
+
 ```text
-→ navigate_to("https://news.ycombinator.com")
-→ navigate_to("http://localhost:3000")
+→ navigate("https://news.ycombinator.com")
+→ navigate("http://localhost:3000")
+→ navigate("back")
+→ navigate("reload")
 ```
 
 ## `find` {#find}
@@ -66,18 +73,19 @@ Use `find("Billing email", role="textbox")` to find a field by its label or `fin
 
 ## `scroll` {#scroll}
 
-Scroll the page.
+Scroll the page, or bring one element into view.
 
 ```python
-scroll(direction: str = 'down', amount: str = 'medium')
+scroll(direction: Literal['up', 'down', 'left', 'right'] = 'down', amount: str = 'medium', element_id: int | None = None)
 ```
 
 Returns text and a fresh annotated screenshot.
 
 | Parameter | Type | Default | Description |
 | --- | --- | --- | --- |
-| `direction` | `str` | `"down"` | "up", "down", "left", or "right" |
-| `amount` | `str` | `"medium"` | "small" (100px), "medium" (400px), "large" (800px),     "page" (full viewport), "top", "bottom", or pixels like "500" |
+| `direction` | `Literal["up", "down", "left", "right"]` | `"down"` | "up", "down", "left", or "right" |
+| `amount` | `str` | `"medium"` | "small" (100px), "medium" (400px), "large" (800px), "page" (full viewport), "top", "bottom", or pixels like "500" |
+| `element_id` | `int \| None` | `None` | Scroll this element (number label) into the middle of the viewport instead; direction and amount are ignored |
 
 | `amount` | Distance |
 | --- | --- |
@@ -94,41 +102,11 @@ Returns text and a fresh annotated screenshot.
 → scroll("down", "bottom")
 ```
 
-## `go_back` {#go_back}
+With `element_id`, it scrolls that element into the middle of the viewport instead, which also works inside nested scroll containers; `direction` and `amount` are ignored. To reach something that has no number yet, use [`find`](#find).
 
-Navigate back to the previous page.
-
-```python
-go_back()
+```text
+→ scroll(element_id=42)
 ```
-
-Returns text and a fresh annotated screenshot.
-
-Moves back one entry in the tab's history.
-
-## `go_forward` {#go_forward}
-
-Navigate forward to the next page.
-
-```python
-go_forward()
-```
-
-Returns text and a fresh annotated screenshot.
-
-Moves forward one entry in the tab's history.
-
-## `refresh_page` {#refresh_page}
-
-Refresh the current page.
-
-```python
-refresh_page()
-```
-
-Returns text and a fresh annotated screenshot.
-
-Reloads the current page and waits for it to settle.
 
 ## See also
 

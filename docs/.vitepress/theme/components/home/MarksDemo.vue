@@ -133,7 +133,7 @@ async function loop() {
     state.lines = []
     await sleep(500)
 
-    let l = await say('navigate_to("acme.shop")', '9 elements')
+    let l = await say('navigate("acme.shop")', '9 elements')
     await scan()
     l.done = true
     await sleep(700)
@@ -193,7 +193,7 @@ function staticFrame() {
     cursor: center('add1'),
   })
   state.lines = [
-    { id: 1, call: 'navigate_to("acme.shop")', reply: '9 elements', done: true },
+    { id: 1, call: 'navigate("acme.shop")', reply: '9 elements', done: true },
     { id: 2, call: 'type_text(5, "mechanical")', reply: 'typed into [5]', done: true },
     { id: 3, call: 'click(6)', reply: 'navigated · 11 elements', done: true },
     { id: 4, call: 'click(9)', reply: 'clicked [9]', done: true },

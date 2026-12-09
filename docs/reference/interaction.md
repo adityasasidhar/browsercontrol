@@ -9,40 +9,48 @@ Act on numbered elements. Every tool here returns a fresh annotated screenshot, 
 
 | Tool | Does | Returns |
 | --- | --- | --- |
-| [`click`](#click) | Click on an element by its ID number shown in the screenshot. | text + screenshot |
+| [`click`](#click) | Click an element by the number shown in the screenshot, or click at x,y. | text + screenshot |
 | [`type_text`](#type_text) | Type text into a text field by its ID number, replacing what it holds. | text + screenshot |
 | [`press_key`](#press_key) | Press a keyboard key or key combination on the focused element. | text + screenshot |
 | [`act`](#act) | Run several steps in one call and return one screenshot at the end. | text + screenshot |
 | [`hover`](#hover) | Hover over an element by its ID number. | text + screenshot |
-| [`double_click`](#double_click) | Double-click an element by its ID number (e.g. to open an item or select a word). | text + screenshot |
-| [`right_click`](#right_click) | Right-click an element by its ID number to open its context menu. | text + screenshot |
 | [`drag`](#drag) | Drag one element and drop it onto another (sortable lists, kanban cards, sliders). | text + screenshot |
-| [`scroll_to_element`](#scroll_to_element) | Scroll to bring an element into view. | text + screenshot |
-| [`click_at`](#click_at) | Click at specific x,y coordinates, measured on the latest viewport screenshot. | text + screenshot |
-| [`wait`](#wait) | Wait for a specified time (useful for pages with animations or loading). | text + screenshot |
 
 ## `click` {#click}
 
-Click on an element by its ID number shown in the screenshot.
+Click an element by the number shown in the screenshot, or click at x,y.
 
 ```python
-click(element_id: int)
+click(element_id: int | None = None, button: Literal['left', 'right', 'middle'] = 'left', count: Literal[1, 2, 3] = 1, x: int | None = None, y: int | None = None)
 ```
 
 Returns text and a fresh annotated screenshot.
 
 | Parameter | Type | Default | Description |
 | --- | --- | --- | --- |
-| `element_id` | `int` | required | The number label shown on the element in the screenshot |
+| `element_id` | `int \| None` | `None` | The number label shown on the element in the screenshot |
+| `button` | `Literal["left", "right", "middle"]` | `"left"` | "left" (default), "right", or "middle" |
+| `count` | `Literal[1, 2, 3]` | `1` | 1 for a click, 2 for a double-click, 3 for a triple-click |
+| `x` | `int \| None` | `None` | X coordinate in screenshot pixels (with y, instead of element_id) |
+| `y` | `int \| None` | `None` | Y coordinate in screenshot pixels (with x, instead of element_id) |
 
-Finds the numbered element itself, in its frame and through shadow DOM, scrolls it into view, and clicks it. It never clicks at stored coordinates, so an overlay can't steal the click silently.
+Clicks the numbered element itself, in its frame and through shadow DOM, after scrolling it into view. It never clicks at stored coordinates, so an overlay can't steal the click silently.
 
 - An element that moved or was re-rendered since the screenshot is found again by its [stable ID](/concepts/set-of-marks#stable-ids). A **stale** ID (the element left the page or the view, or changed content) is refused with a fresh screenshot. See [Stale IDs](/concepts/set-of-marks#stale-ids).
 - A **disabled** element is refused immediately instead of waiting out the timeout.
+- `button="right"` opens a context menu; `count=2` double-clicks (to open an item or select a word), `count=3` triple-clicks.
 
 ```text
 → click(5)
 Clicked element 5 (button: Sign in)
+→ click(5, count=2)
+→ click(5, button="right")
+```
+
+**Clicking a point.** Give `x` and `y` instead of `element_id` to click a spot that has no number, such as a canvas or a map; for anything numbered, the element form is safer. The point is read off the latest viewport screenshot. Coordinates from a full-page screenshot (`screenshot(full_page=True)`) are relative to the top of the document, not the viewport, so don't pass them here. When screenshots are downscaled ([`BROWSER_IMAGE_MAX_WIDTH`](/reference/configuration#images)), the point is mapped back to the page. Passing both an element and a point, or only one coordinate, is an error.
+
+```text
+→ click(x=412, y=230)
 ```
 
 ## `type_text` {#type_text}
@@ -60,7 +68,7 @@ Returns text and a fresh annotated screenshot.
 | `element_id` | `int` | required | The number label shown on the element |
 | `text` | `str` | required | Text to type |
 
-**Replaces** whatever the field holds. To append, read the current value with `get_text(id)` and type the combined text. Works on inputs, textareas, contenteditable regions, and `textbox`, `searchbox`, and `combobox` widgets. Checkboxes, buttons, dropdowns, and file inputs are refused with the right tool to use instead.
+**Replaces** whatever the field holds. To append, read the current value with `get_page_content(format="text", element_id=id)` and type the combined text. Works on inputs, textareas, contenteditable regions, and `textbox`, `searchbox`, and `combobox` widgets. Checkboxes, buttons, dropdowns, and file inputs are refused with the right tool to use instead.
 
 ```text
 → type_text(3, "ada@example.com")
@@ -78,7 +86,7 @@ Returns text and a fresh annotated screenshot.
 
 | Parameter | Type | Default | Description |
 | --- | --- | --- | --- |
-| `key` | `str` | required | Key to press (e.g., "Enter", "Tab", "Escape", "ArrowDown", "Backspace"),  or a combination joined with "+" (e.g., "Control+A", "Shift+Tab",  "ControlOrMeta+C" for copy on any OS, "Control+Shift+T") |
+| `key` | `str` | required | Key to press (e.g., "Enter", "Tab", "Escape", "ArrowDown", "Backspace"), or a combination joined with "+" (e.g., "Control+A", "Shift+Tab", "ControlOrMeta+C" for copy on any OS, "Control+Shift+T") |
 
 Presses a key, or a combination joined with `+`, on whatever has focus.
 
@@ -145,38 +153,6 @@ Returns text and a fresh annotated screenshot.
 
 Moves the pointer over the element, for tooltips, hover menus, and `:hover` styles. The returned screenshot shows what appeared.
 
-## `double_click` {#double_click}
-
-Double-click an element by its ID number (e.g. to open an item or select a word).
-
-```python
-double_click(element_id: int)
-```
-
-Returns text and a fresh annotated screenshot.
-
-| Parameter | Type | Default | Description |
-| --- | --- | --- | --- |
-| `element_id` | `int` | required | The number label shown on the element in the screenshot |
-
-Double-clicks the element, for example to open an item or select a word.
-
-## `right_click` {#right_click}
-
-Right-click an element by its ID number to open its context menu.
-
-```python
-right_click(element_id: int)
-```
-
-Returns text and a fresh annotated screenshot.
-
-| Parameter | Type | Default | Description |
-| --- | --- | --- | --- |
-| `element_id` | `int` | required | The number label shown on the element in the screenshot |
-
-Right-clicks the element to open its context menu.
-
 ## `drag` {#drag}
 
 Drag one element and drop it onto another (sortable lists, kanban cards, sliders).
@@ -193,55 +169,6 @@ Returns text and a fresh annotated screenshot.
 | `target_id` | `int` | required | The number label of the element to drop onto |
 
 Drags one element onto another: sortable lists, kanban cards, sliders, and HTML5 drop zones. Both IDs come from the same, latest screenshot.
-
-## `scroll_to_element` {#scroll_to_element}
-
-Scroll to bring an element into view.
-
-```python
-scroll_to_element(element_id: int)
-```
-
-Returns text and a fresh annotated screenshot.
-
-| Parameter | Type | Default | Description |
-| --- | --- | --- | --- |
-| `element_id` | `int` | required | The number label shown on the element |
-
-Scrolls until the element is in view. To reach something that has no number yet, use [`find`](/reference/navigation#find).
-
-## `click_at` {#click_at}
-
-Click at specific x,y coordinates, measured on the latest viewport screenshot.
-
-```python
-click_at(x: int, y: int)
-```
-
-Returns text and a fresh annotated screenshot.
-
-| Parameter | Type | Default | Description |
-| --- | --- | --- | --- |
-| `x` | `int` | required | X coordinate in screenshot pixels |
-| `y` | `int` | required | Y coordinate in screenshot pixels |
-
-Clicks at the point read off the latest viewport screenshot. Coordinates from a full-page screenshot (`screenshot(full_page=True)`) are relative to the top of the document, not the viewport, so don't pass them here. When screenshots are downscaled ([`BROWSER_IMAGE_MAX_WIDTH`](/reference/configuration#images)), the point is mapped back to the page. Use it only for a spot with no number, such as a canvas or a map; for anything numbered, `click` is safer.
-
-## `wait` {#wait}
-
-Wait for a specified time (useful for pages with animations or loading).
-
-```python
-wait(seconds: float = 1.0)
-```
-
-Returns text and a fresh annotated screenshot.
-
-| Parameter | Type | Default | Description |
-| --- | --- | --- | --- |
-| `seconds` | `float` | `1.0` | Time to wait in seconds (default: 1.0) |
-
-Sleeps for a fixed time. Prefer [`wait_for`](/reference/waiting#wait_for), which waits for the thing you actually need.
 
 ## See also
 

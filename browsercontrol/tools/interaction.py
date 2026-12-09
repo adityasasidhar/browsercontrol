@@ -1,5 +1,6 @@
 import json
 import logging
+from typing import Literal
 
 from fastmcp import FastMCP
 from fastmcp.utilities.types import Image
@@ -61,14 +62,7 @@ el => {
 def register_interaction_tools(mcp: FastMCP) -> None:
     """Register interaction tools with the MCP server."""
 
-    @mcp.tool()
-    async def click(element_id: int) -> tuple[str, Image]:
-        """
-        Click on an element by its ID number shown in the screenshot.
-
-        Args:
-            element_id: The number label shown on the element in the screenshot
-        """
+    async def _click(element_id: int) -> tuple[str, Image]:
         try:
             await browser.ensure_started()
             try:
@@ -102,21 +96,7 @@ def register_interaction_tools(mcp: FastMCP) -> None:
             except Exception:
                 raise RuntimeError(f"Click failed: {e}")
 
-    @mcp.tool()
-    async def click_at(x: int, y: int) -> tuple[str, Image]:
-        """
-        Click at specific x,y coordinates, measured on the latest viewport screenshot.
-
-        Not for coordinates from a full-page screenshot: those start at the top of
-        the document, not the viewport.
-
-        If screenshots are downscaled (BROWSER_IMAGE_MAX_WIDTH), the coordinates are
-        mapped back to the page, so read them straight off the image.
-
-        Args:
-            x: X coordinate in screenshot pixels
-            y: Y coordinate in screenshot pixels
-        """
+    async def _click_at(x: int, y: int, button: str, click_count: int) -> tuple[str, Image]:
         try:
             await browser.ensure_started()
             logger.info(f"Clicking at ({x}, {y})")
@@ -124,7 +104,15 @@ def register_interaction_tools(mcp: FastMCP) -> None:
             scale = browser.image_scale
             scale = scale if isinstance(scale, (int, float)) and scale > 0 else 1.0
             async with track_pointer(page):
-                await page.mouse.click(x / scale, y / scale)
+                if button == "left" and click_count == 1:
+                    await page.mouse.click(x / scale, y / scale)
+                else:
+                    await page.mouse.click(
+                        x / scale,
+                        y / scale,
+                        button=button,  # type: ignore[arg-type]
+                        click_count=click_count,
+                    )
             await browser.settle()
             image, summary = await get_screenshot_with_summary(browser)
             return f"Clicked at ({x}, {y})\n\n{summary}", image
@@ -264,34 +252,6 @@ def register_interaction_tools(mcp: FastMCP) -> None:
         return f"{verb.capitalize()} element {element_id}\n\n{summary}", image
 
     @mcp.tool()
-    async def double_click(element_id: int) -> tuple[str, Image]:
-        """
-        Double-click an element by its ID number (e.g. to open an item or select a word).
-
-        Args:
-            element_id: The number label shown on the element in the screenshot
-        """
-        try:
-            return await _click_variant(element_id, "double-clicked", "left", 2)
-        except Exception as e:
-            logger.error(f"Double click failed: {e}")
-            raise RuntimeError(f"Double click failed: {e}")
-
-    @mcp.tool()
-    async def right_click(element_id: int) -> tuple[str, Image]:
-        """
-        Right-click an element by its ID number to open its context menu.
-
-        Args:
-            element_id: The number label shown on the element in the screenshot
-        """
-        try:
-            return await _click_variant(element_id, "right-clicked", "right", 1)
-        except Exception as e:
-            logger.error(f"Right click failed: {e}")
-            raise RuntimeError(f"Right click failed: {e}")
-
-    @mcp.tool()
     async def drag(source_id: int, target_id: int) -> tuple[str, Image]:
         """
         Drag one element and drop it onto another (sortable lists, kanban cards, sliders).
@@ -325,46 +285,45 @@ def register_interaction_tools(mcp: FastMCP) -> None:
             raise RuntimeError(f"Drag failed: {e}")
 
     @mcp.tool()
-    async def scroll_to_element(element_id: int) -> tuple[str, Image]:
+    async def click(
+        element_id: int | None = None,
+        button: Literal["left", "right", "middle"] = "left",
+        count: Literal[1, 2, 3] = 1,
+        x: int | None = None,
+        y: int | None = None,
+    ) -> tuple[str, Image]:
         """
-        Scroll to bring an element into view.
+        Click an element by the number shown in the screenshot, or click at x,y.
+
+        Use button="right" for a context menu and count=2 to double-click. Pass x and y
+        instead of element_id only when nothing usable is numbered (canvas, maps):
+        they are measured on the latest viewport screenshot (not a full-page one),
+        and mapped back to the page if screenshots are downscaled.
 
         Args:
-            element_id: The number label shown on the element
+            element_id: The number label shown on the element in the screenshot
+            button: "left" (default), "right", or "middle"
+            count: 1 for a click, 2 for a double-click, 3 for a triple-click
+            x: X coordinate in screenshot pixels (with y, instead of element_id)
+            y: Y coordinate in screenshot pixels (with x, instead of element_id)
         """
+        if element_id is None:
+            if x is None or y is None:
+                raise ValueError("click needs either element_id, or both x and y")
+            return await _click_at(x, y, button, count)
+        if x is not None or y is not None:
+            raise ValueError("click needs either element_id, or both x and y")
+        if button == "left" and count == 1:
+            return await _click(element_id)
+        verb = {
+            (1, "right"): "right-clicked",
+            (1, "middle"): "middle-clicked",
+            (2, "left"): "double-clicked",
+        }.get((count, button), f"{button}-clicked x{count}")
         try:
-            await browser.ensure_started()
-            try:
-                locator = await browser.resolve_element(element_id)
-            except ElementError as e:
-                return await element_error_result(browser, e)
-
-            await locator.evaluate("el => el.scrollIntoView({block: 'center', inline: 'nearest'})")
-            await browser.page.wait_for_timeout(300)
-
-            image, summary = await get_screenshot_with_summary(browser)
-            return f"Scrolled to element {element_id}\n\n{summary}", image
-
+            return await _click_variant(element_id, verb, button, count)
         except Exception as e:
-            logger.error(f"Scroll to element failed: {e}")
-            raise RuntimeError(f"Scroll to element failed: {e}")
-
-    @mcp.tool()
-    async def wait(seconds: float = 1.0) -> tuple[str, Image]:
-        """
-        Wait for a specified time (useful for pages with animations or loading).
-
-        Args:
-            seconds: Time to wait in seconds (default: 1.0)
-        """
-        try:
-            await browser.ensure_started()
-            await browser.page.wait_for_timeout(int(seconds * 1000))
-            browser.log_action("wait", ms=int(seconds * 1000))
-            image, summary = await get_screenshot_with_summary(browser)
-            return f"Waited {seconds}s\n\n{summary}", image
-        except Exception as e:
-            logger.error(f"Wait failed: {e}")
-            raise RuntimeError(f"Wait failed: {e}")
+            logger.error(f"Click failed: {e}")
+            raise RuntimeError(f"Click failed: {e}")
 
     logger.debug("Registered interaction tools")
