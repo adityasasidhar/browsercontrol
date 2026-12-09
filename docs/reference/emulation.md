@@ -17,7 +17,7 @@ Settings apply to every tab in the session, including tabs opened later, and sta
 Emulate a device, screen size, color scheme, timezone, location, or slow network.
 
 ```python
-emulate(device: str | None = None, width: int | None = None, height: int | None = None, color_scheme: Optional[Literal['dark', 'light', 'no-preference']] = None, timezone: str | None = None, latitude: float | None = None, longitude: float | None = None, accuracy: float = 10.0, network: Optional[Literal['slow-3g', 'fast-3g', '4g', 'offline', 'none']] = None, reset: bool = False)
+emulate(device: str | None = None, width: int | None = None, height: int | None = None, color_scheme: Literal['dark', 'light', 'no-preference'] | None = None, timezone: str | None = None, latitude: float | None = None, longitude: float | None = None, accuracy: float = 10.0, network: Literal['slow-3g', 'fast-3g', '4g', 'offline', 'none'] | None = None, reset: bool = False)
 ```
 
 Returns text, or text and a fresh annotated screenshot, depending on the action (see below).
@@ -27,12 +27,12 @@ Returns text, or text and a fresh annotated screenshot, depending on the action 
 | `device` | `str \| None` | `None` | A device from list_devices(), e.g. "iPhone 13" or "Pixel 7"; "none" clears it |
 | `width` | `int \| None` | `None` | Viewport width in pixels (with height) |
 | `height` | `int \| None` | `None` | Viewport height in pixels (with width) |
-| `color_scheme` | `Optional[Literal["dark", "light", "no-preference"]]` | `None` | prefers-color-scheme: "dark", "light", or "no-preference" |
+| `color_scheme` | `Literal["dark", "light", "no-preference"] \| None` | `None` | prefers-color-scheme: "dark", "light", or "no-preference" |
 | `timezone` | `str \| None` | `None` | IANA name such as "America/New_York" or "Asia/Tokyo"; "" resets it |
 | `latitude` | `float \| None` | `None` | Fake location latitude in degrees, e.g. 51.5074 (with longitude); also grants the geolocation permission |
 | `longitude` | `float \| None` | `None` | Fake location longitude in degrees, e.g. -0.1278 (with latitude) |
 | `accuracy` | `float` | `10.0` | Location accuracy radius in meters (default 10) |
-| `network` | `Optional[Literal["slow-3g", "fast-3g", "4g", "offline", "none"]]` | `None` | "slow-3g", "fast-3g", "4g", "offline", or "none" to remove throttling |
+| `network` | `Literal["slow-3g", "fast-3g", "4g", "offline", "none"] \| None` | `None` | "slow-3g", "fast-3g", "4g", "offline", or "none" to remove throttling |
 | `reset` | `bool` | `False` | Undo all emulation (device, viewport size from the device, location, timezone, color scheme, throttling); use it alone |
 
 Set any combination of options in one call. Each one applies to every tab in the session, including tabs opened later, until you change it or reset. With no options, `emulate()` reports what is active.

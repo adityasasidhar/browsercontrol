@@ -1084,7 +1084,7 @@
       "category": "Emulation",
       "page": "emulation",
       "url": "/reference/emulation#emulate",
-      "signature": "emulate(device: str | None = None, width: int | None = None, height: int | None = None, color_scheme: Optional[Literal['dark', 'light', 'no-preference']] = None, timezone: str | None = None, latitude: float | None = None, longitude: float | None = None, accuracy: float = 10.0, network: Optional[Literal['slow-3g', 'fast-3g', '4g', 'offline', 'none']] = None, reset: bool = False)",
+      "signature": "emulate(device: str | None = None, width: int | None = None, height: int | None = None, color_scheme: Literal['dark', 'light', 'no-preference'] | None = None, timezone: str | None = None, latitude: float | None = None, longitude: float | None = None, accuracy: float = 10.0, network: Literal['slow-3g', 'fast-3g', '4g', 'offline', 'none'] | None = None, reset: bool = False)",
       "returns": "text, or text + screenshot",
       "summary": "Emulate a device, screen size, color scheme, timezone, location, or slow network.",
       "details": "Set any of the options in one call; settings apply to every tab of the session and to tabs opened later, until changed or reset. With no options, it reports the active emulation. Returns the screenshot when the page's look changes (device, viewport, color scheme, reset).\n\nA device sets screen size, user agent, and touch input (the page reloads); \"none\" goes back to the desktop. Pixel ratio and the mobile layout viewport need a new context: use session(action=\"create\", device=...) for a fully faithful device.",
@@ -1112,7 +1112,7 @@
         },
         {
           "name": "color_scheme",
-          "type": "Optional[Literal['dark', 'light', 'no-preference']]",
+          "type": "Literal['dark', 'light', 'no-preference'] | None",
           "required": false,
           "default": null,
           "description": "prefers-color-scheme: \"dark\", \"light\", or \"no-preference\""
@@ -1147,7 +1147,7 @@
         },
         {
           "name": "network",
-          "type": "Optional[Literal['slow-3g', 'fast-3g', '4g', 'offline', 'none']]",
+          "type": "Literal['slow-3g', 'fast-3g', '4g', 'offline', 'none'] | None",
           "required": false,
           "default": null,
           "description": "\"slow-3g\", \"fast-3g\", \"4g\", \"offline\", or \"none\" to remove throttling"
