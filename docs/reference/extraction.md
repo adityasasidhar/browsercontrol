@@ -5,70 +5,37 @@ description: Tables, links, and schema-driven fields as JSON, with no screenshot
 
 # Extraction
 
-Structured data out of the page. These tools return text only.
+Structured data out of the page, as text only: fields picked by CSS selector, a table, or the page's links.
 
 | Tool | Does | Returns |
 | --- | --- | --- |
-| [`extract_table`](#extract_table) | Extract a table (HTML `<table>` or ARIA table/grid) as structured data. | text |
-| [`extract_links`](#extract_links) | List the page's links as JSON: text, absolute href, and whether each is visible. | text |
-| [`extract`](#extract) | Extract structured JSON from the page with a selector schema. | text |
-
-## `extract_table` {#extract_table}
-
-Extract a table (HTML `<table>` or ARIA table/grid) as structured data.
-
-```python
-extract_table(element_id: int | None = None, index: int = 1, output_format: str = 'json')
-```
-
-Returns text only.
-
-| Parameter | Type | Default | Description |
-| --- | --- | --- | --- |
-| `element_id` | `int \| None` | `None` | An element inside (or containing) the table; omit to pick by index |
-| `index` | `int` | `1` | Which table on the page, 1-based, when element_id is omitted |
-| `output_format` | `str` | `"json"` | "json" (rows keyed by header), "markdown", or "csv" |
-
-Works on HTML `<table>` (honoring `<thead>`, an all-`<th>` first row, and `colspan`) and on ARIA `role="table"` and `role="grid"` widgets. Point at a table with any element inside it, or pick one by `index` (1-based). `output_format` is `json` (rows keyed by header), `markdown`, or `csv`.
-
-```text
-→ extract_table()
-table #1: 2 row(s), 2 header(s)
-[{"Name": "Apple", "Price": "1"}, {"Name": "Pear", "Price": "2"}]
-```
-
-## `extract_links` {#extract_links}
-
-List the page's links as JSON: text, absolute href, and whether each is visible.
-
-```python
-extract_links(contains: str = '', limit: int = 100)
-```
-
-Returns text only.
-
-| Parameter | Type | Default | Description |
-| --- | --- | --- | --- |
-| `contains` | `str` | `""` | Only links whose text or URL contains this (case-insensitive) |
-| `limit` | `int` | `100` | Maximum number of links to return (default 100) |
-
-Every link, shadow DOM included, as `{text, href, visible}`, with absolute URLs and duplicates removed. `contains` filters by text or URL.
+| [`extract`](#extract) | Extract structured data from the page: fields by selector, a table, or links. | text |
 
 ## `extract` {#extract}
 
-Extract structured JSON from the page with a selector schema.
+Extract structured data from the page: fields by selector, a table, or links.
 
 ```python
-extract(schema: dict[str, Any])
+extract(kind: Literal['schema', 'table', 'links'] = 'schema', schema: dict[str, Any] | None = None, element_id: int | None = None, index: int = 1, output_format: Literal['json', 'markdown', 'csv'] = 'json', contains: str = '', limit: int = 100)
 ```
 
 Returns text only.
 
 | Parameter | Type | Default | Description |
 | --- | --- | --- | --- |
-| `schema` | `dict[str, Any]` | required | The fields to extract, as described above |
+| `kind` | `Literal["schema", "table", "links"]` | `"schema"` | "schema" (default), "table", or "links" |
+| `schema` | `dict[str, Any] \| None` | `None` | For "schema": the fields to extract, as described above |
+| `element_id` | `int \| None` | `None` | For "table": an element inside (or containing) the table |
+| `index` | `int` | `1` | For "table": which table on the page, 1-based, when element_id is omitted |
+| `output_format` | `Literal["json", "markdown", "csv"]` | `"json"` | For "table": "json" (rows keyed by header), "markdown", or "csv" |
+| `contains` | `str` | `""` | For "links": only links whose text or URL contains this (case-insensitive) |
+| `limit` | `int` | `100` | For "links": maximum number of links to return (default 100) |
 
-Each value in the schema is a CSS selector, optionally with `@attr`:
+`kind` picks what to extract. Every kind returns text only.
+
+### Fields by selector (`kind="schema"`)
+
+The default. Each value in `schema` is a CSS selector, optionally with `@attr`:
 
 | Value | Returns |
 | --- | --- |
@@ -80,12 +47,31 @@ Each value in the schema is a CSS selector, optionally with `@attr`:
 | `{"_selector": "#main", …}` | One object scoped to the first match |
 
 ```text
-→ extract({"title": "h1",
-           "products": [{"_selector": ".product", "name": "h3",
-                         "price": ".price", "url": "a@href"}]})
+→ extract(schema={"title": "h1",
+                  "products": [{"_selector": ".product", "name": "h3",
+                                "price": ".price", "url": "a@href"}]})
 ```
 
 Selectors run against the main document, not inside iframes or shadow roots.
+
+### A table (`kind="table"`)
+
+Works on HTML `<table>` (honoring `<thead>`, an all-`<th>` first row, and `colspan`) and on ARIA `role="table"` and `role="grid"` widgets. Point at a table with any element inside it (`element_id`), or pick one by `index` (1-based). `output_format` is `json` (rows keyed by header), `markdown`, or `csv`.
+
+```text
+→ extract(kind="table")
+table #1: 2 row(s), 2 header(s)
+[{"Name": "Apple", "Price": "1"}, {"Name": "Pear", "Price": "2"}]
+→ extract(kind="table", element_id=17, output_format="markdown")
+```
+
+### Links (`kind="links"`)
+
+Every link, shadow DOM included, as `{text, href, visible}`, with absolute URLs and duplicates removed. `contains` filters by text or URL (case-insensitive), and `limit` caps how many come back.
+
+```text
+→ extract(kind="links", contains="docs")
+```
 
 ## See also
 

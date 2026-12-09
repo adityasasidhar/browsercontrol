@@ -4,8 +4,8 @@ Run from the repo root, after record.py:
     uv run python assets/demo/render.py                 # write assets/demo.webp
     uv run python assets/demo/render.py --frame MS      # write one PNG of that moment
 
-The page images are real: the Playwright trace's screencast (from start_recording and
-stop_recording) and the annotated screenshots the tools returned. Long waits are fast-forwarded,
+The page images are real: the Playwright trace's screencast (from recording(action="start") and
+recording(action="stop")) and the annotated screenshots the tools returned. Long waits are fast-forwarded,
 and the frame shows the speed-up while they are.
 """
 
@@ -50,12 +50,12 @@ def screencast() -> list[tuple[float, str]]:
 def call_text(step: dict[str, Any]) -> tuple[str, str]:
     """The call as shown in the transcript: (html, plain)."""
     a = step["args"]
-    name = step["tool"]
+    name = "navigate" if step["tool"] == "navigate_to" else step["tool"]  # older recordings
 
     def s(v: str) -> str:
         return f'<span class="s">"{html.escape(v)}"</span>'
 
-    if name == "navigate_to":
+    if name == "navigate":
         url = a["url"].removeprefix("https://www.")
         parts = [s(url)]
     elif name == "type_text":
@@ -74,7 +74,7 @@ def call_text(step: dict[str, Any]) -> tuple[str, str]:
 def result_text(lead: dict[str, Any], final: bool) -> str:
     first = lead["result"]
     m = re.match(r"Clicked element (\d+) \(\w+: ([^,)]+)", first)
-    if lead["tool"] == "navigate_to":
+    if lead["tool"] in ("navigate", "navigate_to"):
         msg = "page loaded"
     elif final:
         msg = "journeys and fares"

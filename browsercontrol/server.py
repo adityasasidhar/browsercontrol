@@ -162,35 +162,25 @@ whose element left the page or the view is refused as stale. Text after "Notice:
 reports dialogs and downloads that happened during the last action.
 
 Navigation:
-- navigate_to(url)
-- go_back()
-- go_forward()
-- refresh_page()
-- scroll(direction, amount)
+- navigate(url) - a URL, or "back", "forward", "reload"
+- scroll(direction, amount, element_id) - element_id scrolls that element into view
 - find(query, role, nth)
 
 Interaction:
-- click(element_id)
-- double_click(element_id)
-- right_click(element_id)
-- click_at(x, y)
+- click(element_id, button, count, x, y) - button="right" for menus, count=2 to double-click; x, y instead of element_id
 - type_text(element_id, text)
 - press_key(key)
 - hover(element_id)
 - drag(source_id, target_id)
-- scroll_to_element(element_id)
-- wait(seconds)
 - act(steps, stop_on_error)
 
 Waiting, Dialogs and Downloads:
-- wait_for(text, selector, state, network_idle, timeout_seconds)
+- wait_for(text, selector, state, network_idle, timeout_seconds, seconds) - seconds alone is a plain pause
 - handle_dialog(accept, prompt_text)
 - list_downloads()
 
 Assertions (passing checks become expect() lines in export_test):
-- verify_text(text, element_id, present)
-- verify_url(pattern)
-- verify_value(element_id, expected)
+- verify(text, url, value, element_id, present) - exactly one of text, url, value
 
 Forms:
 - select_option(element_id, option)
@@ -198,73 +188,42 @@ Forms:
 - upload_file(element_id, file_path)
 
 Page Content:
-- get_page_content()
-- get_text(element_id)
-- get_accessibility_tree(element_id, depth)
-- get_page_info()
+- get_page_content(format, element_id, depth) - format "markdown", "text" (one element), "aria", or "info" (title, URL)
 - run_javascript(script)
 - screenshot(annotate, full_page)
 - set_response_mode(mode)
 - save_pdf(file_name, landscape, print_background)
 
 Extraction:
-- extract_table(element_id, index, output_format)
-- extract_links(contains, limit)
-- extract(schema)
+- extract(kind, schema, element_id, index, output_format, contains, limit) - kind "schema", "table", or "links"
 
 Tab Management:
-- create_tab(url)
-- switch_tab(index)
-- close_tab(index)
-- list_tabs()
+- tabs(action, index, url) - action "list", "new", "switch", or "close"
 
 Sessions:
-- create_session(name, device, url, auth_state)
-- switch_session(name)
-- list_sessions()
-- close_session(name)
-- save_auth_state(name)
-- list_auth_states()
-- connect_to_chrome(cdp_url)
-- disconnect_chrome()
+- session(action, name, device, url, auth_state) - action "list", "create", "switch", "close", "save_auth", or "list_auth"
+- connect_to_chrome(cdp_url, disconnect)
 
 Developer Tools:
-- get_console_logs(clear)
+- get_console_logs(clear, errors_only) - includes uncaught page errors
 - get_network_requests(num_requests, clear)
-- get_page_errors()
-- run_in_console(code)
 - inspect_element(element_id)
 - get_page_performance()
-- get_cookies()
-- set_cookie(name, value, domain, path)
-- delete_cookie(name)
-- clear_cookies()
-- get_storage(kind, key)
-- set_storage(key, value, kind)
-- clear_storage(kind, key)
-- set_viewport(width, height)
+- cookies(action, name, value, domain, path) - action "get", "set", "delete", or "clear"
+- storage(action, kind, key, value) - action "get", "set", or "clear"
 
 Network Control:
-- mock_route(url_pattern, status, body, content_type, headers, abort)
-- clear_mocks(url_pattern)
+- mock_route(url_pattern, status, body, content_type, headers, abort, remove) - remove=True takes mocks away
 - get_request_details(request_id, include_body)
 - wait_for_response(url_pattern, status, timeout_seconds)
 - export_har(name, include_bodies)
 
 Emulation:
 - list_devices(contains)
-- emulate_device(name)
-- set_geolocation(latitude, longitude, accuracy)
-- set_timezone(timezone_id)
-- set_color_scheme(scheme)
-- throttle_network(profile)
-- reset_emulation()
+- emulate(device, width, height, color_scheme, timezone, latitude, longitude, accuracy, network, reset) - any combination; no options reports what is active
 
 Session Recording:
-- start_recording(name)
-- stop_recording()
-- take_snapshot(name)
-- list_recordings()
+- recording(action, name) - action "start", "stop", "snapshot", or "list"
 - export_test(name, language, clear)
 
 Resources (read without a tool call): browser://console, browser://network,

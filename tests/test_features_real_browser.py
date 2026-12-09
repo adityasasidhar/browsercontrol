@@ -188,7 +188,7 @@ async def log_text(manager: BrowserManager) -> str:
 
 
 async def open_app(mcp: FastMCP, port: int) -> str:
-    text, image = await call(mcp, "navigate_to", url=f"http://127.0.0.1:{port}/")
+    text, image = await call(mcp, "navigate", url=f"http://127.0.0.1:{port}/")
     assert isinstance(image, Image)
     return str(text)
 
@@ -210,7 +210,7 @@ async def test_agent_pointer_tracks_clicks_without_intercepting_them(
     # The generic DOM settle also uses page timers, so bypass it in this test.
     await page.clock.pause_at("2026-01-01T01:00:00Z")
     monkeypatch.setattr(manager, "settle", AsyncMock())
-    await call(tools, "click_at", x=100, y=100)
+    await call(tools, "click", x=100, y=100)
     assert await page.get_by_role("button").inner_text() == "clicked"
 
     pointer = page.locator("[data-bc-agent-pointer]")
@@ -219,7 +219,7 @@ async def test_agent_pointer_tracks_clicks_without_intercepting_them(
 
     # Compare a patch away from the button and its mark. The live browser has
     # the arrow at its new location, while the tool's screenshot is clean.
-    _, image = await call(tools, "click_at", x=200, y=130)
+    _, image = await call(tools, "click", x=200, y=130)
     live = PILImage.open(BytesIO(await page.screenshot())).convert("RGB")
     captured = PILImage.open(BytesIO(image.data)).convert("RGB")
     patch_box = (198, 128, 225, 157)
@@ -296,9 +296,9 @@ async def test_double_right_click_and_drag(
     tools: FastMCP, manager: BrowserManager, server: int
 ) -> None:
     summary = await open_app(tools, server)
-    await call(tools, "double_click", element_id=element_id(summary, "Dbl"))
+    await call(tools, "click", count=2, element_id=element_id(summary, "Dbl"))
     assert await log_text(manager) == "double"
-    await call(tools, "right_click", element_id=element_id(summary, "Ctx"))
+    await call(tools, "click", button="right", element_id=element_id(summary, "Ctx"))
     assert await log_text(manager) == "context"
 
     text, _ = await call(
@@ -383,19 +383,19 @@ async def test_network_details_wait_mock_and_har(
     await call(tools, "click", element_id=element_id(summary, "Load"))
     await call(tools, "wait_for", text="load failed", timeout_seconds=2)
     assert await log_text(manager) == "load failed"
-    assert await call(tools, "clear_mocks") == "Removed 1 mock(s)."
+    assert await call(tools, "mock_route", remove=True) == "Removed 1 mock(s)."
 
 
 async def test_extraction(tools: FastMCP, manager: BrowserManager, server: int) -> None:
     await open_app(tools, server)
-    table = await call(tools, "extract_table")
+    table = await call(tools, "extract", kind="table")
     assert json.loads(table.split("\n", 1)[1]) == [
         {"Name": "Apple", "Price": "1"},
         {"Name": "Pear", "Price": "2"},
     ]
-    assert "| Apple | 1 |" in await call(tools, "extract_table", output_format="markdown")
+    assert "| Apple | 1 |" in await call(tools, "extract", kind="table", output_format="markdown")
 
-    links = await call(tools, "extract_links", contains="file")
+    links = await call(tools, "extract", kind="links", contains="file")
     assert json.loads(links.split("\n", 1)[1])[0]["href"].endswith("/file.txt")
 
     data = json.loads(
@@ -419,29 +419,29 @@ async def test_emulation(tools: FastMCP, manager: BrowserManager, server: int) -
     await open_app(tools, server)
     page = manager.page
 
-    await call(tools, "emulate_device", name="iPhone 13")
+    await call(tools, "emulate", device="iPhone 13")
     assert await page.evaluate("window.innerWidth") == 390
     assert "iPhone" in await page.evaluate("navigator.userAgent")
     assert await page.evaluate("navigator.maxTouchPoints") > 0
 
-    await call(tools, "set_timezone", timezone_id="Asia/Tokyo")
+    await call(tools, "emulate", timezone="Asia/Tokyo")
     tz = await page.evaluate("Intl.DateTimeFormat().resolvedOptions().timeZone")
     assert tz == "Asia/Tokyo"
 
-    await call(tools, "set_color_scheme", scheme="dark")
+    await call(tools, "emulate", color_scheme="dark")
     assert await page.evaluate("matchMedia('(prefers-color-scheme: dark)').matches")
 
-    await call(tools, "set_geolocation", latitude=48.85, longitude=2.35)
+    await call(tools, "emulate", latitude=48.85, longitude=2.35)
     lat = await page.evaluate(
         "new Promise(r => navigator.geolocation.getCurrentPosition(p => r(p.coords.latitude)))"
     )
     assert lat == pytest.approx(48.85)
 
-    await call(tools, "throttle_network", profile="offline")
+    await call(tools, "emulate", network="offline")
     assert await page.evaluate("navigator.onLine") is False
-    await call(tools, "throttle_network", profile="slow-3g")
+    await call(tools, "emulate", network="slow-3g")
 
-    await call(tools, "reset_emulation")
+    await call(tools, "emulate", reset=True)
     assert await page.evaluate("window.innerWidth") == 1280
     assert await page.evaluate("navigator.onLine") is True
     assert "iPhone" not in await page.evaluate("navigator.userAgent")
@@ -453,14 +453,14 @@ async def test_isolated_sessions_do_not_share_cookies(
     await open_app(tools, server)
     await manager.page.evaluate("document.cookie = 'who=default'")
 
-    await call(tools, "create_session", name="second", url=f"http://127.0.0.1:{server}/")
+    await call(tools, "session", action="create", name="second", url=f"http://127.0.0.1:{server}/")
     assert manager.session.name == "second"
     assert await manager.page.evaluate("document.cookie") == ""
-    assert "second" in await call(tools, "list_sessions")
+    assert "second" in await call(tools, "session", action="list")
 
-    await call(tools, "switch_session", name="default")
+    await call(tools, "session", action="switch", name="default")
     assert await manager.page.evaluate("document.cookie") == "who=default"
-    await call(tools, "close_session", name="second")
+    await call(tools, "session", action="close", name="second")
     assert [s["name"] for s in manager.list_sessions()] == ["default"]
 
 
@@ -615,7 +615,7 @@ async def test_http_transport_requires_the_bearer_token(tmp_path: Path) -> None:
                 if proc.poll() is not None or time.time() > deadline:
                     raise AssertionError(proc.stderr.read().decode() if proc.stderr else "")
                 await asyncio.sleep(0.5)
-        assert "navigate_to" in names
+        assert "navigate" in names
 
         async with httpx.AsyncClient() as http:
             for headers in ({}, {"Authorization": "Bearer wrong"}, {"Authorization": token}):
@@ -636,7 +636,7 @@ async def test_navigation_policy_blocks_in_a_real_browser(
 
     base = f"http://127.0.0.1:{server}"
     with patch.object(config, "allowed_domains", ["127.0.0.1"]):
-        text, _ = await call(tools, "navigate_to", url=f"{base}/")
+        text, _ = await call(tools, "navigate", url=f"{base}/")
         assert text.startswith(f"Navigated to {base}/")
 
         blocked = [
@@ -647,13 +647,13 @@ async def test_navigation_policy_blocks_in_a_real_browser(
         ]
         for url in blocked:
             with pytest.raises(RuntimeError, match="blocked"):
-                await call(tools, "navigate_to", url=url)
+                await call(tools, "navigate", url=url)
         text, _ = await call(
             tools, "act", steps=[{"action": "navigate", "url": "file:///etc/hostname"}]
         )
         assert "FAILED (navigate)" in text and "BROWSER_ALLOW_UNSAFE_SCHEMES" in text
         with pytest.raises(RuntimeError, match="blocked"):
-            await call(tools, "create_session", name="x", url="https://example.com/")
+            await call(tools, "session", action="create", name="x", url="https://example.com/")
 
         # None of it moved the browser: it is still on the allowed page, in its one tab.
         assert manager.page.url == f"{base}/"
@@ -661,8 +661,8 @@ async def test_navigation_policy_blocks_in_a_real_browser(
         assert len(manager._context.pages) == 1
     # Without the allowlist, only the dangerous schemes are blocked.
     with pytest.raises(RuntimeError, match="BROWSER_ALLOW_UNSAFE_SCHEMES"):
-        await call(tools, "navigate_to", url="file:///etc/hostname")
-    text, _ = await call(tools, "navigate_to", url=f"{base}/other")
+        await call(tools, "navigate", url="file:///etc/hostname")
+    text, _ = await call(tools, "navigate", url=f"{base}/other")
     assert text.startswith("Navigated to")
 
 
@@ -685,9 +685,9 @@ async def test_isolate_clients_separates_legacy_protocol_clients(
     ):
         async with Client(mcp, mode="legacy") as first, Client(mcp, mode="legacy") as second:
             url = f"http://127.0.0.1:{server}/"
-            await first.call_tool("navigate_to", {"url": url})
+            await first.call_tool("navigate", {"url": url})
             await first.call_tool("run_javascript", {"script": "document.cookie = 'who=first'"})
-            await second.call_tool("navigate_to", {"url": url})
+            await second.call_tool("navigate", {"url": url})
             cookie = await second.call_tool("run_javascript", {"script": "document.cookie"})
             assert "who=first" not in _text(cookie)
 
@@ -714,7 +714,7 @@ async def test_session_binding_survives_across_calls_on_the_current_protocol(
     with patch("browsercontrol.browser.config.user_data_dir", tmp_path / "profile"):
         async with Client(mcp) as client:
             url = f"http://127.0.0.1:{server}/"
-            await client.call_tool("create_session", {"name": "side", "url": url})
+            await client.call_tool("session", {"action": "create", "name": "side", "url": url})
             await client.call_tool("run_javascript", {"script": "document.cookie = 'in=side'"})
             cookie = await client.call_tool("run_javascript", {"script": "document.cookie"})
             assert "in=side" in _text(cookie)
@@ -772,9 +772,9 @@ async def test_named_tokens_isolate_http_clients_on_the_current_protocol(
             Client(mcp_url, auth=tokens["alice"]) as alice,
             Client(mcp_url, auth=tokens["bob"]) as bob,
         ):
-            await alice.call_tool("navigate_to", {"url": page})
+            await alice.call_tool("navigate", {"url": page})
             await alice.call_tool("run_javascript", {"script": "document.cookie = 'who=alice'"})
-            await bob.call_tool("navigate_to", {"url": page})
+            await bob.call_tool("navigate", {"url": page})
             bob_cookie = await bob.call_tool("run_javascript", {"script": "document.cookie"})
             assert "who=alice" not in _text(bob_cookie)
             # Alice's next call lands back in her own session, cookie intact.

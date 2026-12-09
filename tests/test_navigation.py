@@ -15,7 +15,7 @@ def mcp_server():
 
 
 class TestNavigateTo:
-    """Test navigate_to tool."""
+    """Test navigate with a URL."""
 
     @pytest.mark.asyncio
     async def test_navigate_to_url(self, mcp_server, mock_browser_manager, mock_page):
@@ -30,7 +30,7 @@ class TestNavigateTo:
             )
 
             # Get the registered tool
-            tool = await mcp_server.get_tool("navigate_to")
+            tool = await mcp_server.get_tool("navigate")
             result = await tool.fn(url="https://example.com")
 
             mock_page.goto.assert_called_once()
@@ -48,7 +48,7 @@ class TestNavigateTo:
             mock_browser_manager.page = mock_page
             mock_browser_manager.screenshot_with_som.return_value = (b"screenshot", {})
 
-            tool = await mcp_server.get_tool("navigate_to")
+            tool = await mcp_server.get_tool("navigate")
             await tool.fn(url="http://localhost:3000")
 
             assert mock_page.goto.call_count == 2
@@ -56,7 +56,7 @@ class TestNavigateTo:
 
 
 class TestNavigationActions:
-    """Test go_back, go_forward, refresh_page."""
+    """Test navigate with back, forward, and reload."""
 
     @pytest.mark.asyncio
     async def test_go_back(self, mcp_server, mock_browser_manager, mock_page):
@@ -67,8 +67,8 @@ class TestNavigationActions:
             mock_browser_manager.page = mock_page
             mock_browser_manager.screenshot_with_som.return_value = (b"screenshot", {})
 
-            tool = await mcp_server.get_tool("go_back")
-            result = await tool.fn()
+            tool = await mcp_server.get_tool("navigate")
+            result = await tool.fn(url="back")
 
             mock_page.go_back.assert_called_once()
             assert "Navigated back" in result[0]
@@ -82,8 +82,8 @@ class TestNavigationActions:
             mock_browser_manager.page = mock_page
             mock_browser_manager.screenshot_with_som.return_value = (b"screenshot", {})
 
-            tool = await mcp_server.get_tool("go_forward")
-            result = await tool.fn()
+            tool = await mcp_server.get_tool("navigate")
+            result = await tool.fn(url="forward")
 
             mock_page.go_forward.assert_called_once()
             assert "Navigated forward" in result[0]
@@ -97,8 +97,8 @@ class TestNavigationActions:
             mock_browser_manager.page = mock_page
             mock_browser_manager.screenshot_with_som.return_value = (b"screenshot", {})
 
-            tool = await mcp_server.get_tool("refresh_page")
-            result = await tool.fn()
+            tool = await mcp_server.get_tool("navigate")
+            result = await tool.fn(url="reload")
 
             mock_page.reload.assert_called_once()
             assert "Page refreshed" in result[0]
@@ -184,13 +184,13 @@ def nav(mcp_server, mock_browser_manager, mock_page):
 
 
 class TestNavigateToErrors:
-    """navigate_to reports failures with a fresh screenshot instead of raising."""
+    """navigate reports failures with a fresh screenshot instead of raising."""
 
     async def test_failure_returns_error_text_and_screenshot(self, nav, mock_page):
         mock_page.goto.side_effect = Exception("net::ERR_NAME_NOT_RESOLVED")
 
-        navigate_to = await nav("navigate_to")
-        text, image = await navigate_to(url="https://nope.invalid")
+        navigate = await nav("navigate")
+        text, image = await navigate(url="https://nope.invalid")
 
         assert text.startswith("Error navigating to https://nope.invalid: ")
         assert "ERR_NAME_NOT_RESOLVED" in text
@@ -200,8 +200,8 @@ class TestNavigateToErrors:
     async def test_failure_is_not_logged_as_an_action(self, nav, mock_page, mock_browser_manager):
         mock_page.goto.side_effect = Exception("boom")
 
-        navigate_to = await nav("navigate_to")
-        await navigate_to(url="https://example.com")
+        navigate = await nav("navigate")
+        await navigate(url="https://example.com")
 
         mock_browser_manager.log_action.assert_not_called()
         mock_browser_manager.settle.assert_not_awaited()
@@ -209,8 +209,8 @@ class TestNavigateToErrors:
     async def test_connection_refused_on_a_remote_host_is_not_retried(self, nav, mock_page):
         mock_page.goto.side_effect = Exception("net::ERR_CONNECTION_REFUSED")
 
-        navigate_to = await nav("navigate_to")
-        text, _ = await navigate_to(url="https://example.com")
+        navigate = await nav("navigate")
+        text, _ = await navigate(url="https://example.com")
 
         mock_page.goto.assert_awaited_once()
         assert text.startswith("Error navigating to https://example.com")
@@ -218,8 +218,8 @@ class TestNavigateToErrors:
     async def test_other_localhost_errors_are_not_retried(self, nav, mock_page):
         mock_page.goto.side_effect = Exception("net::ERR_TIMED_OUT")
 
-        navigate_to = await nav("navigate_to")
-        text, _ = await navigate_to(url="http://localhost:3000")
+        navigate = await nav("navigate")
+        text, _ = await navigate(url="http://localhost:3000")
 
         mock_page.goto.assert_awaited_once()
         assert "Error navigating to http://localhost:3000" in text
@@ -227,8 +227,8 @@ class TestNavigateToErrors:
     async def test_failed_localhost_fallback_reports_the_original_url(self, nav, mock_page):
         mock_page.goto.side_effect = Exception("net::ERR_CONNECTION_REFUSED")
 
-        navigate_to = await nav("navigate_to")
-        text, _ = await navigate_to(url="http://localhost:3000/app")
+        navigate = await nav("navigate")
+        text, _ = await navigate(url="http://localhost:3000/app")
 
         assert [c.args[0] for c in mock_page.goto.await_args_list] == [
             "http://localhost:3000/app",
@@ -239,8 +239,8 @@ class TestNavigateToErrors:
     async def test_successful_fallback_reports_the_url_that_worked(self, nav, mock_page):
         mock_page.goto.side_effect = [Exception("net::ERR_CONNECTION_REFUSED"), None]
 
-        navigate_to = await nav("navigate_to")
-        text, _ = await navigate_to(url="http://localhost:3000")
+        navigate = await nav("navigate")
+        text, _ = await navigate(url="http://localhost:3000")
 
         assert text.startswith("Navigated to http://127.0.0.1:3000")
 
@@ -250,53 +250,53 @@ class TestNavigateToErrors:
         mock_page.goto.side_effect = Exception("page crashed")
         mock_browser_manager.screenshot_with_som.side_effect = Exception("no screenshot")
 
-        navigate_to = await nav("navigate_to")
+        navigate = await nav("navigate")
         with pytest.raises(RuntimeError, match="Navigation failed: page crashed"):
-            await navigate_to(url="https://example.com")
+            await navigate(url="https://example.com")
 
     async def test_browser_start_failure_surfaces_as_runtime_error(self, nav, mock_browser_manager):
         mock_browser_manager.ensure_started.side_effect = Exception("no chromium")
         mock_browser_manager.screenshot_with_som.side_effect = Exception("no page")
 
-        navigate_to = await nav("navigate_to")
+        navigate = await nav("navigate")
         with pytest.raises(RuntimeError, match="Navigation failed: no chromium"):
-            await navigate_to(url="https://example.com")
+            await navigate(url="https://example.com")
 
 
 class TestHistoryActionErrors:
-    """go_back, go_forward and refresh_page report a failure as text with a screenshot."""
+    """navigate("back"/"forward"/"reload") reports a failure as text with a screenshot."""
 
     @pytest.mark.parametrize(
-        ("tool_name", "method", "message"),
+        ("target", "method", "message"),
         [
-            ("go_back", "go_back", "Error going back: "),
-            ("go_forward", "go_forward", "Error going forward: "),
-            ("refresh_page", "reload", "Error refreshing: "),
+            ("back", "go_back", "Error going back: "),
+            ("forward", "go_forward", "Error going forward: "),
+            ("reload", "reload", "Error refreshing: "),
         ],
     )
     async def test_failure_returns_error_text_and_screenshot(
-        self, nav, mock_page, mock_browser_manager, tool_name, method, message
+        self, nav, mock_page, mock_browser_manager, target, method, message
     ):
         getattr(mock_page, method).side_effect = Exception("Timeout 30000ms exceeded")
 
-        tool = await nav(tool_name)
-        text, image = await tool()
+        tool = await nav("navigate")
+        text, image = await tool(url=target)
 
         assert text.startswith(message)
         assert "Timeout 30000ms exceeded" in text
         assert image.data == b"screenshot"
         mock_browser_manager.log_action.assert_not_called()
 
-    @pytest.mark.parametrize("tool_name", ["go_back", "go_forward", "refresh_page"])
+    @pytest.mark.parametrize("target", ["back", "forward", "reload", "BACK "])
     async def test_failure_to_screenshot_the_error_propagates(
-        self, nav, mock_browser_manager, tool_name
+        self, nav, mock_browser_manager, target
     ):
         mock_browser_manager.ensure_started.side_effect = Exception("no chromium")
         mock_browser_manager.screenshot_with_som.side_effect = Exception("no page")
 
-        tool = await nav(tool_name)
+        tool = await nav("navigate")
         with pytest.raises(Exception, match="no page"):
-            await tool()
+            await tool(url=target)
 
 
 class TestScrollDirectionsAndErrors:

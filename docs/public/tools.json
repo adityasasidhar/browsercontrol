@@ -1,7 +1,7 @@
 {
   "name": "BrowserControl",
   "description": "MCP tools exposed by the BrowserControl server.",
-  "count": 80,
+  "count": 39,
   "tools": [
     {
       "name": "find",
@@ -37,35 +37,13 @@
       ]
     },
     {
-      "name": "go_back",
+      "name": "navigate",
       "category": "Navigation",
       "page": "navigation",
-      "url": "/reference/navigation#go_back",
-      "signature": "go_back()",
+      "url": "/reference/navigation#navigate",
+      "signature": "navigate(url: str)",
       "returns": "text + screenshot",
-      "summary": "Navigate back to the previous page.",
-      "details": "",
-      "params": []
-    },
-    {
-      "name": "go_forward",
-      "category": "Navigation",
-      "page": "navigation",
-      "url": "/reference/navigation#go_forward",
-      "signature": "go_forward()",
-      "returns": "text + screenshot",
-      "summary": "Navigate forward to the next page.",
-      "details": "",
-      "params": []
-    },
-    {
-      "name": "navigate_to",
-      "category": "Navigation",
-      "page": "navigation",
-      "url": "/reference/navigation#navigate_to",
-      "signature": "navigate_to(url: str)",
-      "returns": "text + screenshot",
-      "summary": "Navigate to a URL. Returns an annotated screenshot with numbered interactive elements.",
+      "summary": "Open a URL, or move through history. Returns the annotated screenshot.",
       "details": "",
       "params": [
         {
@@ -73,34 +51,23 @@
           "type": "str",
           "required": true,
           "default": null,
-          "description": "The URL to navigate to"
+          "description": "The URL to open, or \"back\", \"forward\", or \"reload\" to go back,\ngo forward, or refresh the current page."
         }
       ]
-    },
-    {
-      "name": "refresh_page",
-      "category": "Navigation",
-      "page": "navigation",
-      "url": "/reference/navigation#refresh_page",
-      "signature": "refresh_page()",
-      "returns": "text + screenshot",
-      "summary": "Refresh the current page.",
-      "details": "",
-      "params": []
     },
     {
       "name": "scroll",
       "category": "Navigation",
       "page": "navigation",
       "url": "/reference/navigation#scroll",
-      "signature": "scroll(direction: str = 'down', amount: str = 'medium')",
+      "signature": "scroll(direction: Literal['up', 'down', 'left', 'right'] = 'down', amount: str = 'medium', element_id: int | None = None)",
       "returns": "text + screenshot",
-      "summary": "Scroll the page.",
+      "summary": "Scroll the page, or bring one element into view.",
       "details": "",
       "params": [
         {
           "name": "direction",
-          "type": "str",
+          "type": "Literal['up', 'down', 'left', 'right']",
           "required": false,
           "default": "down",
           "description": "\"up\", \"down\", \"left\", or \"right\""
@@ -111,6 +78,13 @@
           "required": false,
           "default": "medium",
           "description": "\"small\" (100px), \"medium\" (400px), \"large\" (800px),\n    \"page\" (full viewport), \"top\", \"bottom\", or pixels like \"500\""
+        },
+        {
+          "name": "element_id",
+          "type": "int | None",
+          "required": false,
+          "default": null,
+          "description": "Scroll this element (number label) into the middle of the\nviewport instead; direction and amount are ignored"
         }
       ]
     },
@@ -145,62 +119,45 @@
       "category": "Interaction",
       "page": "interaction",
       "url": "/reference/interaction#click",
-      "signature": "click(element_id: int)",
+      "signature": "click(element_id: int | None = None, button: Literal['left', 'right', 'middle'] = 'left', count: Literal[1, 2, 3] = 1, x: int | None = None, y: int | None = None)",
       "returns": "text + screenshot",
-      "summary": "Click on an element by its ID number shown in the screenshot.",
-      "details": "",
+      "summary": "Click an element by the number shown in the screenshot, or click at x,y.",
+      "details": "Use button=\"right\" for a context menu and count=2 to double-click. Pass x and y instead of element_id only when nothing usable is numbered (canvas, maps): they are measured on the latest viewport screenshot (not a full-page one), and mapped back to the page if screenshots are downscaled.",
       "params": [
         {
           "name": "element_id",
-          "type": "int",
-          "required": true,
+          "type": "int | None",
+          "required": false,
           "default": null,
           "description": "The number label shown on the element in the screenshot"
-        }
-      ]
-    },
-    {
-      "name": "click_at",
-      "category": "Interaction",
-      "page": "interaction",
-      "url": "/reference/interaction#click_at",
-      "signature": "click_at(x: int, y: int)",
-      "returns": "text + screenshot",
-      "summary": "Click at specific x,y coordinates, measured on the latest viewport screenshot.",
-      "details": "Not for coordinates from a full-page screenshot: those start at the top of the document, not the viewport.\n\nIf screenshots are downscaled (BROWSER_IMAGE_MAX_WIDTH), the coordinates are mapped back to the page, so read them straight off the image.",
-      "params": [
+        },
+        {
+          "name": "button",
+          "type": "Literal['left', 'right', 'middle']",
+          "required": false,
+          "default": "left",
+          "description": "\"left\" (default), \"right\", or \"middle\""
+        },
+        {
+          "name": "count",
+          "type": "Literal[1, 2, 3]",
+          "required": false,
+          "default": 1,
+          "description": "1 for a click, 2 for a double-click, 3 for a triple-click"
+        },
         {
           "name": "x",
-          "type": "int",
-          "required": true,
+          "type": "int | None",
+          "required": false,
           "default": null,
-          "description": "X coordinate in screenshot pixels"
+          "description": "X coordinate in screenshot pixels (with y, instead of element_id)"
         },
         {
           "name": "y",
-          "type": "int",
-          "required": true,
+          "type": "int | None",
+          "required": false,
           "default": null,
-          "description": "Y coordinate in screenshot pixels"
-        }
-      ]
-    },
-    {
-      "name": "double_click",
-      "category": "Interaction",
-      "page": "interaction",
-      "url": "/reference/interaction#double_click",
-      "signature": "double_click(element_id: int)",
-      "returns": "text + screenshot",
-      "summary": "Double-click an element by its ID number (e.g. to open an item or select a word).",
-      "details": "",
-      "params": [
-        {
-          "name": "element_id",
-          "type": "int",
-          "required": true,
-          "default": null,
-          "description": "The number label shown on the element in the screenshot"
+          "description": "Y coordinate in screenshot pixels (with x, instead of element_id)"
         }
       ]
     },
@@ -269,44 +226,6 @@
       ]
     },
     {
-      "name": "right_click",
-      "category": "Interaction",
-      "page": "interaction",
-      "url": "/reference/interaction#right_click",
-      "signature": "right_click(element_id: int)",
-      "returns": "text + screenshot",
-      "summary": "Right-click an element by its ID number to open its context menu.",
-      "details": "",
-      "params": [
-        {
-          "name": "element_id",
-          "type": "int",
-          "required": true,
-          "default": null,
-          "description": "The number label shown on the element in the screenshot"
-        }
-      ]
-    },
-    {
-      "name": "scroll_to_element",
-      "category": "Interaction",
-      "page": "interaction",
-      "url": "/reference/interaction#scroll_to_element",
-      "signature": "scroll_to_element(element_id: int)",
-      "returns": "text + screenshot",
-      "summary": "Scroll to bring an element into view.",
-      "details": "",
-      "params": [
-        {
-          "name": "element_id",
-          "type": "int",
-          "required": true,
-          "default": null,
-          "description": "The number label shown on the element"
-        }
-      ]
-    },
-    {
       "name": "type_text",
       "category": "Interaction",
       "page": "interaction",
@@ -329,25 +248,6 @@
           "required": true,
           "default": null,
           "description": "Text to type"
-        }
-      ]
-    },
-    {
-      "name": "wait",
-      "category": "Interaction",
-      "page": "interaction",
-      "url": "/reference/interaction#wait",
-      "signature": "wait(seconds: float = 1.0)",
-      "returns": "text + screenshot",
-      "summary": "Wait for a specified time (useful for pages with animations or loading).",
-      "details": "",
-      "params": [
-        {
-          "name": "seconds",
-          "type": "float",
-          "required": false,
-          "default": 1.0,
-          "description": "Time to wait in seconds (default: 1.0)"
         }
       ]
     },
@@ -393,10 +293,10 @@
       "category": "Waiting & dialogs",
       "page": "waiting",
       "url": "/reference/waiting#wait_for",
-      "signature": "wait_for(text: str | None = None, selector: str | None = None, state: str = 'visible', network_idle: bool = False, timeout_seconds: float = 10.0)",
+      "signature": "wait_for(text: str | None = None, selector: str | None = None, state: Literal['visible', 'hidden', 'attached', 'detached'] = 'visible', network_idle: bool = False, timeout_seconds: float = 10.0, seconds: float | None = None)",
       "returns": "text + screenshot",
-      "summary": "Wait until a condition holds instead of sleeping a fixed time.",
-      "details": "Give text, a CSS selector, and/or network_idle. With none, it waits for the page to settle (load, network quiet, DOM quiet). Returns the screenshot either way and says whether the wait timed out.",
+      "summary": "Wait until a condition holds, or for a fixed time.",
+      "details": "Give text, a CSS selector, and/or network_idle. With none, it waits for the page to settle (load, network quiet, DOM quiet). Returns the screenshot either way and says whether the wait timed out. Pass seconds only for a plain pause (animations); prefer a condition.",
       "params": [
         {
           "name": "text",
@@ -414,7 +314,7 @@
         },
         {
           "name": "state",
-          "type": "str",
+          "type": "Literal['visible', 'hidden', 'attached', 'detached']",
           "required": false,
           "default": "visible",
           "description": "\"visible\" (default), \"hidden\", \"attached\", or \"detached\""
@@ -432,84 +332,60 @@
           "required": false,
           "default": 10.0,
           "description": "Give up after this long (default 10)"
+        },
+        {
+          "name": "seconds",
+          "type": "float | None",
+          "required": false,
+          "default": null,
+          "description": "Just pause this long, then return the screenshot (no condition)"
         }
       ]
     },
     {
-      "name": "verify_text",
+      "name": "verify",
       "category": "Assertions",
       "page": "assertions",
-      "url": "/reference/assertions#verify_text",
-      "signature": "verify_text(text: str, element_id: int | None = None, present: bool = True)",
+      "url": "/reference/assertions#verify",
+      "signature": "verify(text: str | None = None, url: str | None = None, value: str | None = None, element_id: int | None = None, present: bool = True)",
       "returns": "text",
-      "summary": "Check that text is (or is not) on the page, or inside one element.",
+      "summary": "Check the page: text on it, its URL, or a form field's value. Give exactly one of text, url, or value.",
       "details": "Returns \"PASS: ...\" or \"FAIL: ...\". A passing check is recorded, so export_test turns it into an expect() assertion.",
       "params": [
         {
           "name": "text",
-          "type": "str",
-          "required": true,
+          "type": "str | None",
+          "required": false,
           "default": null,
-          "description": "The text to look for"
+          "description": "Text that should be visible on the page (or inside element_id)"
+        },
+        {
+          "name": "url",
+          "type": "str | None",
+          "required": false,
+          "default": null,
+          "description": "A pattern the current URL should match: a plain substring, a glob\nwith * or ?, or \"re:<regex>\""
+        },
+        {
+          "name": "value",
+          "type": "str | None",
+          "required": false,
+          "default": null,
+          "description": "The exact value the input, textarea, or select element_id holds"
         },
         {
           "name": "element_id",
           "type": "int | None",
           "required": false,
           "default": null,
-          "description": "Only look inside this element's text (from the latest screenshot)"
+          "description": "For text, only look inside this element; for value, the field\n(number from the latest screenshot)"
         },
         {
           "name": "present",
           "type": "bool",
           "required": false,
           "default": true,
-          "description": "False to check that the text is NOT there"
-        }
-      ]
-    },
-    {
-      "name": "verify_url",
-      "category": "Assertions",
-      "page": "assertions",
-      "url": "/reference/assertions#verify_url",
-      "signature": "verify_url(pattern: str)",
-      "returns": "text",
-      "summary": "Check that the current URL matches a pattern.",
-      "details": "Returns \"PASS: ...\" or \"FAIL: ...\". A passing check is recorded, so export_test turns it into an expect(page).to_have_url() assertion.",
-      "params": [
-        {
-          "name": "pattern",
-          "type": "str",
-          "required": true,
-          "default": null,
-          "description": "A plain substring, a glob with * or ?, or \"re:<regex>\""
-        }
-      ]
-    },
-    {
-      "name": "verify_value",
-      "category": "Assertions",
-      "page": "assertions",
-      "url": "/reference/assertions#verify_value",
-      "signature": "verify_value(element_id: int, expected: str)",
-      "returns": "text",
-      "summary": "Check that an input, textarea, or select has exactly the expected value.",
-      "details": "Returns \"PASS: ...\" or \"FAIL: ...\". A passing check is recorded, so export_test turns it into an expect().to_have_value() assertion.",
-      "params": [
-        {
-          "name": "element_id",
-          "type": "int",
-          "required": true,
-          "default": null,
-          "description": "The field's number from the latest screenshot"
-        },
-        {
-          "name": "expected",
-          "type": "str",
-          "required": true,
-          "default": null,
-          "description": "The value the field should hold"
+          "description": "With text, False checks that the text is NOT there"
         }
       ]
     },
@@ -592,69 +468,35 @@
       ]
     },
     {
-      "name": "get_accessibility_tree",
+      "name": "get_page_content",
       "category": "Content",
       "page": "content",
-      "url": "/reference/content#get_accessibility_tree",
-      "signature": "get_accessibility_tree(element_id: int | None = None, depth: int | None = None)",
-      "returns": "text",
-      "summary": "Get the accessibility tree (ARIA snapshot) of the page or one element as text.",
-      "details": "Much cheaper than a screenshot: use it to read text-heavy pages or to find a page's structure (headings, landmarks, lists, links, form controls) before acting. Element IDs still come from the annotated screenshot.",
+      "url": "/reference/content#get_page_content",
+      "signature": "get_page_content(format: Literal['markdown', 'text', 'aria', 'info'] = 'markdown', element_id: int | None = None, depth: int | None = None)",
+      "returns": "text, or text + screenshot",
+      "summary": "Read the page as text.",
+      "details": "- \"markdown\" (default): the whole page as markdown, plus the screenshot. - \"text\": the full, current text of element_id (form fields give their value), not the truncated label from the summary. - \"aria\": the accessibility tree (ARIA snapshot) of the page, or of element_id. Much cheaper than a screenshot: use it to read text-heavy pages or to learn their structure (headings, landmarks, lists, links, form controls) before acting. - \"info\": just the page title and URL.",
       "params": [
+        {
+          "name": "format",
+          "type": "Literal['markdown', 'text', 'aria', 'info']",
+          "required": false,
+          "default": "markdown",
+          "description": "\"markdown\" (default), \"text\", \"aria\", or \"info\""
+        },
         {
           "name": "element_id",
           "type": "int | None",
           "required": false,
           "default": null,
-          "description": "Number label of an element to snapshot; omit for the whole page"
+          "description": "The element to read, for \"text\" (required) and \"aria\""
         },
         {
           "name": "depth",
           "type": "int | None",
           "required": false,
           "default": null,
-          "description": "Maximum nesting depth to include; omit for the full tree"
-        }
-      ]
-    },
-    {
-      "name": "get_page_content",
-      "category": "Content",
-      "page": "content",
-      "url": "/reference/content#get_page_content",
-      "signature": "get_page_content()",
-      "returns": "text + screenshot",
-      "summary": "Get the page content as markdown text.",
-      "details": "",
-      "params": []
-    },
-    {
-      "name": "get_page_info",
-      "category": "Content",
-      "page": "content",
-      "url": "/reference/content#get_page_info",
-      "signature": "get_page_info()",
-      "returns": "text",
-      "summary": "Get current page URL and title.",
-      "details": "",
-      "params": []
-    },
-    {
-      "name": "get_text",
-      "category": "Content",
-      "page": "content",
-      "url": "/reference/content#get_text",
-      "signature": "get_text(element_id: int)",
-      "returns": "text",
-      "summary": "Get the full, current text of an element by its ID.",
-      "details": "Reads the live page, so it returns the whole text (not the truncated label from the summary). Form fields return their current value.",
-      "params": [
-        {
-          "name": "element_id",
-          "type": "int",
-          "required": true,
-          "default": null,
-          "description": "The number label of the element"
+          "description": "For \"aria\": maximum nesting depth to include; omit for the full tree"
         }
       ]
     },
@@ -665,15 +507,15 @@
       "url": "/reference/content#run_javascript",
       "signature": "run_javascript(script: str)",
       "returns": "text + screenshot",
-      "summary": "Execute JavaScript and return the result.",
-      "details": "",
+      "summary": "Run JavaScript in the page and return its result (objects as JSON).",
+      "details": "The script is an expression, such as \"document.title\", or a function, such as \"() => { const n = 1; return n + 1; }\", which is called. A bare statement like \"return 1\" is not valid on its own: wrap it in a function. A returned promise is awaited. A JavaScript error is reported as text, not raised. Use it to read state, inspect variables, or change the page.",
       "params": [
         {
           "name": "script",
           "type": "str",
           "required": true,
           "default": null,
-          "description": "JavaScript code to execute"
+          "description": "JavaScript code to run, e.g. \"document.title\" or \"() => window.myApp.state\""
         }
       ]
     },
@@ -760,163 +602,92 @@
       "category": "Extraction",
       "page": "extraction",
       "url": "/reference/extraction#extract",
-      "signature": "extract(schema: dict[str, Any])",
+      "signature": "extract(kind: Literal['schema', 'table', 'links'] = 'schema', schema: dict[str, Any] | None = None, element_id: int | None = None, index: int = 1, output_format: Literal['json', 'markdown', 'csv'] = 'json', contains: str = '', limit: int = 100)",
       "returns": "text",
-      "summary": "Extract structured JSON from the page with a selector schema.",
-      "details": "Each value is a CSS selector, optionally with \"@attr\" to read an attribute (\"a@href\", \"img@src\"; href/src come back absolute). Without @attr you get the text (or a form field's value). A one-item list returns every match, and an object with \"_selector\" scopes its fields to that element. Example:\n\n{\"title\": \"h1\", \"products\": [{\"_selector\": \".product\", \"name\": \"h3\", \"price\": \".price\", \"url\": \"a@href\"}], \"tags\": [\".tag\"]}\n\nSelectors use the main document (not iframes or shadow DOM).",
+      "summary": "Extract structured data from the page: fields by selector, a table, or links.",
+      "details": "kind=\"schema\" (default) reads the fields in schema. Each value is a CSS selector, optionally with \"@attr\" to read an attribute (\"a@href\", \"img@src\"; href/src come back absolute). Without @attr you get the text (or a form field's value). A one-item list returns every match, and an object with \"_selector\" scopes its fields to that element. Example:\n\n{\"title\": \"h1\", \"products\": [{\"_selector\": \".product\", \"name\": \"h3\", \"price\": \".price\", \"url\": \"a@href\"}], \"tags\": [\".tag\"]}\n\nSelectors use the main document (not iframes or shadow DOM).\n\nkind=\"table\" reads an HTML <table> or ARIA table/grid: the one holding element_id, else table number index. kind=\"links\" lists the page's links as JSON (text, absolute href, visible).",
       "params": [
         {
-          "name": "schema",
-          "type": "dict[str, Any]",
-          "required": true,
-          "default": null,
-          "description": "The fields to extract, as described above"
-        }
-      ]
-    },
-    {
-      "name": "extract_links",
-      "category": "Extraction",
-      "page": "extraction",
-      "url": "/reference/extraction#extract_links",
-      "signature": "extract_links(contains: str = '', limit: int = 100)",
-      "returns": "text",
-      "summary": "List the page's links as JSON: text, absolute href, and whether each is visible.",
-      "details": "",
-      "params": [
-        {
-          "name": "contains",
-          "type": "str",
+          "name": "kind",
+          "type": "Literal['schema', 'table', 'links']",
           "required": false,
-          "default": "",
-          "description": "Only links whose text or URL contains this (case-insensitive)"
+          "default": "schema",
+          "description": "\"schema\" (default), \"table\", or \"links\""
         },
         {
-          "name": "limit",
-          "type": "int",
+          "name": "schema",
+          "type": "dict[str, Any] | None",
           "required": false,
-          "default": 100,
-          "description": "Maximum number of links to return (default 100)"
-        }
-      ]
-    },
-    {
-      "name": "extract_table",
-      "category": "Extraction",
-      "page": "extraction",
-      "url": "/reference/extraction#extract_table",
-      "signature": "extract_table(element_id: int | None = None, index: int = 1, output_format: str = 'json')",
-      "returns": "text",
-      "summary": "Extract a table (HTML <table> or ARIA table/grid) as structured data.",
-      "details": "",
-      "params": [
+          "default": null,
+          "description": "For \"schema\": the fields to extract, as described above"
+        },
         {
           "name": "element_id",
           "type": "int | None",
           "required": false,
           "default": null,
-          "description": "An element inside (or containing) the table; omit to pick by index"
+          "description": "For \"table\": an element inside (or containing) the table"
         },
         {
           "name": "index",
           "type": "int",
           "required": false,
           "default": 1,
-          "description": "Which table on the page, 1-based, when element_id is omitted"
+          "description": "For \"table\": which table on the page, 1-based, when element_id is omitted"
         },
         {
           "name": "output_format",
-          "type": "str",
+          "type": "Literal['json', 'markdown', 'csv']",
           "required": false,
           "default": "json",
-          "description": "\"json\" (rows keyed by header), \"markdown\", or \"csv\""
+          "description": "For \"table\": \"json\" (rows keyed by header), \"markdown\", or \"csv\""
+        },
+        {
+          "name": "contains",
+          "type": "str",
+          "required": false,
+          "default": "",
+          "description": "For \"links\": only links whose text or URL contains this (case-insensitive)"
+        },
+        {
+          "name": "limit",
+          "type": "int",
+          "required": false,
+          "default": 100,
+          "description": "For \"links\": maximum number of links to return (default 100)"
         }
       ]
     },
     {
-      "name": "close_tab",
+      "name": "tabs",
       "category": "Tabs",
       "page": "tabs",
-      "url": "/reference/tabs#close_tab",
-      "signature": "close_tab(index: int)",
-      "returns": "text + screenshot",
-      "summary": "Close a specific tab by its index.",
-      "details": "",
+      "url": "/reference/tabs#tabs",
+      "signature": "tabs(action: Literal['list', 'new', 'switch', 'close'] = 'list', index: int | None = None, url: str | None = None)",
+      "returns": "text, or text + screenshot",
+      "summary": "List, open, switch, or close tabs.",
+      "details": "\"list\" returns the tabs as text (the active one starred). \"new\" opens a tab (at url, if given) and switches to it; \"switch\" and \"close\" take the 0-based index from the list. Every action but \"list\" returns the screenshot.",
       "params": [
         {
+          "name": "action",
+          "type": "Literal['list', 'new', 'switch', 'close']",
+          "required": false,
+          "default": "list",
+          "description": "\"list\" (default), \"new\", \"switch\", or \"close\""
+        },
+        {
           "name": "index",
-          "type": "int",
-          "required": true,
+          "type": "int | None",
+          "required": false,
           "default": null,
-          "description": "The 0-based index of the tab to close."
-        }
-      ]
-    },
-    {
-      "name": "create_tab",
-      "category": "Tabs",
-      "page": "tabs",
-      "url": "/reference/tabs#create_tab",
-      "signature": "create_tab(url: str | None = None)",
-      "returns": "text + screenshot",
-      "summary": "Create a new tab and switch to it.",
-      "details": "",
-      "params": [
+          "description": "The 0-based tab index, for \"switch\" and \"close\""
+        },
         {
           "name": "url",
           "type": "str | None",
           "required": false,
           "default": null,
-          "description": "Optional URL to open in the new tab."
-        }
-      ]
-    },
-    {
-      "name": "list_tabs",
-      "category": "Tabs",
-      "page": "tabs",
-      "url": "/reference/tabs#list_tabs",
-      "signature": "list_tabs()",
-      "returns": "text",
-      "summary": "List all open tabs with their indices, titles, and URLs.",
-      "details": "",
-      "params": []
-    },
-    {
-      "name": "switch_tab",
-      "category": "Tabs",
-      "page": "tabs",
-      "url": "/reference/tabs#switch_tab",
-      "signature": "switch_tab(index: int)",
-      "returns": "text + screenshot",
-      "summary": "Switch to a specific tab by its index.",
-      "details": "",
-      "params": [
-        {
-          "name": "index",
-          "type": "int",
-          "required": true,
-          "default": null,
-          "description": "The 0-based index of the tab to switch to."
-        }
-      ]
-    },
-    {
-      "name": "close_session",
-      "category": "Sessions",
-      "page": "sessions",
-      "url": "/reference/sessions#close_session",
-      "signature": "close_session(name: str)",
-      "returns": "text",
-      "summary": "Close an isolated session and discard its cookies and tabs.",
-      "details": "",
-      "params": [
-        {
-          "name": "name",
-          "type": "str",
-          "required": true,
-          "default": null,
-          "description": "The session to close (the default session cannot be closed)"
+          "description": "URL to open, for \"new\""
         }
       ]
     },
@@ -925,10 +696,10 @@
       "category": "Sessions",
       "page": "sessions",
       "url": "/reference/sessions#connect_to_chrome",
-      "signature": "connect_to_chrome(cdp_url: str = 'http://localhost:9222')",
+      "signature": "connect_to_chrome(cdp_url: str = 'http://localhost:9222', disconnect: bool = False)",
       "returns": "text + screenshot",
       "summary": "Attach to your own running Chrome so the agent uses its logged-in sessions.",
-      "details": "The agent works in a new tab of that Chrome; list_tabs/switch_tab reach the others. Disconnecting never closes your Chrome. Isolated sessions created afterwards open as incognito-like contexts in it.",
+      "details": "The agent works in a new tab of that Chrome; tabs() reaches the others. Disconnecting never closes your Chrome. Isolated sessions created afterwards open as incognito-like contexts in it.",
       "params": [
         {
           "name": "cdp_url",
@@ -936,173 +707,107 @@
           "required": false,
           "default": "http://localhost:9222",
           "description": "Chrome's remote debugging endpoint (default http://localhost:9222)"
+        },
+        {
+          "name": "disconnect",
+          "type": "bool",
+          "required": false,
+          "default": false,
+          "description": "Detach from the attached Chrome (leaving it open) and go back\nto the managed browser instead"
         }
       ]
     },
     {
-      "name": "create_session",
+      "name": "session",
       "category": "Sessions",
       "page": "sessions",
-      "url": "/reference/sessions#create_session",
-      "signature": "create_session(name: str, device: str | None = None, url: str | None = None, auth_state: str | None = None)",
-      "returns": "text + screenshot",
-      "summary": "Open an isolated browser session (its own cookies, storage, tabs) and switch to it.",
-      "details": "Use it to log in as a second user, test signed-out flows, or keep agents apart. The session is in memory only and is lost when closed. Pass auth_state to start it already signed in from a save_auth_state file.",
+      "url": "/reference/sessions#session",
+      "signature": "session(action: Literal['list', 'create', 'switch', 'close', 'save_auth', 'list_auth'] = 'list', name: str | None = None, device: str | None = None, url: str | None = None, auth_state: str | None = None)",
+      "returns": "text, or text + screenshot",
+      "summary": "Manage browser sessions: isolated contexts with their own cookies, storage, and tabs.",
+      "details": "- \"list\" (default): the sessions, their tabs, and which one you are using. - \"create\": open an isolated session called name and switch to it, to log in as a second user, test signed-out flows, or keep agents apart. It is in memory only and is lost when closed. Optional device (see list_devices), url, and auth_state (start already signed in from a saved state). - \"switch\": switch to session name; \"default\" is the persistent, logged-in profile. - \"close\": close isolated session name and discard its cookies and tabs. - \"save_auth\": save this session's login state (cookies, localStorage, IndexedDB) to a file called name, to load later with \"create\" and auth_state. The file holds session tokens: treat it like a password. - \"list_auth\": list the saved login states.",
       "params": [
         {
+          "name": "action",
+          "type": "Literal['list', 'create', 'switch', 'close', 'save_auth', 'list_auth']",
+          "required": false,
+          "default": "list",
+          "description": "\"list\" (default), \"create\", \"switch\", \"close\", \"save_auth\", or \"list_auth\""
+        },
+        {
           "name": "name",
-          "type": "str",
-          "required": true,
+          "type": "str | None",
+          "required": false,
           "default": null,
-          "description": "A name for the session, used by switch_session and close_session"
+          "description": "The session name (create, switch, close) or saved-state name (save_auth;\nletters, digits, '.', '_', '-')"
         },
         {
           "name": "device",
           "type": "str | None",
           "required": false,
           "default": null,
-          "description": "Optional device to emulate for the whole session (see list_devices)"
+          "description": "For \"create\": a device to emulate for the whole session"
         },
         {
           "name": "url",
           "type": "str | None",
           "required": false,
           "default": null,
-          "description": "Optional URL to open in the session"
+          "description": "For \"create\": a URL to open in the new session"
         },
         {
           "name": "auth_state",
           "type": "str | None",
           "required": false,
           "default": null,
-          "description": "Optional saved login state to load (see list_auth_states)"
+          "description": "For \"create\": a saved login state to load"
         }
       ]
     },
     {
-      "name": "disconnect_chrome",
-      "category": "Sessions",
-      "page": "sessions",
-      "url": "/reference/sessions#disconnect_chrome",
-      "signature": "disconnect_chrome()",
-      "returns": "text + screenshot",
-      "summary": "Detach from an attached Chrome (leaving it open) and go back to the managed browser.",
-      "details": "",
-      "params": []
-    },
-    {
-      "name": "list_auth_states",
-      "category": "Sessions",
-      "page": "sessions",
-      "url": "/reference/sessions#list_auth_states",
-      "signature": "list_auth_states()",
-      "returns": "text",
-      "summary": "List login states saved with save_auth_state.",
-      "details": "",
-      "params": []
-    },
-    {
-      "name": "list_sessions",
-      "category": "Sessions",
-      "page": "sessions",
-      "url": "/reference/sessions#list_sessions",
-      "signature": "list_sessions()",
-      "returns": "text",
-      "summary": "List browser sessions, their tabs, and which one you are using.",
-      "details": "",
-      "params": []
-    },
-    {
-      "name": "save_auth_state",
-      "category": "Sessions",
-      "page": "sessions",
-      "url": "/reference/sessions#save_auth_state",
-      "signature": "save_auth_state(name: str)",
-      "returns": "text",
-      "summary": "Save the current session's login state (cookies, localStorage, IndexedDB) to a file.",
-      "details": "Log in once, save it, then start isolated sessions already signed in with create_session(name, auth_state=...). The file holds session tokens: treat it like a password. Saving again under the same name overwrites it.",
-      "params": [
-        {
-          "name": "name",
-          "type": "str",
-          "required": true,
-          "default": null,
-          "description": "A name for the saved state (letters, digits, '.', '_', '-')"
-        }
-      ]
-    },
-    {
-      "name": "switch_session",
-      "category": "Sessions",
-      "page": "sessions",
-      "url": "/reference/sessions#switch_session",
-      "signature": "switch_session(name: str)",
-      "returns": "text + screenshot",
-      "summary": "Switch to another session. \"default\" is the persistent, logged-in profile.",
-      "details": "",
-      "params": [
-        {
-          "name": "name",
-          "type": "str",
-          "required": true,
-          "default": null,
-          "description": "The session name (see list_sessions)"
-        }
-      ]
-    },
-    {
-      "name": "clear_cookies",
+      "name": "cookies",
       "category": "DevTools",
       "page": "devtools",
-      "url": "/reference/devtools#clear_cookies",
-      "signature": "clear_cookies()",
+      "url": "/reference/devtools#cookies",
+      "signature": "cookies(action: Literal['get', 'set', 'delete', 'clear'] = 'get', name: str | None = None, value: str | None = None, domain: str | None = None, path: str = '/')",
       "returns": "text",
-      "summary": "Clear all cookies.",
-      "details": "",
-      "params": []
-    },
-    {
-      "name": "clear_storage",
-      "category": "DevTools",
-      "page": "devtools",
-      "url": "/reference/devtools#clear_storage",
-      "signature": "clear_storage(kind: str = 'local', key: str | None = None)",
-      "returns": "text",
-      "summary": "Remove one key from, or clear all of, localStorage or sessionStorage for the current origin.",
-      "details": "",
+      "summary": "Read or change the session's cookies.",
+      "details": "\"get\" lists every cookie; \"set\" needs name and value (domain defaults to the current page's); \"delete\" removes every cookie called name, on all domains; \"clear\" removes all cookies.",
       "params": [
         {
-          "name": "kind",
-          "type": "str",
+          "name": "action",
+          "type": "Literal['get', 'set', 'delete', 'clear']",
           "required": false,
-          "default": "local",
-          "description": "\"local\" for localStorage (default) or \"session\" for sessionStorage"
+          "default": "get",
+          "description": "\"get\" (default), \"set\", \"delete\", or \"clear\""
         },
         {
-          "name": "key",
+          "name": "name",
           "type": "str | None",
           "required": false,
           "default": null,
-          "description": "The key to remove. Omit to clear every key."
-        }
-      ]
-    },
-    {
-      "name": "delete_cookie",
-      "category": "DevTools",
-      "page": "devtools",
-      "url": "/reference/devtools#delete_cookie",
-      "signature": "delete_cookie(name: str)",
-      "returns": "text",
-      "summary": "Delete a cookie by name. Note: This deletes all cookies with this name across all domains in context.",
-      "details": "",
-      "params": [
+          "description": "Cookie name, for \"set\" and \"delete\""
+        },
         {
-          "name": "name",
-          "type": "str",
-          "required": true,
+          "name": "value",
+          "type": "str | None",
+          "required": false,
           "default": null,
-          "description": ""
+          "description": "Cookie value, for \"set\""
+        },
+        {
+          "name": "domain",
+          "type": "str | None",
+          "required": false,
+          "default": null,
+          "description": "Cookie domain, for \"set\" (defaults to the current page's domain)"
+        },
+        {
+          "name": "path",
+          "type": "str",
+          "required": false,
+          "default": "/",
+          "description": "Cookie path, for \"set\" (default \"/\")"
         }
       ]
     },
@@ -1111,9 +816,9 @@
       "category": "DevTools",
       "page": "devtools",
       "url": "/reference/devtools#get_console_logs",
-      "signature": "get_console_logs(clear: bool = False)",
+      "signature": "get_console_logs(clear: bool = False, errors_only: bool = False)",
       "returns": "text",
-      "summary": "Get browser console logs (errors, warnings, info, log messages).",
+      "summary": "Get the browser console logs (errors, warnings, info, log) and uncaught page errors.",
       "details": "",
       "params": [
         {
@@ -1121,20 +826,16 @@
           "type": "bool",
           "required": false,
           "default": false,
-          "description": "If True, clear the captured logs after returning them"
+          "description": "If True, clear the captured console logs after returning them"
+        },
+        {
+          "name": "errors_only",
+          "type": "bool",
+          "required": false,
+          "default": false,
+          "description": "Only return uncaught JavaScript errors (with the first stack line)"
         }
       ]
-    },
-    {
-      "name": "get_cookies",
-      "category": "DevTools",
-      "page": "devtools",
-      "url": "/reference/devtools#get_cookies",
-      "signature": "get_cookies()",
-      "returns": "text",
-      "summary": "Get all cookies for the current context.",
-      "details": "",
-      "params": []
     },
     {
       "name": "get_network_requests",
@@ -1163,17 +864,6 @@
       ]
     },
     {
-      "name": "get_page_errors",
-      "category": "DevTools",
-      "page": "devtools",
-      "url": "/reference/devtools#get_page_errors",
-      "signature": "get_page_errors()",
-      "returns": "text",
-      "summary": "Get JavaScript errors that occurred on the page.",
-      "details": "",
-      "params": []
-    },
-    {
       "name": "get_page_performance",
       "category": "DevTools",
       "page": "devtools",
@@ -1183,32 +873,6 @@
       "summary": "Get page performance metrics (load time, Core Web Vitals).",
       "details": "",
       "params": []
-    },
-    {
-      "name": "get_storage",
-      "category": "DevTools",
-      "page": "devtools",
-      "url": "/reference/devtools#get_storage",
-      "signature": "get_storage(kind: str = 'local', key: str | None = None)",
-      "returns": "text",
-      "summary": "Read localStorage or sessionStorage for the current page's origin.",
-      "details": "",
-      "params": [
-        {
-          "name": "kind",
-          "type": "str",
-          "required": false,
-          "default": "local",
-          "description": "\"local\" for localStorage (default) or \"session\" for sessionStorage"
-        },
-        {
-          "name": "key",
-          "type": "str | None",
-          "required": false,
-          "default": null,
-          "description": "A single key to read. Omit to list every key with a value preview."
-        }
-      ]
     },
     {
       "name": "inspect_element",
@@ -1230,139 +894,42 @@
       ]
     },
     {
-      "name": "run_in_console",
+      "name": "storage",
       "category": "DevTools",
       "page": "devtools",
-      "url": "/reference/devtools#run_in_console",
-      "signature": "run_in_console(code: str)",
-      "returns": "text + screenshot",
-      "summary": "Execute JavaScript code in the browser console and return the result. Useful for debugging, inspecting variables, or manipulating the page.",
-      "details": "",
-      "params": [
-        {
-          "name": "code",
-          "type": "str",
-          "required": true,
-          "default": null,
-          "description": "JavaScript code to execute in the console"
-        }
-      ]
-    },
-    {
-      "name": "set_cookie",
-      "category": "DevTools",
-      "page": "devtools",
-      "url": "/reference/devtools#set_cookie",
-      "signature": "set_cookie(name: str, value: str, domain: str | None = None, path: str = '/')",
+      "url": "/reference/devtools#storage",
+      "signature": "storage(action: Literal['get', 'set', 'clear'] = 'get', kind: Literal['local', 'session'] = 'local', key: str | None = None, value: str | None = None)",
       "returns": "text",
-      "summary": "Set a cookie.",
-      "details": "",
+      "summary": "Read or change localStorage or sessionStorage for the current page's origin.",
+      "details": "\"get\" reads key, or lists every key with a value preview; \"set\" stores value under key; \"clear\" removes key, or every key when key is omitted.",
       "params": [
         {
-          "name": "name",
-          "type": "str",
-          "required": true,
-          "default": null,
-          "description": "Cookie name"
-        },
-        {
-          "name": "value",
-          "type": "str",
-          "required": true,
-          "default": null,
-          "description": "Cookie value"
-        },
-        {
-          "name": "domain",
-          "type": "str | None",
+          "name": "action",
+          "type": "Literal['get', 'set', 'clear']",
           "required": false,
-          "default": null,
-          "description": "Cookie domain (optional, defaults to current page domain)"
-        },
-        {
-          "name": "path",
-          "type": "str",
-          "required": false,
-          "default": "/",
-          "description": "Cookie path (default: \"/\")"
-        }
-      ]
-    },
-    {
-      "name": "set_storage",
-      "category": "DevTools",
-      "page": "devtools",
-      "url": "/reference/devtools#set_storage",
-      "signature": "set_storage(key: str, value: str, kind: str = 'local')",
-      "returns": "text",
-      "summary": "Set a localStorage or sessionStorage item for the current page's origin.",
-      "details": "",
-      "params": [
-        {
-          "name": "key",
-          "type": "str",
-          "required": true,
-          "default": null,
-          "description": "Storage key"
-        },
-        {
-          "name": "value",
-          "type": "str",
-          "required": true,
-          "default": null,
-          "description": "String value to store"
+          "default": "get",
+          "description": "\"get\" (default), \"set\", or \"clear\""
         },
         {
           "name": "kind",
-          "type": "str",
+          "type": "Literal['local', 'session']",
           "required": false,
           "default": "local",
           "description": "\"local\" for localStorage (default) or \"session\" for sessionStorage"
-        }
-      ]
-    },
-    {
-      "name": "set_viewport",
-      "category": "DevTools",
-      "page": "devtools",
-      "url": "/reference/devtools#set_viewport",
-      "signature": "set_viewport(width: int, height: int)",
-      "returns": "text + screenshot",
-      "summary": "Set the browser viewport size.",
-      "details": "",
-      "params": [
-        {
-          "name": "width",
-          "type": "int",
-          "required": true,
-          "default": null,
-          "description": "Width in pixels"
         },
         {
-          "name": "height",
-          "type": "int",
-          "required": true,
-          "default": null,
-          "description": "Height in pixels"
-        }
-      ]
-    },
-    {
-      "name": "clear_mocks",
-      "category": "Network",
-      "page": "network",
-      "url": "/reference/network#clear_mocks",
-      "signature": "clear_mocks(url_pattern: str | None = None)",
-      "returns": "text",
-      "summary": "Remove request mocks so requests reach the network again.",
-      "details": "",
-      "params": [
-        {
-          "name": "url_pattern",
+          "name": "key",
           "type": "str | None",
           "required": false,
           "default": null,
-          "description": "The pattern given to mock_route; omit to remove every mock"
+          "description": "The key to read, set, or remove"
+        },
+        {
+          "name": "value",
+          "type": "str | None",
+          "required": false,
+          "default": null,
+          "description": "String value to store, for \"set\""
         }
       ]
     },
@@ -1423,15 +990,15 @@
       "category": "Network",
       "page": "network",
       "url": "/reference/network#mock_route",
-      "signature": "mock_route(url_pattern: str, status: int = 200, body: str = '', content_type: str = 'application/json', headers: dict[str, str] | None = None, abort: bool = False)",
+      "signature": "mock_route(url_pattern: str | None = None, status: int = 200, body: str = '', content_type: str = 'application/json', headers: dict[str, str] | None = None, abort: bool = False, remove: bool = False)",
       "returns": "text",
       "summary": "Answer matching requests with a canned response, or block them, in every tab.",
-      "details": "Use it to test error states (status=500), stub an API, or block trackers (abort=True). Replaces any earlier mock with the same pattern.",
+      "details": "Use it to test error states (status=500), stub an API, or block trackers (abort=True). Replaces any earlier mock with the same pattern. remove=True takes mocks away again, so requests reach the network.",
       "params": [
         {
           "name": "url_pattern",
-          "type": "str",
-          "required": true,
+          "type": "str | None",
+          "required": false,
           "default": null,
           "description": "Substring of the URL, a glob like \"**/api/users*\", or \"re:<regex>\""
         },
@@ -1469,6 +1036,13 @@
           "required": false,
           "default": false,
           "description": "Fail matching requests with a network error instead of responding"
+        },
+        {
+          "name": "remove",
+          "type": "bool",
+          "required": false,
+          "default": false,
+          "description": "Remove the mock for url_pattern (or every mock, if url_pattern is\nomitted) instead of adding one"
         }
       ]
     },
@@ -1506,21 +1080,84 @@
       ]
     },
     {
-      "name": "emulate_device",
+      "name": "emulate",
       "category": "Emulation",
       "page": "emulation",
-      "url": "/reference/emulation#emulate_device",
-      "signature": "emulate_device(name: str)",
-      "returns": "text + screenshot",
-      "summary": "Emulate a phone or tablet's screen size, user agent, and touch input.",
-      "details": "Pass \"none\" to go back to the desktop viewport. Pixel ratio and the mobile layout viewport need a new context: use create_session(name, device) for a fully faithful device.",
+      "url": "/reference/emulation#emulate",
+      "signature": "emulate(device: str | None = None, width: int | None = None, height: int | None = None, color_scheme: Literal['dark', 'light', 'no-preference'] | None = None, timezone: str | None = None, latitude: float | None = None, longitude: float | None = None, accuracy: float = 10.0, network: Literal['slow-3g', 'fast-3g', '4g', 'offline', 'none'] | None = None, reset: bool = False)",
+      "returns": "text, or text + screenshot",
+      "summary": "Emulate a device, screen size, color scheme, timezone, location, or slow network.",
+      "details": "Set any of the options in one call; settings apply to every tab of the session and to tabs opened later, until changed or reset. With no options, it reports the active emulation, offline mode and an explicit viewport size included. Returns the screenshot when the page's look changes (device, viewport, color scheme, reset).\n\nA device sets screen size, user agent, and touch input (the page reloads); \"none\" goes back to the desktop. Pixel ratio and the mobile layout viewport need a new context: use session(action=\"create\", device=...) for a fully faithful device.",
       "params": [
         {
-          "name": "name",
-          "type": "str",
-          "required": true,
+          "name": "device",
+          "type": "str | None",
+          "required": false,
           "default": null,
-          "description": "A device from list_devices(), e.g. \"iPhone 13\" or \"Pixel 7\""
+          "description": "A device from list_devices(), e.g. \"iPhone 13\" or \"Pixel 7\"; \"none\" clears it"
+        },
+        {
+          "name": "width",
+          "type": "int | None",
+          "required": false,
+          "default": null,
+          "description": "Viewport width in pixels (with height)"
+        },
+        {
+          "name": "height",
+          "type": "int | None",
+          "required": false,
+          "default": null,
+          "description": "Viewport height in pixels (with width)"
+        },
+        {
+          "name": "color_scheme",
+          "type": "Literal['dark', 'light', 'no-preference'] | None",
+          "required": false,
+          "default": null,
+          "description": "prefers-color-scheme: \"dark\", \"light\", or \"no-preference\""
+        },
+        {
+          "name": "timezone",
+          "type": "str | None",
+          "required": false,
+          "default": null,
+          "description": "IANA name such as \"America/New_York\" or \"Asia/Tokyo\"; \"\" resets it"
+        },
+        {
+          "name": "latitude",
+          "type": "float | None",
+          "required": false,
+          "default": null,
+          "description": "Fake location latitude in degrees, e.g. 51.5074 (with longitude);\nalso grants the geolocation permission"
+        },
+        {
+          "name": "longitude",
+          "type": "float | None",
+          "required": false,
+          "default": null,
+          "description": "Fake location longitude in degrees, e.g. -0.1278 (with latitude)"
+        },
+        {
+          "name": "accuracy",
+          "type": "float",
+          "required": false,
+          "default": 10.0,
+          "description": "Location accuracy radius in meters (default 10)"
+        },
+        {
+          "name": "network",
+          "type": "Literal['slow-3g', 'fast-3g', '4g', 'offline', 'none'] | None",
+          "required": false,
+          "default": null,
+          "description": "\"slow-3g\", \"fast-3g\", \"4g\", \"offline\", or \"none\" to remove throttling"
+        },
+        {
+          "name": "reset",
+          "type": "bool",
+          "required": false,
+          "default": false,
+          "description": "Undo all emulation (device, viewport size, location,\ntimezone, color scheme, throttling); use it alone"
         }
       ]
     },
@@ -1531,7 +1168,7 @@
       "url": "/reference/emulation#list_devices",
       "signature": "list_devices(contains: str = '')",
       "returns": "text",
-      "summary": "List device names accepted by emulate_device and create_session.",
+      "summary": "List device names accepted by emulate(device=...) and session(action=\"create\").",
       "details": "",
       "params": [
         {
@@ -1544,115 +1181,14 @@
       ]
     },
     {
-      "name": "reset_emulation",
-      "category": "Emulation",
-      "page": "emulation",
-      "url": "/reference/emulation#reset_emulation",
-      "signature": "reset_emulation()",
-      "returns": "text + screenshot",
-      "summary": "Undo all emulation: device, geolocation, timezone, color scheme, and throttling.",
-      "details": "",
-      "params": []
-    },
-    {
-      "name": "set_color_scheme",
-      "category": "Emulation",
-      "page": "emulation",
-      "url": "/reference/emulation#set_color_scheme",
-      "signature": "set_color_scheme(scheme: str = 'dark')",
-      "returns": "text + screenshot",
-      "summary": "Emulate prefers-color-scheme to check dark or light mode.",
-      "details": "",
-      "params": [
-        {
-          "name": "scheme",
-          "type": "str",
-          "required": false,
-          "default": "dark",
-          "description": "\"dark\", \"light\", or \"no-preference\""
-        }
-      ]
-    },
-    {
-      "name": "set_geolocation",
-      "category": "Emulation",
-      "page": "emulation",
-      "url": "/reference/emulation#set_geolocation",
-      "signature": "set_geolocation(latitude: float, longitude: float, accuracy: float = 10.0)",
-      "returns": "text",
-      "summary": "Report a fake location to sites, and grant them the geolocation permission.",
-      "details": "",
-      "params": [
-        {
-          "name": "latitude",
-          "type": "float",
-          "required": true,
-          "default": null,
-          "description": "Latitude in degrees, e.g. 51.5074"
-        },
-        {
-          "name": "longitude",
-          "type": "float",
-          "required": true,
-          "default": null,
-          "description": "Longitude in degrees, e.g. -0.1278"
-        },
-        {
-          "name": "accuracy",
-          "type": "float",
-          "required": false,
-          "default": 10.0,
-          "description": "Accuracy radius in meters (default 10)"
-        }
-      ]
-    },
-    {
-      "name": "set_timezone",
-      "category": "Emulation",
-      "page": "emulation",
-      "url": "/reference/emulation#set_timezone",
-      "signature": "set_timezone(timezone_id: str)",
-      "returns": "text",
-      "summary": "Make pages see a different timezone (Date, Intl).",
-      "details": "",
-      "params": [
-        {
-          "name": "timezone_id",
-          "type": "str",
-          "required": true,
-          "default": null,
-          "description": "IANA name such as \"America/New_York\" or \"Asia/Tokyo\"; \"\" resets"
-        }
-      ]
-    },
-    {
-      "name": "throttle_network",
-      "category": "Emulation",
-      "page": "emulation",
-      "url": "/reference/emulation#throttle_network",
-      "signature": "throttle_network(profile: str = 'slow-3g')",
-      "returns": "text",
-      "summary": "Slow the network down or take it offline, to test loading and offline states.",
-      "details": "",
-      "params": [
-        {
-          "name": "profile",
-          "type": "str",
-          "required": false,
-          "default": "slow-3g",
-          "description": "\"slow-3g\", \"fast-3g\", \"4g\", \"offline\", or \"none\" to remove throttling"
-        }
-      ]
-    },
-    {
       "name": "export_test",
       "category": "Recording",
       "page": "recording",
       "url": "/reference/recording#export_test",
-      "signature": "export_test(name: str = '', language: str = 'python', clear: bool = False)",
+      "signature": "export_test(name: str = '', language: Literal['python', 'typescript'] = 'python', clear: bool = False)",
       "returns": "text",
       "summary": "Turn the actions taken so far into a replayable Playwright test file.",
-      "details": "Covers navigation, clicks, typing, keys, selects, checkboxes, uploads, drags, scrolls, waits for text, dialog answers, and request mocks, since the session started or since start_recording(). Elements are located by test id, role and name, label, placeholder, text, or CSS, never by SoM IDs. Typed passwords become environment variables. Review before committing.",
+      "details": "Covers navigation, clicks, typing, keys, selects, checkboxes, uploads, drags, scrolls, waits for text, dialog answers, and request mocks, since the session started or since recording(action=\"start\"). Elements are located by test id, role and name, label, placeholder, text, or CSS, never by SoM IDs. Typed passwords become environment variables. Review before committing.",
       "params": [
         {
           "name": "name",
@@ -1663,7 +1199,7 @@
         },
         {
           "name": "language",
-          "type": "str",
+          "type": "Literal['python', 'typescript']",
           "required": false,
           "default": "python",
           "description": "\"python\" (pytest-playwright) or \"typescript\" (@playwright/test)"
@@ -1678,62 +1214,28 @@
       ]
     },
     {
-      "name": "list_recordings",
+      "name": "recording",
       "category": "Recording",
       "page": "recording",
-      "url": "/reference/recording#list_recordings",
-      "signature": "list_recordings()",
+      "url": "/reference/recording#recording",
+      "signature": "recording(action: Literal['start', 'stop', 'snapshot', 'list'] = 'list', name: str = '')",
       "returns": "text",
-      "summary": "List all saved recordings and snapshots.",
-      "details": "",
-      "params": []
-    },
-    {
-      "name": "start_recording",
-      "category": "Recording",
-      "page": "recording",
-      "url": "/reference/recording#start_recording",
-      "signature": "start_recording(name: str = '')",
-      "returns": "text",
-      "summary": "Start recording the browser session as a Playwright trace. The trace will be saved when stop_recording is called. Also restarts the action log, so export_test() afterwards covers exactly this recording.",
-      "details": "",
+      "summary": "Record the session as a Playwright trace, or save snapshots.",
+      "details": "- \"start\": start a trace (and restart the action log, so export_test() afterwards covers exactly this recording). - \"stop\": stop and save the trace; open it with `playwright show-trace`. - \"snapshot\": save a screenshot and the page HTML for later reference. - \"list\" (default): the saved recordings and snapshots.",
       "params": [
+        {
+          "name": "action",
+          "type": "Literal['start', 'stop', 'snapshot', 'list']",
+          "required": false,
+          "default": "list",
+          "description": "\"start\", \"stop\", \"snapshot\", or \"list\" (default)"
+        },
         {
           "name": "name",
           "type": "str",
           "required": false,
           "default": "",
-          "description": "Optional name for the recording (default: timestamp)"
-        }
-      ]
-    },
-    {
-      "name": "stop_recording",
-      "category": "Recording",
-      "page": "recording",
-      "url": "/reference/recording#stop_recording",
-      "signature": "stop_recording()",
-      "returns": "text",
-      "summary": "Stop recording and save the session trace.",
-      "details": "",
-      "params": []
-    },
-    {
-      "name": "take_snapshot",
-      "category": "Recording",
-      "page": "recording",
-      "url": "/reference/recording#take_snapshot",
-      "signature": "take_snapshot(name: str = '')",
-      "returns": "text",
-      "summary": "Take a named snapshot (screenshot + HTML) for later reference.",
-      "details": "",
-      "params": [
-        {
-          "name": "name",
-          "type": "str",
-          "required": false,
-          "default": "",
-          "description": "Optional name for the snapshot (default: timestamp)"
+          "description": "For \"start\" and \"snapshot\": a file name (default: timestamp)"
         }
       ]
     }

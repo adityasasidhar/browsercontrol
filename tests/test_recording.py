@@ -34,8 +34,8 @@ class TestRecording:
                 mock_config.recordings_dir = temp_recordings_dir / "recordings"
                 mock_config.snapshots_dir = temp_recordings_dir / "snapshots"
                 with patch.object(recording_module, "_recording_active", False):
-                    tool = await mcp_server.get_tool("start_recording")
-                    result = await tool.fn()
+                    tool = await mcp_server.get_tool("recording")
+                    result = await tool.fn(action="start")
 
                     mock_tracing.start.assert_called_once_with(
                         screenshots=True, snapshots=True, sources=True
@@ -52,8 +52,8 @@ class TestRecording:
 
         with patch("browsercontrol.tools.recording.browser", mock_browser_manager):
             with patch.object(recording_module, "_recording_active", True):
-                tool = await mcp_server.get_tool("start_recording")
-                result = await tool.fn()
+                tool = await mcp_server.get_tool("recording")
+                result = await tool.fn(action="start")
 
                 assert isinstance(result, str)
                 assert "already in progress" in result
@@ -72,8 +72,8 @@ class TestRecording:
         with patch("browsercontrol.tools.recording.browser", mock_browser_manager):
             with patch.object(recording_module, "_recording_active", True):
                 with patch.object(recording_module, "_recording_path", test_path):
-                    tool = await mcp_server.get_tool("stop_recording")
-                    result = await tool.fn()
+                    tool = await mcp_server.get_tool("recording")
+                    result = await tool.fn(action="stop")
 
                     mock_tracing.stop.assert_called_once_with(path=str(test_path))
                     assert isinstance(result, str)
@@ -88,8 +88,8 @@ class TestRecording:
 
         with patch("browsercontrol.tools.recording.browser", mock_browser_manager):
             with patch.object(recording_module, "_recording_active", False):
-                tool = await mcp_server.get_tool("stop_recording")
-                result = await tool.fn()
+                tool = await mcp_server.get_tool("recording")
+                result = await tool.fn(action="stop")
 
                 assert isinstance(result, str)
                 assert "No recording in progress" in result
@@ -119,8 +119,8 @@ class TestSnapshot:
                 mock_config.snapshots_dir = temp_recordings_dir / "snapshots"
                 mock_browser_manager.page = mock_page  # type: ignore[attr-defined]
 
-                tool = await mcp_server.get_tool("take_snapshot")
-                result = await tool.fn()
+                tool = await mcp_server.get_tool("recording")
+                result = await tool.fn(action="snapshot")
 
                 assert isinstance(result, str)
                 assert "Snapshot saved" in result
@@ -143,8 +143,8 @@ class TestListRecordings:
             mock_config.recordings_dir = recordings_dir
             mock_config.snapshots_dir = tmp_path / "snapshots"
 
-            tool = await mcp_server.get_tool("list_recordings")
-            result = await tool.fn()
+            tool = await mcp_server.get_tool("recording")
+            result = await tool.fn(action="list")
 
             assert isinstance(result, str)
             assert "session_20260101.zip" in result
@@ -159,8 +159,8 @@ class TestListRecordings:
             mock_config.recordings_dir = tmp_path / "recordings"
             mock_config.snapshots_dir = tmp_path / "snapshots"
 
-            tool = await mcp_server.get_tool("list_recordings")
-            result = await tool.fn()
+            tool = await mcp_server.get_tool("recording")
+            result = await tool.fn(action="list")
 
             assert isinstance(result, str)
             assert "No recordings" in result

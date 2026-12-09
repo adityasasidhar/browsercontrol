@@ -1,12 +1,13 @@
 """Tests for developer tools."""
 
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from fastmcp import FastMCP
 
 from browsercontrol.elements import StaleElementError
 from browsercontrol.tools.devtools import register_devtools
+from browsercontrol.tools.emulate import register_emulation_tools
 
 
 @pytest.fixture
@@ -77,8 +78,8 @@ class TestCookieManagement:
         with patch("browsercontrol.tools.devtools.browser", mock_browser_manager):
             mock_browser_manager._context = mock_context
 
-            tool = await mcp_server.get_tool("get_cookies")
-            result = await tool.fn()
+            tool = await mcp_server.get_tool("cookies")
+            result = await tool.fn(action="get")
 
             assert isinstance(result, str)
             assert "session" in result
@@ -95,8 +96,8 @@ class TestCookieManagement:
             mock_browser_manager._context = mock_context
             mock_browser_manager.page = mock_page
 
-            tool = await mcp_server.get_tool("set_cookie")
-            result = await tool.fn(name="test", value="value123")
+            tool = await mcp_server.get_tool("cookies")
+            result = await tool.fn(action="set", name="test", value="value123")
 
             mock_context.add_cookies.assert_called_once()
             assert isinstance(result, str)
@@ -110,8 +111,8 @@ class TestCookieManagement:
         with patch("browsercontrol.tools.devtools.browser", mock_browser_manager):
             mock_browser_manager._context = mock_context
 
-            tool = await mcp_server.get_tool("delete_cookie")
-            result = await tool.fn(name="session")
+            tool = await mcp_server.get_tool("cookies")
+            result = await tool.fn(action="delete", name="session")
 
             # Should use targeted clear_cookies(name=...) — no read/wipe/re-add dance
             mock_context.clear_cookies.assert_called_once_with(name="session")
@@ -130,8 +131,8 @@ class TestCookieManagement:
         with patch("browsercontrol.tools.devtools.browser", mock_browser_manager):
             mock_browser_manager._context = mock_context
 
-            tool = await mcp_server.get_tool("clear_cookies")
-            result = await tool.fn()
+            tool = await mcp_server.get_tool("cookies")
+            result = await tool.fn(action="clear")
 
             mock_context.clear_cookies.assert_called_once()
             assert isinstance(result, str)
@@ -144,16 +145,20 @@ class TestViewport:
     @pytest.mark.asyncio
     async def test_set_viewport(self, mcp_server, mock_browser_manager, mock_page):
         """Test changing viewport size."""
-        register_devtools(mcp_server)
+        register_emulation_tools(mcp_server)
 
-        with patch("browsercontrol.tools.devtools.browser", mock_browser_manager):
+        with patch("browsercontrol.tools.emulate.browser", mock_browser_manager):
             mock_browser_manager.page = mock_page
 
-            tool = await mcp_server.get_tool("set_viewport")
+            mock_page.is_closed = MagicMock(return_value=False)
+            mock_page.context.pages = [mock_page]
+            mock_browser_manager.session.emulation = {}
+
+            tool = await mcp_server.get_tool("emulate")
             result = await tool.fn(width=1920, height=1080)
 
             mock_page.set_viewport_size.assert_called_once_with({"width": 1920, "height": 1080})
-            # set_viewport returns tuple[str, Image] — visual tool
+            # a viewport change returns the screenshot
             assert "1920x1080" in result[0]
 
     @pytest.mark.parametrize(
@@ -169,12 +174,12 @@ class TestViewport:
         Applying it would make every later screenshot fail, breaking every
         other tool in the server until the viewport is manually restored.
         """
-        register_devtools(mcp_server)
+        register_emulation_tools(mcp_server)
 
-        with patch("browsercontrol.tools.devtools.browser", mock_browser_manager):
+        with patch("browsercontrol.tools.emulate.browser", mock_browser_manager):
             mock_browser_manager.page = mock_page
 
-            tool = await mcp_server.get_tool("set_viewport")
+            tool = await mcp_server.get_tool("emulate")
             with pytest.raises(RuntimeError, match="must be at least 1"):
                 await tool.fn(width=width, height=height)
 
@@ -197,8 +202,8 @@ class TestPageErrors:
         ]
 
         with patch("browsercontrol.tools.devtools.browser", mock_browser_manager):
-            tool = await mcp_server.get_tool("get_page_errors")
-            result = await tool.fn()
+            tool = await mcp_server.get_tool("get_console_logs")
+            result = await tool.fn(errors_only=True)
 
             assert isinstance(result, str)
             assert "TypeError" in result
@@ -287,8 +292,8 @@ class TestWebStorage:
             return_value={"origin": "https://a.test", "items": [["k", "v"], ["big", "x" * 300]]}
         )
         with patch("browsercontrol.tools.devtools.browser", mock_browser_manager):
-            tool = await self._tool(mcp_server, "get_storage")
-            result = await tool.fn()
+            tool = await self._tool(mcp_server, "storage")
+            result = await tool.fn(action="get")
         assert "https://a.test localStorage (2 keys)" in result
         assert "k = v" in result
         assert "(300 chars)" in result and "x" * 101 not in result
@@ -299,8 +304,8 @@ class TestWebStorage:
     async def test_get_storage_single_key(self, mcp_server, mock_browser_manager, mock_page):
         mock_page.evaluate = AsyncMock(return_value={"origin": "https://a.test", "value": None})
         with patch("browsercontrol.tools.devtools.browser", mock_browser_manager):
-            tool = await self._tool(mcp_server, "get_storage")
-            result = await tool.fn(kind="session", key="tok'en")
+            tool = await self._tool(mcp_server, "storage")
+            result = await tool.fn(action="get", kind="session", key="tok'en")
         assert "sessionStorage has no key" in result
         assert mock_page.evaluate.call_args.args[1] == ["session", "get", "tok'en", None]
 
@@ -308,25 +313,25 @@ class TestWebStorage:
     async def test_invalid_kind(self, mcp_server, mock_browser_manager, mock_page):
         mock_page.evaluate = AsyncMock()
         with patch("browsercontrol.tools.devtools.browser", mock_browser_manager):
-            tool = await self._tool(mcp_server, "get_storage")
+            tool = await self._tool(mcp_server, "storage")
             with pytest.raises(RuntimeError, match="Invalid kind"):
-                await tool.fn(kind="indexeddb")
+                await tool.fn(action="get", kind="indexeddb")
         mock_page.evaluate.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_storage_unavailable(self, mcp_server, mock_browser_manager, mock_page):
         mock_page.evaluate = AsyncMock(return_value={"error": "denied", "origin": "null"})
         with patch("browsercontrol.tools.devtools.browser", mock_browser_manager):
-            tool = await self._tool(mcp_server, "set_storage")
+            tool = await self._tool(mcp_server, "storage")
             with pytest.raises(RuntimeError, match="not available on this page"):
-                await tool.fn(key="a", value="b")
+                await tool.fn(action="set", key="a", value="b")
 
     @pytest.mark.asyncio
     async def test_set_storage(self, mcp_server, mock_browser_manager, mock_page):
         mock_page.evaluate = AsyncMock(return_value={"origin": "https://a.test"})
         with patch("browsercontrol.tools.devtools.browser", mock_browser_manager):
-            tool = await self._tool(mcp_server, "set_storage")
-            result = await tool.fn(key="theme", value="dark")
+            tool = await self._tool(mcp_server, "storage")
+            result = await tool.fn(action="set", key="theme", value="dark")
         assert "Set https://a.test localStorage['theme']" in result
         assert mock_page.evaluate.call_args.args[1] == ["local", "set", "theme", "dark"]
 
@@ -334,7 +339,7 @@ class TestWebStorage:
     async def test_clear_storage(self, mcp_server, mock_browser_manager, mock_page):
         mock_page.evaluate = AsyncMock(return_value={"origin": "https://a.test", "count": 3})
         with patch("browsercontrol.tools.devtools.browser", mock_browser_manager):
-            tool = await self._tool(mcp_server, "clear_storage")
-            assert "Cleared 3 keys" in await tool.fn()
+            tool = await self._tool(mcp_server, "storage")
+            assert "Cleared 3 keys" in await tool.fn(action="clear")
             mock_page.evaluate.return_value = {"origin": "https://a.test", "existed": True}
-            assert "Removed 'theme'" in await tool.fn(key="theme")
+            assert "Removed 'theme'" in await tool.fn(action="clear", key="theme")

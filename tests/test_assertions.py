@@ -40,21 +40,21 @@ class TestVerifyText:
     @pytest.mark.asyncio
     async def test_page_text_pass(self, mgr: Any) -> None:
         _page_text(mgr, True)
-        result = await (await _tool("verify_text"))(text="Hello")
+        result = await (await _tool("verify"))(text="Hello")
         assert result.startswith("PASS:")
         mgr.log_action.assert_called_once_with("assert_text", None, text="Hello", present=True)
 
     @pytest.mark.asyncio
     async def test_absent_text_pass(self, mgr: Any) -> None:
         _page_text(mgr, False)
-        result = await (await _tool("verify_text"))(text="Error", present=False)
+        result = await (await _tool("verify"))(text="Error", present=False)
         assert result.startswith("PASS:")
         mgr.log_action.assert_called_once_with("assert_text", None, text="Error", present=False)
 
     @pytest.mark.asyncio
     async def test_page_text_fail_not_logged(self, mgr: Any) -> None:
         _page_text(mgr, True)
-        result = await (await _tool("verify_text"))(text="Hello", present=False)
+        result = await (await _tool("verify"))(text="Hello", present=False)
         assert result.startswith("FAIL:")
         mgr.log_action.assert_not_called()
 
@@ -64,7 +64,7 @@ class TestVerifyText:
         locator.inner_text = AsyncMock(return_value="Total: 42 items")
         mgr.resolve_element = AsyncMock(return_value=locator)
         mgr.codegen_target = AsyncMock(return_value=TARGET)
-        fn = await _tool("verify_text")
+        fn = await _tool("verify")
         assert (await fn(text="42", element_id=3)).startswith("PASS:")
         mgr.log_action.assert_called_once_with("assert_text", TARGET, text="42", present=True)
         mgr.log_action.reset_mock()
@@ -74,7 +74,7 @@ class TestVerifyText:
     @pytest.mark.asyncio
     async def test_element_error(self, mgr: Any) -> None:
         mgr.resolve_element = AsyncMock(side_effect=ElementNotFoundError(9, [1, 2]))
-        result = await (await _tool("verify_text"))(text="x", element_id=9)
+        result = await (await _tool("verify"))(text="x", element_id=9)
         assert result.startswith("Error:")
         assert "9" in result
         mgr.log_action.assert_not_called()
@@ -84,11 +84,11 @@ class TestVerifyUrl:
     @pytest.mark.asyncio
     async def test_pass_and_fail(self, mgr: Any) -> None:
         mgr.page.url = "https://example.com/cart?id=1"
-        fn = await _tool("verify_url")
-        assert (await fn(pattern="/cart")).startswith("PASS:")
+        fn = await _tool("verify")
+        assert (await fn(url="/cart")).startswith("PASS:")
         mgr.log_action.assert_called_once_with("assert_url", pattern="/cart")
         mgr.log_action.reset_mock()
-        assert (await fn(pattern="re:/checkout$")).startswith("FAIL:")
+        assert (await fn(url="re:/checkout$")).startswith("FAIL:")
         mgr.log_action.assert_not_called()
 
 
@@ -99,17 +99,17 @@ class TestVerifyValue:
         locator.input_value = AsyncMock(return_value="alice")
         mgr.resolve_element = AsyncMock(return_value=locator)
         mgr.codegen_target = AsyncMock(return_value=TARGET)
-        fn = await _tool("verify_value")
-        assert (await fn(element_id=2, expected="alice")).startswith("PASS:")
+        fn = await _tool("verify")
+        assert (await fn(element_id=2, value="alice")).startswith("PASS:")
         mgr.log_action.assert_called_once_with("assert_value", TARGET, text="alice")
         mgr.log_action.reset_mock()
-        assert (await fn(element_id=2, expected="bob")).startswith("FAIL:")
+        assert (await fn(element_id=2, value="bob")).startswith("FAIL:")
         mgr.log_action.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_element_error(self, mgr: Any) -> None:
         mgr.resolve_element = AsyncMock(side_effect=ElementNotFoundError(4, [1]))
-        result = await (await _tool("verify_value"))(element_id=4, expected="x")
+        result = await (await _tool("verify"))(element_id=4, value="x")
         assert result.startswith("Error:")
         mgr.log_action.assert_not_called()
 
@@ -175,3 +175,19 @@ class TestRenderAssertions:
         assert "# assert_value: password field value not recorded" in py
         ts = render_test(actions, "t", "typescript")
         assert 'await expect(page.getByLabel("Name", { exact: true })).toHaveValue("alice");' in ts
+
+
+class TestVerifyArguments:
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "kwargs", [{}, {"text": "a", "url": "/b"}, {"url": "/b", "value": "c"}]
+    )
+    async def test_needs_exactly_one_check(self, mgr: Any, kwargs: dict[str, Any]) -> None:
+        result = await (await _tool("verify"))(**kwargs)
+        assert result == "Error: give exactly one of text, url, or value."
+        mgr.log_action.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_value_needs_an_element(self, mgr: Any) -> None:
+        result = await (await _tool("verify"))(value="x")
+        assert "needs the field's element_id" in result

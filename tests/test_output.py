@@ -328,7 +328,7 @@ async def test_click_at_maps_image_pixels_back_to_the_page(
     register_interaction_tools(server)
     mock_browser_manager.image_scale = 0.5
     with patch("browsercontrol.tools.interaction.browser", mock_browser_manager):
-        tool = await server.get_tool("click_at")
+        tool = await server.get_tool("click")
         assert tool is not None
         await tool.fn(x=100, y=50)  # type: ignore[attr-defined]
     mock_page.mouse.click.assert_awaited_once_with(200, 100)

@@ -32,12 +32,12 @@ The agent opens a tab of its own rather than taking over yours. Disconnecting, o
 ## Isolated sessions
 
 ```text
-create_session("buyer", device="iPhone 13", url="https://shop.test")
+session("create", "buyer", device="iPhone 13", url="https://shop.test")
 ```
 
 This opens a fresh context with no shared cookies, storage, or tabs, and switches to it. With `device`, the whole context is created as that device, pixel ratio and mobile layout included, which is more faithful than emulating a device in an existing session. Isolated sessions live in memory and disappear when closed.
 
-Move between sessions with `switch_session(name)` (`"default"` is the persistent one), list them with `list_sessions()`, and discard one with `close_session(name)`. The default session can't be closed.
+Move between sessions with `session("switch", name)` (`"default"` is the persistent one), list them with `session()`, and discard one with `session("close", name)`. The default session can't be closed.
 
 ## What each session keeps
 
@@ -53,7 +53,7 @@ Switching sessions switches all of it.
 
 ## Several clients, one server
 
-When several MCP clients share a server over [HTTP](/guide/http), each client keeps its own current session. One agent calling `switch_session` doesn't move another.
+When several MCP clients share a server over [HTTP](/guide/http), each client keeps its own current session. One agent calling `session("switch", ...)` doesn't move another.
 
 To isolate clients completely, start the server with `--isolate-clients` (or `BROWSER_ISOLATE_CLIENTS=true`). Each client then gets its own isolated session on its first tool call.
 

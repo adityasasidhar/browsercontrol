@@ -12,7 +12,7 @@ your tool list shows (e.g. `mcp__browsercontrol__click`).
 
 ## The loop
 
-1. Act (`navigate_to`, `click`, `type_text`, `act`, ...).
+1. Act (`navigate`, `click`, `type_text`, `act`, ...).
 2. Read the **fresh map** in the response: the screenshot plus the text list,
    and any `Notice:` lines above it.
 3. Pick the next ID from that fresh map, then go to 1.
@@ -50,24 +50,25 @@ types (`input[checkbox]`). It lists the first 30 elements; higher IDs still work
 | Reach a known element below the fold | `find(query)` |
 | Fill several fields that are all on screen | `act([...])`: one call, one screenshot |
 | Wait for slow content | `wait_for(text=...)`, or `wait_for_response(url_pattern)` right after the action that fires the request |
-| Read a table, links, or repeated cards | `extract_table`, `extract_links`, `extract(schema)` |
-| Read prose | `get_page_content()` (Markdown) or `get_text(id)` |
+| Read a table, links, or repeated cards | `extract(kind="table")`, `extract(kind="links")`, `extract(schema=...)` |
+| Read prose | `get_page_content()` (Markdown), or `get_page_content(format="text", element_id=id)` for one element |
 | Use sites the user is already signed in to | `connect_to_chrome()` (see recipe below) |
-| A second user, or a clean signed-out state | `create_session(name)`, then `switch_session("default")` to come back |
-| A faithful phone (pixel ratio, mobile layout) | `create_session(name, device="iPhone 13")` |
-| A quick size, user agent, or touch check | `emulate_device("Pixel 7")`; dark mode: `set_color_scheme("dark")` |
-| See how the UI handles failure or slowness | `mock_route(...)`, `throttle_network("slow-3g")` |
-| Find out why a page is broken | `get_page_errors` → `get_console_logs` → `get_network_requests` → `get_request_details(id)` |
-| Leave behind a regression test | `start_recording` → the flow → `export_test(name)` |
+| A second user, or a clean signed-out state | `session("create", name)`, then `session("switch", "default")` to come back |
+| A faithful phone (pixel ratio, mobile layout) | `session("create", name, device="iPhone 13")` |
+| A quick size, user agent, or touch check | `emulate(device="Pixel 7")`; dark mode: `emulate(color_scheme="dark")` |
+| See how the UI handles failure or slowness | `mock_route(...)`, `emulate(network="slow-3g")` |
+| Find out why a page is broken | `get_console_logs` (console and uncaught errors) → `get_network_requests` → `get_request_details(id)` |
+| Leave behind a regression test | `recording("start")` → the flow → `export_test(name)` |
 
-Use the numbers to act on the page, and keep `run_javascript` /
-`run_in_console` for reading state and debugging. Use `click_at(x, y)` only for
-a spot with no number, such as a canvas.
+Use the numbers to act on the page, and keep `run_javascript` for reading
+state and debugging. Use `click(x=..., y=...)` only for a spot with no number,
+such as a canvas. `click(id, button="right")` opens a context menu and
+`click(id, count=2)` double-clicks.
 
 ## Behaviour to rely on
 
 - **`type_text` replaces** the field's contents. To append, read the value with
-  `get_text(id)` and type the combined text.
+  `get_page_content(format="text", element_id=id)` and type the combined text.
 - **`select_option` is for native `<select>` only.** It matches the visible
   label or the value and lists the available options when nothing matches. For a
   custom dropdown, `click` it, then `click` the option in the fresh map.
@@ -76,15 +77,16 @@ a spot with no number, such as a canvas.
 - **Actions settle on their own.** After each action the server waits for
   network and DOM activity to stop (up to 3 s), so content an app renders after
   its data arrives is usually already in the screenshot. Reach for `wait_for`
-  only when something takes longer. A fixed `wait(seconds)` is the last resort.
+  only when something takes longer. A fixed `wait_for(seconds=...)` is the last resort.
 - **`Notice:` lines report what happened off-screen.** JS dialogs are answered
   automatically (alerts acknowledged, confirms and prompts cancelled) and
   downloads are saved. If a cancelled confirm was wrong, call
   `handle_dialog(accept=True)` and repeat the action. `list_downloads()` gives
   the saved paths.
 - **Settings stick until you undo them.** Mocks apply to every tab until
-  `clear_mocks()`. Emulation stays until `reset_emulation()`, and
-  `throttle_network("none")` restores the network.
+  `mock_route(remove=True)`. Emulation stays until `emulate(reset=True)`, and
+  `emulate(network="none")` restores the network. `emulate()` with no options
+  lists every active setting, offline mode and viewport size included.
 - **The default session persists.** Cookies and logins survive restarts, so
   check whether you are already signed in before running a login flow.
 - **`screenshot(full_page=True)` is never annotated.** Use it to review layout,
@@ -114,11 +116,11 @@ google-chrome --remote-debugging-port=9222 --user-data-dir="$HOME/.chrome-agent"
 ```
 
 Then `connect_to_chrome()`. You get a tab of your own; leave the user's other
-tabs as they are unless asked. `disconnect_chrome()` detaches without closing
-anything.
+tabs as they are unless asked. `connect_to_chrome(disconnect=True)` detaches
+without closing anything.
 
 **Debug a broken page.** `get_console_logs(clear=True)` first, so what follows
-covers only the reproduction. Reproduce, then read errors, console, network
+covers only the reproduction. Reproduce, then read console and errors, network
 (each request line has a `#id`), and `get_request_details(id)` for the headers
 and body of the suspicious one. `inspect_element(id)` gives computed styles and
 the box.
@@ -128,13 +130,13 @@ the box.
 ```
 mock_route("/api/cart", status=500, body='{"error": "boom"}')
 click(<checkout>)                  → does the UI show a useful error?
-clear_mocks()
-throttle_network("slow-3g")        → are loading states shown?
-throttle_network("none")
+mock_route("/api/cart", remove=True)
+emulate(network="slow-3g")         → are loading states shown?
+emulate(network="none")
 ```
 
-**Regression test from a session.** `start_recording("checkout")` (this also
-restarts the action log), do the flow, `stop_recording()`, then
+**Regression test from a session.** `recording("start", "checkout")` (this also
+restarts the action log), do the flow, `recording("stop")`, then
 `export_test("checkout")`, or `language="typescript"`. Elements are located by
 role, label, or text, and typed passwords become `BC_SECRET_n` environment
 variables. Show the user the file: exploratory steps may need pruning.

@@ -9,16 +9,16 @@ Every action already [settles](/concepts/settling) before it returns. These tool
 
 | Tool | Does | Returns |
 | --- | --- | --- |
-| [`wait_for`](#wait_for) | Wait until a condition holds instead of sleeping a fixed time. | text + screenshot |
+| [`wait_for`](#wait_for) | Wait until a condition holds, or for a fixed time. | text + screenshot |
 | [`handle_dialog`](#handle_dialog) | Choose how to answer the next JS dialog (alert, confirm, prompt, beforeunload). | text |
 | [`list_downloads`](#list_downloads) | List files downloaded in this session, with where they were saved. | text |
 
 ## `wait_for` {#wait_for}
 
-Wait until a condition holds instead of sleeping a fixed time.
+Wait until a condition holds, or for a fixed time.
 
 ```python
-wait_for(text: str | None = None, selector: str | None = None, state: str = 'visible', network_idle: bool = False, timeout_seconds: float = 10.0)
+wait_for(text: str | None = None, selector: str | None = None, state: Literal['visible', 'hidden', 'attached', 'detached'] = 'visible', network_idle: bool = False, timeout_seconds: float = 10.0, seconds: float | None = None)
 ```
 
 Returns text and a fresh annotated screenshot.
@@ -27,9 +27,10 @@ Returns text and a fresh annotated screenshot.
 | --- | --- | --- | --- |
 | `text` | `str \| None` | `None` | Wait for an element containing this text |
 | `selector` | `str \| None` | `None` | Wait for an element matching this CSS selector |
-| `state` | `str` | `"visible"` | "visible" (default), "hidden", "attached", or "detached" |
+| `state` | `Literal["visible", "hidden", "attached", "detached"]` | `"visible"` | "visible" (default), "hidden", "attached", or "detached" |
 | `network_idle` | `bool` | `False` | Also wait until no request has been in flight for 500ms |
 | `timeout_seconds` | `float` | `10.0` | Give up after this long (default 10) |
+| `seconds` | `float \| None` | `None` | Just pause this long, then return the screenshot (no condition) |
 
 Waits for text or a CSS selector to reach a state, for the network to go idle (500 ms with nothing in flight), or any combination. With no condition, it just settles the page. A timeout is not an error: the response says what timed out and still has the screenshot.
 
@@ -40,6 +41,12 @@ Waits for text or a CSS selector to reach a state, for the network to go idle (5
 ```
 
 `state` is `visible`, `hidden`, `attached`, or `detached`.
+
+`seconds` is a plain pause instead: it sleeps that long and returns the screenshot, for an animation with nothing to wait on. Don't combine it with a condition. Prefer a condition: it returns as soon as the page is ready.
+
+```text
+→ wait_for(seconds=1.5)
+```
 
 ## `handle_dialog` {#handle_dialog}
 

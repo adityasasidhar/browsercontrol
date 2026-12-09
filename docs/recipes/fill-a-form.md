@@ -8,7 +8,7 @@ description: Fill text fields, dropdowns, checkboxes, and custom widgets with Br
 > Sign up on the demo shop with the name Ada Lovelace and ada@example.com, pick "United Kingdom", accept the terms, and submit.
 
 ```text
-→ navigate_to("https://shop.test/signup")
+→ navigate("https://shop.test/signup")
 → act([{"action": "type", "element_id": 3, "text": "Ada Lovelace"},
        {"action": "type", "element_id": 4, "text": "ada@example.com"},
        {"action": "select", "element_id": 5, "option": "United Kingdom"},
@@ -21,7 +21,7 @@ description: Fill text fields, dropdowns, checkboxes, and custom widgets with Br
 
 | Control | Tool | Notes |
 | --- | --- | --- |
-| Text, email, search, textarea, rich text | `type_text(id, text)` | **Replaces** the current value. To append, read it with `get_text(id)` first. |
+| Text, email, search, textarea, rich text | `type_text(id, text)` | **Replaces** the current value. To append, read it with `get_page_content(format="text", element_id=id)` first. |
 | Native `<select>` | `select_option(id, option)` | Matches the visible label or the value; lists the options if nothing matches. |
 | Checkbox or radio | `check_checkbox(id, check=True)` | **Sets** the state; calling it twice is safe. Works on styled inputs too. |
 | File input | `upload_file(id, path)` | See [Upload a file](/recipes/upload-a-file). |

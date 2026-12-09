@@ -1,8 +1,8 @@
 """Record the README demo on a real site with BrowserControl's own tools.
 
-Calls the registered MCP tools directly (as the tests do): start_recording, then the
-journey below, then stop_recording. Saves, in assets/demo/frames/:
-  - trace.zip       the Playwright trace from stop_recording (its screencast is the video)
+Calls the registered MCP tools directly (as the tests do): recording(action="start"), then
+the journey below, then recording(action="stop"). Saves, in assets/demo/frames/:
+  - trace.zip       the Playwright trace from recording(action="stop") (its screencast is the video)
   - N.png           the annotated Set of Marks screenshot each tool call returned
   - steps.json      each call, its result line, the target box, and wall-clock times
 
@@ -41,7 +41,7 @@ from browsercontrol.server import mcp  # noqa: E402
 
 # (tool, label of the target element or None, extra args, shown in the transcript)
 JOURNEY: list[tuple[str, str | None, dict[str, Any], bool]] = [
-    ("navigate_to", None, {"url": "https://www.nationalrail.co.uk"}, True),
+    ("navigate", None, {"url": "https://www.nationalrail.co.uk"}, True),
     ("wait_for", None, {"text": "Reject All", "timeout_seconds": 15}, False),
     ("click", "Reject All", {}, True),
     ("click", "Plan Your Journey", {}, True),
@@ -91,7 +91,7 @@ async def main() -> None:
     FRAMES.mkdir()
     steps: list[dict[str, Any]] = []
     try:
-        await (await mcp.get_tool("start_recording")).fn(name="demo")
+        await (await mcp.get_tool("recording")).fn(action="start", name="demo")
         for n, (name, label, extra, shown) in enumerate(JOURNEY):
             args = dict(extra)
             target = None
@@ -124,7 +124,7 @@ async def main() -> None:
                 }
             )
             print(f"{n}: {name}({args}) -> {first[:80]} [{marks} marks]")
-        saved = await (await mcp.get_tool("stop_recording")).fn()
+        saved = await (await mcp.get_tool("recording")).fn(action="stop")
         print(saved.splitlines()[0])
         shutil.copy(SCRATCH / "recordings" / "demo.zip", FRAMES / "trace.zip")
         (FRAMES / "steps.json").write_text(json.dumps(steps, indent=2), encoding="utf-8")

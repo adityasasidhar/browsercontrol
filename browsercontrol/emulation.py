@@ -4,7 +4,7 @@ Settings are stored on the session and re-applied to every new tab it opens.
 User agent, touch, timezone, and throttling go through a CDP session because
 Playwright only sets them when a context is created; screen size uses
 Playwright's viewport and color scheme ``page.emulate_media``. Geolocation and offline mode are context
-wide and set directly by the tools.
+wide and set directly by the tools; they are stored only so emulate() can report them.
 """
 
 import logging
@@ -45,7 +45,7 @@ async def apply_device(page: Page, device: dict[str, Any] | None) -> None:
     The size goes through Playwright's viewport, not CDP device metrics: Playwright
     re-applies its own viewport on every screenshot, which would undo a CDP
     override. Pixel ratio and the mobile layout viewport can only be set when a
-    context is created (create_session with a device).
+    context is created (session(action="create") with a device).
     """
     client = await cdp(page)
     if device is None:
@@ -92,6 +92,8 @@ async def apply_emulation(page: Page, settings: dict[str, Any]) -> None:
     try:
         if "device" in settings:
             await apply_device(page, settings["device"])
+        if "viewport" in settings:  # after the device, so an explicit size wins
+            await page.set_viewport_size(settings["viewport"])
         if "timezone" in settings:
             await apply_timezone(page, settings["timezone"])
         if "network" in settings:

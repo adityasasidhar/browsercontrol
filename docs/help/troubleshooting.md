@@ -90,7 +90,7 @@ Something covers it: a cookie banner, a modal, a sticky header, a chat widget. C
 
 ### Typed text replaced what was there
 
-That's intended: `type_text` replaces the field's value. To append, read it with `get_text(id)` and type the combined text.
+That's intended: `type_text` replaces the field's value. To append, read it with `get_page_content(format="text", element_id=id)` and type the combined text.
 
 ## Uploads {#uploads}
 
@@ -116,7 +116,7 @@ Logins live in the profile directory. If they don't survive restarts:
 
 ## Recordings
 
-- Traces are in `~/.browsercontrol/recordings` unless [`BROWSER_RECORDINGS_DIR`](/reference/configuration#paths) moves them. `list_recordings()` lists them.
+- Traces are in `~/.browsercontrol/recordings` unless [`BROWSER_RECORDINGS_DIR`](/reference/configuration#paths) moves them. `recording()` lists them.
 - Open one with `npx playwright show-trace <file>.zip`, or drop it on [trace.playwright.dev](https://trace.playwright.dev).
 
 ## Still stuck?

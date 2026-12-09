@@ -49,8 +49,8 @@ class TestSaveAuthState:
         mock_browser_manager.session = MagicMock(context=context)
 
         with patch("browsercontrol.tools.sessions.browser", mock_browser_manager):
-            tool = await mcp_server.get_tool("save_auth_state")
-            result = await tool.fn(name="admin")
+            tool = await mcp_server.get_tool("session")
+            result = await tool.fn(action="save_auth", name="admin")
 
         path = auth_dir / "admin.json"
         assert json.loads(path.read_text()) == STATE
@@ -62,22 +62,22 @@ class TestSaveAuthState:
 
     async def test_bad_name_is_reported(self, mcp_server, mock_browser_manager, auth_dir):
         with patch("browsercontrol.tools.sessions.browser", mock_browser_manager):
-            tool = await mcp_server.get_tool("save_auth_state")
+            tool = await mcp_server.get_tool("session")
             with pytest.raises(RuntimeError, match="Invalid auth state name"):
-                await tool.fn(name="../x")
+                await tool.fn(action="save_auth", name="../x")
 
 
 class TestListAuthStates:
     async def test_empty(self, mcp_server, auth_dir):
-        tool = await mcp_server.get_tool("list_auth_states")
-        assert "No saved auth states" in await tool.fn()
+        tool = await mcp_server.get_tool("session")
+        assert "No saved auth states" in await tool.fn(action="list_auth")
 
     async def test_lists_counts_and_unreadable_files(self, mcp_server, auth_dir):
         auth_dir.mkdir()
         (auth_dir / "admin.json").write_text(json.dumps(STATE))
         (auth_dir / "broken.json").write_text("{not json")
-        tool = await mcp_server.get_tool("list_auth_states")
-        result = await tool.fn()
+        tool = await mcp_server.get_tool("session")
+        result = await tool.fn(action="list_auth")
         assert "admin (1 cookie(s), 1 origin(s))" in result
         assert "broken (unreadable)" in result
 
@@ -89,8 +89,8 @@ class TestCreateSessionWithAuthState:
         mock_browser_manager.create_session = AsyncMock(return_value=MagicMock(page=None))
 
         with patch("browsercontrol.tools.sessions.browser", mock_browser_manager):
-            tool = await mcp_server.get_tool("create_session")
-            text, _ = await tool.fn(name="s1", auth_state="admin")
+            tool = await mcp_server.get_tool("session")
+            text, _ = await tool.fn(action="create", name="s1", auth_state="admin")
 
         mock_browser_manager.create_session.assert_awaited_once_with(
             "s1", None, auth_dir / "admin.json"
@@ -103,7 +103,7 @@ class TestCreateSessionWithAuthState:
         mock_browser_manager.create_session = AsyncMock()
 
         with patch("browsercontrol.tools.sessions.browser", mock_browser_manager):
-            tool = await mcp_server.get_tool("create_session")
+            tool = await mcp_server.get_tool("session")
             with pytest.raises(RuntimeError, match="Saved: other"):
-                await tool.fn(name="s1", auth_state="admin")
+                await tool.fn(action="create", name="s1", auth_state="admin")
         mock_browser_manager.create_session.assert_not_awaited()

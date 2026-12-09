@@ -17,6 +17,8 @@ import inspect
 import json
 import re
 import sys
+import types
+import typing
 from pathlib import Path
 from typing import Any
 
@@ -57,7 +59,14 @@ def _summary(doc: str) -> tuple[str, str]:
 def _type_name(annotation: Any) -> str:
     if annotation is inspect.Parameter.empty:
         return "Any"
-    text = annotation if isinstance(annotation, str) else inspect.formatannotation(annotation)
+    if isinstance(annotation, str):
+        text = annotation
+    elif typing.get_origin(annotation) in (typing.Union, types.UnionType):
+        # Spell unions "A | None" on every Python: before 3.14, Literal[...] | None
+        # formats as Optional[Literal[...]], which made tools.json depend on the version.
+        return " | ".join(_type_name(arg) for arg in typing.get_args(annotation))
+    else:
+        text = inspect.formatannotation(annotation)
     return text.replace("typing.", "").replace("NoneType", "None")
 
 
@@ -74,7 +83,10 @@ def _signature(name: str, fn: Any) -> str:
 
 def _returns(fn: Any) -> str:
     ann = _type_name(inspect.signature(fn).return_annotation)
-    return "text + screenshot" if "Image" in ann else "text"
+    if "Image" not in ann:
+        return "text"
+    # A merged tool whose actions mix plain data and screenshots: str | tuple[str, Image].
+    return "text, or text + screenshot" if ann.startswith("str |") else "text + screenshot"
 
 
 async def build() -> dict[str, Any]:

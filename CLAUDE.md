@@ -54,7 +54,7 @@ touching anything:
 
 - **Everything page-related goes through the current session.** The manager
   holds `Session` objects (`session.py`): `"default"` (the persistent profile, or
-  the Chrome attached over CDP) plus isolated contexts from `create_session`.
+  the Chrome attached over CDP) plus isolated contexts from `session(action="create")`.
   `browser.session` resolves the session the calling MCP client is bound to via
   the `current_client` contextvar, which `SessionBindingMiddleware`
   (`resources.py`) sets per tool call. The key comes from `_client_key`, never
@@ -88,7 +88,7 @@ touching anything:
   (`tools/_summary.py`) drops the empty image from the result. Tools keep returning
   `tuple[str, Image]` either way. `screenshot()` passes `force_image=True`. Images are
   encoded per `BROWSER_IMAGE_FORMAT`/`_QUALITY`/`_MAX_WIDTH`; `session.image_scale`
-  records the downscale so `click_at` maps image pixels back to the page.
+  records the downscale so `click(x=, y=)` maps image pixels back to the page.
 - **Element IDs are stable** (`stable_ids.py`, one `IdRegistry` per tab in
   `_id_registries`). Every collection rebuilds the map, but an element keeps its
   number while its node (persistent `data-bc-key` tag, same fingerprint) or an
@@ -168,7 +168,15 @@ Conventions every tool follows:
 - Starts with `await browser.ensure_started()` (lazily boots the browser if the
   lifespan hasn't, e.g. in some test paths).
 - Data-only tools (extraction, network details, listings) return `str` with no
-  screenshot. `act` (`tools/batch.py`) has its own per-step executor rather than
+  screenshot.
+- **One tool per family, chosen by arguments.** Related operations share one tool
+  (`tabs(action=...)`, `cookies(action=...)`, `emulate(...)`, `click(button, count)`)
+  rather than one tool each; keep the tool count low and add a new operation as an
+  `action` or option of the existing tool. Selector parameters are `Literal[...]`
+  (they become JSON-schema enums). The operations are private inner `_helpers`, and
+  the `@mcp.tool()` dispatcher validates argument combinations and calls them.
+  A dispatcher whose actions mix data and screenshots returns `str | tuple[str, Image]`.
+- `act` (`tools/batch.py`) has its own per-step executor rather than
   calling other tools; a new element action usually needs a step there too.
 - Ends by building the result via `get_screenshot_with_summary(browser)` from
   `tools/_summary.py`. It takes the manager as an argument on purpose: passing
@@ -176,7 +184,7 @@ Conventions every tool follows:
 
 **`navigation_policy.py`** — the one place that decides whether a caller-supplied URL may be
 opened (`BROWSER_ALLOWED_DOMAINS`, `BROWSER_ALLOW_UNSAFE_SCHEMES`). Every tool that navigates to a
-caller-supplied URL (`navigate_to`, `act`'s navigate step, `create_tab`, `create_session`) calls
+caller-supplied URL (`navigate`, `act`'s navigate step, `tabs(action="new")`, `session(action="create")`) calls
 `check_navigation_allowed(url)` before touching the browser; a new such tool must too.
 
 **`config.py`** — a `Config` dataclass loaded once at import via
@@ -210,7 +218,7 @@ invisible to mocks. The mocked pattern:
   because each tool module does `from browsercontrol.browser import browser`, it
   holds its own reference that must be patched independently.
 - The tool callable is reached by name and then called directly:
-  `tool = await mcp_server.get_tool("navigate_to")` then `await tool.fn(...)`.
+  `tool = await mcp_server.get_tool("navigate")` then `await tool.fn(...)`.
 - `asyncio_mode = "auto"` is set, so `async def test_*` runs without an explicit
   marker (though existing tests also add `@pytest.mark.asyncio`).
 

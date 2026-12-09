@@ -62,7 +62,7 @@ class Session:
 
     # Response mode chosen with set_response_mode; None means BROWSER_RESPONSE_MODE.
     response_mode: str | None = None
-    # Image pixels per page pixel in the last screenshot, so click_at can map back.
+    # Image pixels per page pixel in the last screenshot, so click(x=, y=) can map back.
     image_scale: float = 1.0
 
     def add_notice(self, text: str) -> None:

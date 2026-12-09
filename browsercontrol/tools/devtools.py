@@ -1,12 +1,10 @@
 import logging
-from typing import Any
+from typing import Any, Literal
 
 from fastmcp import FastMCP
-from fastmcp.utilities.types import Image
 
 from browsercontrol.browser import browser
 from browsercontrol.elements import ElementError
-from browsercontrol.tools._summary import get_screenshot_with_summary
 
 logger = logging.getLogger(__name__)
 
@@ -49,8 +47,7 @@ STORAGE_JS = """
 def register_devtools(mcp: FastMCP) -> None:
     """Register developer tools with the MCP server."""
 
-    @mcp.tool()
-    async def get_console_logs(clear: bool = False) -> str:
+    async def _get_console_logs(clear: bool = False) -> str:
         """
         Get browser console logs (errors, warnings, info, log messages).
 
@@ -141,8 +138,7 @@ def register_devtools(mcp: FastMCP) -> None:
             logger.error(f"Get network requests failed: {e}")
             raise RuntimeError(f"Get network requests failed: {e}")
 
-    @mcp.tool()
-    async def get_page_errors() -> str:
+    async def _get_page_errors() -> str:
         """
         Get JavaScript errors that occurred on the page.
 
@@ -175,55 +171,6 @@ def register_devtools(mcp: FastMCP) -> None:
         except Exception as e:
             logger.error(f"Get page errors failed: {e}")
             raise RuntimeError(f"Get page errors failed: {e}")
-
-    @mcp.tool()
-    async def run_in_console(code: str) -> tuple[str, Image]:
-        """
-        Execute JavaScript code in the browser console and return the result.
-        Useful for debugging, inspecting variables, or manipulating the page.
-
-        Args:
-            code: JavaScript code to execute in the console
-
-        Returns:
-            Result of the code execution and screenshot
-        """
-        try:
-            await browser.ensure_started()
-            logger.info(f"Executing in console: {code[:100]}...")
-
-            wrapped_code = f"""
-            (() => {{
-                try {{
-                    const result = eval({code!r});
-                    if (result === undefined) return 'undefined';
-                    if (result === null) return 'null';
-                    if (typeof result === 'object') {{
-                        try {{
-                            return JSON.stringify(result, null, 2);
-                        }} catch (e) {{
-                            return String(result);
-                        }}
-                    }}
-                    return String(result);
-                }} catch (error) {{
-                    return 'Error: ' + error.message;
-                }}
-            }})()
-            """
-
-            result = await browser.page.evaluate(wrapped_code)
-
-            image, summary = await get_screenshot_with_summary(browser)
-            return f"Console Result:\n{result}\n\n{summary}", image
-
-        except Exception as e:
-            logger.error(f"Run in console failed: {e}")
-            try:
-                image, summary = await get_screenshot_with_summary(browser)
-                return f"Error executing code: {e}\n\n{summary}", image
-            except Exception:
-                raise RuntimeError(f"Run in console failed: {e}")
 
     @mcp.tool()
     async def inspect_element(element_id: int) -> str:
@@ -368,8 +315,7 @@ def register_devtools(mcp: FastMCP) -> None:
             logger.error(f"Get performance failed: {e}")
             raise RuntimeError(f"Get performance failed: {e}")
 
-    @mcp.tool()
-    async def get_cookies() -> str:
+    async def _get_cookies() -> str:
         """Get all cookies for the current context."""
         try:
             await browser.ensure_started()
@@ -388,8 +334,7 @@ def register_devtools(mcp: FastMCP) -> None:
             logger.error(f"Get cookies failed: {e}")
             raise RuntimeError(f"Get cookies failed: {e}")
 
-    @mcp.tool()
-    async def set_cookie(name: str, value: str, domain: str | None = None, path: str = "/") -> str:
+    async def _set_cookie(name: str, value: str, domain: str | None = None, path: str = "/") -> str:
         """
         Set a cookie.
 
@@ -422,8 +367,7 @@ def register_devtools(mcp: FastMCP) -> None:
             logger.error(f"Set cookie failed: {e}")
             raise RuntimeError(f"Set cookie failed: {e}")
 
-    @mcp.tool()
-    async def delete_cookie(name: str) -> str:
+    async def _delete_cookie(name: str) -> str:
         """
         Delete a cookie by name.
         Note: This deletes all cookies with this name across all domains in context.
@@ -437,8 +381,7 @@ def register_devtools(mcp: FastMCP) -> None:
             logger.error(f"Delete cookie failed: {e}")
             raise RuntimeError(f"Delete cookie failed: {e}")
 
-    @mcp.tool()
-    async def clear_cookies() -> str:
+    async def _clear_cookies() -> str:
         """Clear all cookies."""
         try:
             await browser.ensure_started()
@@ -464,8 +407,7 @@ def register_devtools(mcp: FastMCP) -> None:
             )
         return result
 
-    @mcp.tool()
-    async def get_storage(kind: str = "local", key: str | None = None) -> str:
+    async def _get_storage(kind: str = "local", key: str | None = None) -> str:
         """
         Read localStorage or sessionStorage for the current page's origin.
 
@@ -493,8 +435,7 @@ def register_devtools(mcp: FastMCP) -> None:
             logger.error(f"Get storage failed: {e}")
             raise RuntimeError(f"Get storage failed: {e}")
 
-    @mcp.tool()
-    async def set_storage(key: str, value: str, kind: str = "local") -> str:
+    async def _set_storage(key: str, value: str, kind: str = "local") -> str:
         """
         Set a localStorage or sessionStorage item for the current page's origin.
 
@@ -510,8 +451,7 @@ def register_devtools(mcp: FastMCP) -> None:
             logger.error(f"Set storage failed: {e}")
             raise RuntimeError(f"Set storage failed: {e}")
 
-    @mcp.tool()
-    async def clear_storage(kind: str = "local", key: str | None = None) -> str:
+    async def _clear_storage(kind: str = "local", key: str | None = None) -> str:
         """
         Remove one key from, or clear all of, localStorage or sessionStorage for the current origin.
 
@@ -532,30 +472,81 @@ def register_devtools(mcp: FastMCP) -> None:
             raise RuntimeError(f"Clear storage failed: {e}")
 
     @mcp.tool()
-    async def set_viewport(width: int, height: int) -> tuple[str, Image]:
+    async def get_console_logs(clear: bool = False, errors_only: bool = False) -> str:
         """
-        Set the browser viewport size.
+        Get the browser console logs (errors, warnings, info, log) and uncaught page errors.
 
         Args:
-            width: Width in pixels
-            height: Height in pixels
+            clear: If True, clear the captured console logs after returning them
+            errors_only: Only return uncaught JavaScript errors (with the first stack line)
         """
-        try:
-            # Validate before applying: a zero/negative viewport makes every
-            # subsequent screenshot fail, which would break every other tool.
-            if width < 1 or height < 1:
-                raise ValueError(
-                    f"Invalid viewport {width}x{height}: width and height must be at least 1."
-                )
+        if errors_only:
+            errors = await _get_page_errors()
+            if clear:
+                browser.clear_console_logs()
+            return errors
+        logs = await _get_console_logs(clear)
+        return f"{logs}\n\n{await _get_page_errors()}"
 
-            await browser.ensure_started()
-            await browser.page.set_viewport_size({"width": width, "height": height})
+    @mcp.tool()
+    async def cookies(
+        action: Literal["get", "set", "delete", "clear"] = "get",
+        name: str | None = None,
+        value: str | None = None,
+        domain: str | None = None,
+        path: str = "/",
+    ) -> str:
+        """
+        Read or change the session's cookies.
 
-            image, summary = await get_screenshot_with_summary(browser)
-            return f"Viewport set to {width}x{height}\n\n{summary}", image
+        "get" lists every cookie; "set" needs name and value (domain defaults to the
+        current page's); "delete" removes every cookie called name, on all domains;
+        "clear" removes all cookies.
 
-        except Exception as e:
-            logger.error(f"Set viewport failed: {e}")
-            raise RuntimeError(f"Set viewport failed: {e}")
+        Args:
+            action: "get" (default), "set", "delete", or "clear"
+            name: Cookie name, for "set" and "delete"
+            value: Cookie value, for "set"
+            domain: Cookie domain, for "set" (defaults to the current page's domain)
+            path: Cookie path, for "set" (default "/")
+        """
+        if action == "get":
+            return await _get_cookies()
+        if action == "clear":
+            return await _clear_cookies()
+        if not name:
+            raise ValueError(f"cookies(action={action!r}) needs name")
+        if action == "delete":
+            return await _delete_cookie(name)
+        if value is None:
+            raise ValueError('cookies(action="set") needs value')
+        return await _set_cookie(name, value, domain, path)
+
+    @mcp.tool()
+    async def storage(
+        action: Literal["get", "set", "clear"] = "get",
+        kind: Literal["local", "session"] = "local",
+        key: str | None = None,
+        value: str | None = None,
+    ) -> str:
+        """
+        Read or change localStorage or sessionStorage for the current page's origin.
+
+        "get" reads key, or lists every key with a value preview; "set" stores value
+        under key; "clear" removes key, or every key when key is omitted.
+
+        Args:
+            action: "get" (default), "set", or "clear"
+            kind: "local" for localStorage (default) or "session" for sessionStorage
+            key: The key to read, set, or remove
+            value: String value to store, for "set"
+        """
+        if action == "get":
+            return await _get_storage(kind, key)
+        if action == "clear":
+            return await _clear_storage(kind, key)
+        if key is None or value is None:
+            raise ValueError('storage(action="set") needs key and value')
+        return await _set_storage(key, value, kind)
 
     logger.debug("Registered developer tools")

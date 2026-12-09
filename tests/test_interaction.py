@@ -8,6 +8,8 @@ from playwright.async_api import Error as PlaywrightError
 
 from browsercontrol.elements import ACTION_TIMEOUT_MS, ElementNotFoundError, StaleElementError
 from browsercontrol.tools.interaction import register_interaction_tools
+from browsercontrol.tools.navigation import register_navigation_tools
+from browsercontrol.tools.waiting import register_waiting_tools
 
 
 def _wire(manager, elem_map):
@@ -101,7 +103,7 @@ class TestClick:
             mock_browser_manager.page = mock_page
             mock_browser_manager.screenshot_with_som.return_value = (b"screenshot", {})
 
-            tool = await mcp_server.get_tool("click_at")
+            tool = await mcp_server.get_tool("click")
             result = await tool.fn(x=100, y=200)
 
             mock_page.mouse.click.assert_called_once_with(100, 200)
@@ -267,19 +269,19 @@ class TestHover:
 
 
 class TestScrollToElement:
-    """Test scroll_to_element tool."""
+    """Test scroll(element_id=...)."""
 
     @pytest.mark.asyncio
     async def test_scroll_to_element(
         self, mcp_server, mock_browser_manager, mock_page, sample_element_map
     ):
         """Scrolling acts on the element itself, so nested scroll containers work too."""
-        register_interaction_tools(mcp_server)
+        register_navigation_tools(mcp_server)
         locator = _wire(mock_browser_manager, sample_element_map)
 
-        with patch("browsercontrol.tools.interaction.browser", mock_browser_manager):
+        with patch("browsercontrol.tools.navigation.browser", mock_browser_manager):
             mock_browser_manager.page = mock_page
-            tool = await mcp_server.get_tool("scroll_to_element")
+            tool = await mcp_server.get_tool("scroll")
             await tool.fn(element_id=1)
 
         locator.evaluate.assert_awaited_once()
@@ -287,19 +289,19 @@ class TestScrollToElement:
 
 
 class TestWait:
-    """Test wait tool."""
+    """Test wait_for(seconds=...)."""
 
     @pytest.mark.asyncio
     async def test_wait_default_duration(self, mcp_server, mock_browser_manager, mock_page):
         """Test waiting for default 1 second."""
-        register_interaction_tools(mcp_server)
+        register_waiting_tools(mcp_server)
 
-        with patch("browsercontrol.tools.interaction.browser", mock_browser_manager):
+        with patch("browsercontrol.tools.waiting.browser", mock_browser_manager):
             mock_browser_manager.page = mock_page
             mock_browser_manager.screenshot_with_som.return_value = (b"screenshot", {})
 
-            tool = await mcp_server.get_tool("wait")
-            result = await tool.fn()
+            tool = await mcp_server.get_tool("wait_for")
+            result = await tool.fn(seconds=1.0)
 
             mock_page.wait_for_timeout.assert_called_once_with(1000)
             assert "Waited 1.0s" in result[0]
@@ -307,13 +309,13 @@ class TestWait:
     @pytest.mark.asyncio
     async def test_wait_custom_duration(self, mcp_server, mock_browser_manager, mock_page):
         """Test waiting for custom duration."""
-        register_interaction_tools(mcp_server)
+        register_waiting_tools(mcp_server)
 
-        with patch("browsercontrol.tools.interaction.browser", mock_browser_manager):
+        with patch("browsercontrol.tools.waiting.browser", mock_browser_manager):
             mock_browser_manager.page = mock_page
             mock_browser_manager.screenshot_with_som.return_value = (b"screenshot", {})
 
-            tool = await mcp_server.get_tool("wait")
+            tool = await mcp_server.get_tool("wait_for")
             result = await tool.fn(seconds=2.5)
 
             mock_page.wait_for_timeout.assert_called_once_with(2500)

@@ -27,5 +27,5 @@ BrowserControl drives a real browser on your machine, including any sites it is 
   navigation tools unless `BROWSER_ALLOW_UNSAFE_SCHEMES=true`. `BROWSER_ALLOWED_DOMAINS`
   restricts them to listed domains and their subdomains. This is a guardrail on the URLs an
   agent passes to navigation tools, not a sandbox: it does not restrict links the agent clicks,
-  redirects, or JavaScript it runs (`run_in_console`), so reports of bypasses of the
+  redirects, or JavaScript it runs (`run_javascript`), so reports of bypasses of the
   documented behavior are welcome, while those needing page-level scripting are out of scope.

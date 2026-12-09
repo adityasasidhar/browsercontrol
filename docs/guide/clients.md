@@ -160,7 +160,7 @@ async def main() -> None:
     async with stdio_client(server) as (read, write):
         async with ClientSession(read, write) as session:
             await session.initialize()
-            result = await session.call_tool("navigate_to", {"url": "https://example.com"})
+            result = await session.call_tool("navigate", {"url": "https://example.com"})
             print(result.content[0].text)
 
 
@@ -198,6 +198,6 @@ Every setting is listed in [Configuration](/reference/configuration).
 
 ## Check the connection
 
-Reload your client's MCP servers or restart it, then look for `navigate_to` in its tool list. If the server doesn't start, read the client's MCP log and see [Troubleshooting](/help/troubleshooting).
+Reload your client's MCP servers or restart it, then look for `navigate` in its tool list. If the server doesn't start, read the client's MCP log and see [Troubleshooting](/help/troubleshooting).
 
 To share one browser between several clients, run BrowserControl yourself over HTTP instead: see [Share over HTTP](/guide/http).

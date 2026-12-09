@@ -43,7 +43,7 @@ Libraries such as [Browser Use](https://browser-use.com) and [Stagehand](https:/
 
 ## Pixels and coordinates
 
-Computer-use agents click at coordinates on a plain screenshot. It works on anything, including canvases and native apps, but the model must locate targets precisely by itself, which is where most mistakes happen. BrowserControl keeps [`click_at(x, y)`](/reference/interaction#click_at) for the cases where nothing has a number.
+Computer-use agents click at coordinates on a plain screenshot. It works on anything, including canvases and native apps, but the model must locate targets precisely by itself, which is where most mistakes happen. BrowserControl keeps [`click(x=..., y=...)`](/reference/interaction#click) for the cases where nothing has a number.
 
 ## Where BrowserControl fits
 

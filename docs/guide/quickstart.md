@@ -37,7 +37,7 @@ The first launch can take a minute: BrowserControl reuses a Chromium or Chrome i
 
 ## What just happened
 
-1. The agent called `navigate_to("https://news.ycombinator.com")`.
+1. The agent called `navigate("https://news.ycombinator.com")`.
 2. BrowserControl loaded the page, waited for it to [settle](/concepts/settling), and returned a screenshot with every link and button numbered, plus the same numbers as text.
 3. The agent read the top story from the screenshot or the text, and, if it needed more, called something like `click(12)` or `get_page_content()`.
 

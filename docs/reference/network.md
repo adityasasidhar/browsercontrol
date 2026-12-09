@@ -10,7 +10,6 @@ Control and inspect traffic. URL patterns accept a **substring** (`/api/users`),
 | Tool | Does | Returns |
 | --- | --- | --- |
 | [`mock_route`](#mock_route) | Answer matching requests with a canned response, or block them, in every tab. | text |
-| [`clear_mocks`](#clear_mocks) | Remove request mocks so requests reach the network again. | text |
 | [`wait_for_response`](#wait_for_response) | Wait for a network response whose URL matches, e.g. the API call a click triggered. | text + screenshot |
 | [`get_request_details`](#get_request_details) | Show one captured request in full: headers, POST data, response headers and body. | text |
 | [`export_har`](#export_har) | Save the captured network traffic (last 100 requests) as a HAR file. | text |
@@ -20,21 +19,22 @@ Control and inspect traffic. URL patterns accept a **substring** (`/api/users`),
 Answer matching requests with a canned response, or block them, in every tab.
 
 ```python
-mock_route(url_pattern: str, status: int = 200, body: str = '', content_type: str = 'application/json', headers: dict[str, str] | None = None, abort: bool = False)
+mock_route(url_pattern: str | None = None, status: int = 200, body: str = '', content_type: str = 'application/json', headers: dict[str, str] | None = None, abort: bool = False, remove: bool = False)
 ```
 
 Returns text only.
 
 | Parameter | Type | Default | Description |
 | --- | --- | --- | --- |
-| `url_pattern` | `str` | required | Substring of the URL, a glob like `**/api/users*`, or `re:<regex>` |
+| `url_pattern` | `str \| None` | `None` | Substring of the URL, a glob like `**/api/users*`, or `re:<regex>` |
 | `status` | `int` | `200` | HTTP status to return (default 200) |
 | `body` | `str` | `""` | Response body (e.g. a JSON string) |
 | `content_type` | `str` | `"application/json"` | Content-Type of the body (default application/json) |
 | `headers` | `dict[str, str] \| None` | `None` | Extra response headers |
 | `abort` | `bool` | `False` | Fail matching requests with a network error instead of responding |
+| `remove` | `bool` | `False` | Remove the mock for url_pattern (or every mock, if url_pattern is omitted) instead of adding one |
 
-Answers matching requests in every tab with a canned response, or fails them with `abort=True`. A second mock with the same pattern replaces the first. Mocks stay until [`clear_mocks`](#clear_mocks).
+Answers matching requests in every tab with a canned response, or fails them with `abort=True`. A second mock with the same pattern replaces the first. Mocks stay until removed: `remove=True` removes the mock for `url_pattern`, or every mock when `url_pattern` is omitted.
 
 ```text
 → mock_route("/api/cart", status=500, body='{"error": "boom"}')   # an error state
@@ -42,21 +42,10 @@ Answers matching requests in every tab with a canned response, or fails them wit
 → mock_route("**/analytics/**", abort=True)                       # block a tracker
 ```
 
-## `clear_mocks` {#clear_mocks}
-
-Remove request mocks so requests reach the network again.
-
-```python
-clear_mocks(url_pattern: str | None = None)
+```text
+→ mock_route("/api/cart", remove=True)
+→ mock_route(remove=True)                                         # all of them
 ```
-
-Returns text only.
-
-| Parameter | Type | Default | Description |
-| --- | --- | --- | --- |
-| `url_pattern` | `str \| None` | `None` | The pattern given to mock_route; omit to remove every mock |
-
-Removes one mock by its pattern, or all of them with no argument.
 
 ## `wait_for_response` {#wait_for_response}
 

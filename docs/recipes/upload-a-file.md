@@ -8,7 +8,7 @@ description: Attach a local file to a web form with upload_file, which sets it o
 > Upload my résumé at /home/me/Documents/resume.pdf to the job application and submit it.
 
 ```text
-→ navigate_to("https://jobs.example.com/apply")
+→ navigate("https://jobs.example.com/apply")
 → upload_file(8, "/home/me/Documents/resume.pdf")
 → click(9)
 → wait_for(text="Application received")

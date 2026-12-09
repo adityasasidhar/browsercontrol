@@ -110,7 +110,7 @@ class Config:
 
     downloads_dir: Path = Path.home() / ".browsercontrol" / "downloads"
     generated_tests_dir: Path = Path.home() / ".browsercontrol" / "generated_tests"
-    # Saved login state (cookies + storage) from save_auth_state. Holds secrets.
+    # Saved login state (cookies + storage) from session(action="save_auth"). Holds secrets.
     auth_dir: Path = Path.home() / ".browsercontrol" / "auth"
 
     # Attach to an already running Chrome (e.g. http://localhost:9222) instead of

@@ -1,11 +1,11 @@
 ---
 title: Tool reference
-description: Search and filter all 80 BrowserControl MCP tools, with signatures, parameters, and links to each category's reference.
+description: Search and filter all 39 BrowserControl MCP tools, with signatures, parameters, and links to each category's reference.
 ---
 
 # Tool reference
 
-BrowserControl exposes 69 MCP tools. Search them below, filter by category, and open any tool for its signature and parameters. Tools marked **screenshot** return a fresh annotated screenshot with their result; tools marked **text** return text only. Either kind can change browser state: `clear_cookies`, for example, returns text.
+BrowserControl exposes 39 MCP tools. Related operations share one tool, chosen by its arguments: `tabs(action="new")`, `click(id, count=2)`, `emulate(device="iPhone 13")`. Search them below, filter by category, and open any tool for its signature and parameters. Tools marked **screenshot** return a fresh annotated screenshot with their result; tools marked **text** return text only. Either kind can change browser state: `cookies(action="clear")`, for example, returns text. A few tools, such as `tabs`, return a screenshot for some actions and text for others.
 
 <ToolExplorer />
 
@@ -39,46 +39,44 @@ BrowserControl exposes 69 MCP tools. Search them below, filter by category, and 
 
 | Tool | Category | Summary |
 | --- | --- | --- |
-| `navigate_to(url)` | Navigation | Open a URL in the current tab. |
-| `find(query, role, nth)` | Navigation | Search the whole page and scroll to a match; returns its element ID. |
-| `scroll(direction, amount)` | Navigation | Scroll the page. |
-| `go_back()`, `go_forward()`, `refresh_page()` | Navigation | History and reload. |
-| `click(element_id)` | Interaction | Click a numbered element. |
-| `type_text(element_id, text)` | Interaction | Replace a field's text. |
-| `press_key(key)` | Interaction | Press a key or combination such as `Control+A`. |
-| `act(steps, stop_on_error)` | Interaction | Run up to 25 steps in one call. |
-| `hover`, `double_click`, `right_click`, `scroll_to_element` (element_id) | Interaction | Pointer actions on a numbered element. |
-| `drag(source_id, target_id)` | Interaction | Drag one element onto another. |
-| `click_at(x, y)` | Interaction | Click at coordinates, for spots with no number. |
-| `wait(seconds)` | Interaction | Fixed sleep; prefer `wait_for`. |
-| `wait_for(text, selector, state, network_idle, timeout_seconds)` | Waiting | Wait for a condition. |
-| `handle_dialog(accept, prompt_text)` | Waiting | Choose the answer to the next JS dialog. |
-| `list_downloads()` | Waiting | Files downloaded in this session. |
-| `select_option(element_id, option)` | Forms | Pick from a native select. |
-| `check_checkbox(element_id, check)` | Forms | Set a checkbox or radio. |
-| `upload_file(element_id, file_path)` | Forms | Set a file on a file input. |
-| `get_page_content()` | Content | The page as Markdown. |
-| `get_text(element_id)` | Content | One element's full text. |
-| `get_page_info()` | Content | URL and title. |
-| `screenshot(annotate, full_page)` | Content | Annotated or clean screenshot. |
-| `run_javascript(script)` | Content | Evaluate JavaScript. |
-| `extract_table(element_id, index, output_format)` | Extraction | A table as JSON, Markdown, or CSV. |
-| `extract_links(contains, limit)` | Extraction | All links as JSON. |
-| `extract(schema)` | Extraction | Fields from a selector schema. |
-| `create_tab(url)`, `list_tabs()`, `switch_tab(index)`, `close_tab(index)` | Tabs | Tab management. |
-| `connect_to_chrome(cdp_url)`, `disconnect_chrome()` | Sessions | Attach to and detach from your own Chrome. |
-| `create_session(name, device, url)`, `switch_session(name)`, `list_sessions()`, `close_session(name)` | Sessions | Isolated sessions. |
-| `get_console_logs(clear)`, `get_page_errors()`, `get_network_requests(num_requests, clear)` | DevTools | Captured logs, errors, traffic. |
-| `inspect_element(element_id)`, `run_in_console(code)`, `get_page_performance()` | DevTools | Inspection and performance. |
-| `get_cookies()`, `set_cookie(name, value, domain, path)`, `delete_cookie(name)`, `clear_cookies()` | DevTools | Cookies. |
-| `set_viewport(width, height)` | DevTools | Resize the viewport. |
-| `mock_route(url_pattern, status, body, content_type, headers, abort)`, `clear_mocks(url_pattern)` | Network | Mock or block requests. |
-| `wait_for_response(url_pattern, status, timeout_seconds)` | Network | Wait for a matching response. |
-| `get_request_details(request_id, include_body)`, `export_har(name, include_bodies)` | Network | Request details and HAR export. |
-| `list_devices(contains)`, `emulate_device(name)` | Emulation | Devices. |
-| `set_color_scheme(scheme)`, `set_timezone(timezone_id)`, `set_geolocation(latitude, longitude, accuracy)` | Emulation | Environment. |
-| `throttle_network(profile)`, `reset_emulation()` | Emulation | Network speed and reset. |
-| `start_recording(name)`, `stop_recording()`, `take_snapshot(name)`, `list_recordings()` | Recording | Traces and snapshots. |
-| `export_test(name, language, clear)` | Recording | The session as a Playwright test. |
+| `find(query, role, nth)` | Navigation | Search the whole page, including content scrolled out of view, and scroll to a match. |
+| `navigate(url)` | Navigation | Open a URL, or move through history. Returns the annotated screenshot. |
+| `scroll(direction, amount, element_id)` | Navigation | Scroll the page, or bring one element into view. |
+| `act(steps, stop_on_error)` | Interaction | Run several steps in one call and return one screenshot at the end. |
+| `click(element_id, button, count, x, y)` | Interaction | Click an element by the number shown in the screenshot, or click at x,y. |
+| `drag(source_id, target_id)` | Interaction | Drag one element and drop it onto another (sortable lists, kanban cards, sliders). |
+| `hover(element_id)` | Interaction | Hover over an element by its ID number. |
+| `press_key(key)` | Interaction | Press a keyboard key or key combination on the focused element. |
+| `type_text(element_id, text)` | Interaction | Type text into a text field by its ID number, replacing what it holds. |
+| `handle_dialog(accept, prompt_text)` | Waiting & dialogs | Choose how to answer the next JS dialog (alert, confirm, prompt, beforeunload). |
+| `list_downloads()` | Waiting & dialogs | List files downloaded in this session, with where they were saved. |
+| `wait_for(text, selector, state, network_idle, timeout_seconds, seconds)` | Waiting & dialogs | Wait until a condition holds, or for a fixed time. |
+| `verify(text, url, value, element_id, present)` | Assertions | Check the page: text on it, its URL, or a form field's value. Give exactly one of text, url, or value. |
+| `check_checkbox(element_id, check)` | Forms | Check or uncheck a checkbox (or select a radio button) by element ID. |
+| `select_option(element_id, option)` | Forms | Select an option from a dropdown by element ID. |
+| `upload_file(element_id, file_path)` | Forms | Upload a file to a file input element. |
+| `get_page_content(format, element_id, depth)` | Content | Read the page as text. |
+| `run_javascript(script)` | Content | Run JavaScript in the page and return its result (objects as JSON). |
+| `save_pdf(file_name, landscape, print_background)` | Content | Save the current page as a PDF in the downloads directory (needs headless Chromium). |
+| `screenshot(annotate, full_page)` | Content | Take a screenshot of the page. |
+| `set_response_mode(mode)` | Content | Choose how much each tool result shows, to save tokens. Applies to this session. |
+| `extract(kind, schema, element_id, index, output_format, contains, limit)` | Extraction | Extract structured data from the page: fields by selector, a table, or links. |
+| `tabs(action, index, url)` | Tabs | List, open, switch, or close tabs. |
+| `connect_to_chrome(cdp_url, disconnect)` | Sessions | Attach to your own running Chrome so the agent uses its logged-in sessions. |
+| `session(action, name, device, url, auth_state)` | Sessions | Manage browser sessions: isolated contexts with their own cookies, storage, and tabs. |
+| `cookies(action, name, value, domain, path)` | DevTools | Read or change the session's cookies. |
+| `get_console_logs(clear, errors_only)` | DevTools | Get the browser console logs (errors, warnings, info, log) and uncaught page errors. |
+| `get_network_requests(num_requests, clear)` | DevTools | Get captured network requests (API calls, resources, etc.). |
+| `get_page_performance()` | DevTools | Get page performance metrics (load time, Core Web Vitals). |
+| `inspect_element(element_id)` | DevTools | Inspect an element to get its computed styles, dimensions, and properties. |
+| `storage(action, kind, key, value)` | DevTools | Read or change localStorage or sessionStorage for the current page's origin. |
+| `export_har(name, include_bodies)` | Network | Save the captured network traffic (last 100 requests) as a HAR file. |
+| `get_request_details(request_id, include_body)` | Network | Show one captured request in full: headers, POST data, response headers and body. |
+| `mock_route(url_pattern, status, body, content_type, headers, abort, remove)` | Network | Answer matching requests with a canned response, or block them, in every tab. |
+| `wait_for_response(url_pattern, status, timeout_seconds)` | Network | Wait for a network response whose URL matches, e.g. the API call a click triggered. |
+| `emulate(device, width, height, color_scheme, timezone, latitude, longitude, accuracy, network, reset)` | Emulation | Emulate a device, screen size, color scheme, timezone, location, or slow network. |
+| `list_devices(contains)` | Emulation | List device names accepted by emulate(device=...) and session(action="create"). |
+| `export_test(name, language, clear)` | Recording | Turn the actions taken so far into a replayable Playwright test file. |
+| `recording(action, name)` | Recording | Record the session as a Playwright trace, or save snapshots. |
 
 </llm-only>

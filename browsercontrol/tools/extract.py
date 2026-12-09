@@ -4,7 +4,7 @@ import csv
 import io
 import json
 import logging
-from typing import Any
+from typing import Any, Literal
 
 from fastmcp import FastMCP
 
@@ -184,8 +184,7 @@ def format_table(headers: list[str], rows: list[list[str]], output_format: str) 
 def register_extract_tools(mcp: FastMCP) -> None:
     """Register structured extraction tools with the MCP server."""
 
-    @mcp.tool()
-    async def extract_table(
+    async def _extract_table(
         element_id: int | None = None, index: int = 1, output_format: str = "json"
     ) -> str:
         """
@@ -221,8 +220,7 @@ def register_extract_tools(mcp: FastMCP) -> None:
             logger.error(f"Extract table failed: {e}")
             raise RuntimeError(f"Extract table failed: {e}")
 
-    @mcp.tool()
-    async def extract_links(contains: str = "", limit: int = 100) -> str:
+    async def _extract_links(contains: str = "", limit: int = 100) -> str:
         """
         List the page's links as JSON: text, absolute href, and whether each is visible.
 
@@ -255,8 +253,7 @@ def register_extract_tools(mcp: FastMCP) -> None:
             logger.error(f"Extract links failed: {e}")
             raise RuntimeError(f"Extract links failed: {e}")
 
-    @mcp.tool()
-    async def extract(schema: dict[str, Any]) -> str:
+    async def _extract(schema: dict[str, Any]) -> str:
         """
         Extract structured JSON from the page with a selector schema.
 
@@ -284,5 +281,52 @@ def register_extract_tools(mcp: FastMCP) -> None:
         except Exception as e:
             logger.error(f"Extract failed: {e}")
             raise RuntimeError(f"Extract failed: {e}")
+
+    @mcp.tool()
+    async def extract(
+        kind: Literal["schema", "table", "links"] = "schema",
+        schema: dict[str, Any] | None = None,
+        element_id: int | None = None,
+        index: int = 1,
+        output_format: Literal["json", "markdown", "csv"] = "json",
+        contains: str = "",
+        limit: int = 100,
+    ) -> str:
+        """
+        Extract structured data from the page: fields by selector, a table, or links.
+
+        kind="schema" (default) reads the fields in schema. Each value is a CSS
+        selector, optionally with "@attr" to read an attribute ("a@href", "img@src";
+        href/src come back absolute). Without @attr you get the text (or a form
+        field's value). A one-item list returns every match, and an object with
+        "_selector" scopes its fields to that element. Example:
+
+          {"title": "h1",
+           "products": [{"_selector": ".product", "name": "h3", "price": ".price",
+                         "url": "a@href"}],
+           "tags": [".tag"]}
+
+        Selectors use the main document (not iframes or shadow DOM).
+
+        kind="table" reads an HTML <table> or ARIA table/grid: the one holding
+        element_id, else table number index. kind="links" lists the page's links as
+        JSON (text, absolute href, visible).
+
+        Args:
+            kind: "schema" (default), "table", or "links"
+            schema: For "schema": the fields to extract, as described above
+            element_id: For "table": an element inside (or containing) the table
+            index: For "table": which table on the page, 1-based, when element_id is omitted
+            output_format: For "table": "json" (rows keyed by header), "markdown", or "csv"
+            contains: For "links": only links whose text or URL contains this (case-insensitive)
+            limit: For "links": maximum number of links to return (default 100)
+        """
+        if kind == "table":
+            return await _extract_table(element_id, index, output_format)
+        if kind == "links":
+            return await _extract_links(contains, limit)
+        if schema is None:
+            raise ValueError('extract(kind="schema") needs a schema')
+        return await _extract(schema)
 
     logger.debug("Registered extract tools")

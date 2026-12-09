@@ -39,7 +39,7 @@ Clients differ in how they name URL-based servers (`url`, `serverUrl`, or a `typ
 
 ## Shared or isolated
 
-Every connected client drives the same browser, but each keeps its own choice of [session](/concepts/sessions). One agent calling `switch_session` doesn't move another.
+Every connected client drives the same browser, but each keeps its own choice of [session](/concepts/sessions). One agent calling `session("switch", ...)` doesn't move another.
 
 To keep clients fully apart, give each its own isolated session automatically:
 
