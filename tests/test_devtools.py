@@ -1,6 +1,6 @@
 """Tests for developer tools."""
 
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from fastmcp import FastMCP
@@ -149,6 +149,10 @@ class TestViewport:
 
         with patch("browsercontrol.tools.emulate.browser", mock_browser_manager):
             mock_browser_manager.page = mock_page
+
+            mock_page.is_closed = MagicMock(return_value=False)
+            mock_page.context.pages = [mock_page]
+            mock_browser_manager.session.emulation = {}
 
             tool = await mcp_server.get_tool("emulate")
             result = await tool.fn(width=1920, height=1080)

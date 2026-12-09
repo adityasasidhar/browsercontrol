@@ -1,5 +1,6 @@
 """Argument checks and dispatch of the merged tools (one tool per family, chosen by arguments)."""
 
+import json
 from collections.abc import Callable
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -8,6 +9,8 @@ import pytest
 from fastmcp import FastMCP
 from playwright.async_api import Error as PlaywrightError
 
+from browsercontrol.codegen import render_test
+from browsercontrol.emulation import apply_emulation
 from browsercontrol.tools.content import register_content_tools
 from browsercontrol.tools.devtools import register_devtools
 from browsercontrol.tools.emulate import register_emulation_tools
@@ -203,3 +206,84 @@ class TestOtherDispatchers:
         with patch("browsercontrol.tools.recording.config") as config:
             config.recordings_dir = tmp_path
             assert "No recordings" in await recording()
+
+
+class TestReviewFixes:
+    """Behaviour fixed after review of the merged tools."""
+
+    async def test_non_finite_numbers_stay_valid_json(self, use: Any, mock_page: MagicMock) -> None:
+        mock_page.evaluate = AsyncMock(
+            return_value={"score": float("nan"), "top": [float("inf"), -float("inf"), 1.5]}
+        )
+        run = await use(register_content_tools, "content", "run_javascript")
+        text, _ = await run(script="({score: NaN})")
+        body = text.removeprefix("Result: ").split("\n\n")[0]
+        assert json.loads(body) == {"score": "NaN", "top": ["Infinity", "-Infinity", 1.5]}
+        mock_page.evaluate = AsyncMock(return_value=float("nan"))
+        text, _ = await run(script="NaN")
+        assert text.startswith("Result: NaN\n")
+
+    async def test_errors_only_still_clears_the_console(
+        self, use: Any, mock_browser_manager: MagicMock
+    ) -> None:
+        logs = await use(register_devtools, "devtools", "get_console_logs")
+        assert (await logs(errors_only=True, clear=True)).startswith("Page Errors:")
+        mock_browser_manager.clear_console_logs.assert_called_once()
+
+    @pytest.mark.parametrize(
+        ("button", "count", "python", "typescript"),
+        [
+            ("left", 1, ".click()", ".click()"),
+            ("left", 2, ".dblclick()", ".dblclick()"),
+            ("left", 3, ".click(click_count=3)", ".click({ clickCount: 3 })"),
+            ("right", 1, '.click(button="right")', '.click({ button: "right" })'),
+            ("right", 2, '.dblclick(button="right")', '.dblclick({ button: "right" })'),
+        ],
+    )
+    def test_exported_clicks_keep_button_and_count(
+        self, button: str, count: int, python: str, typescript: str
+    ) -> None:
+        target = {"kind": "role", "role": "button", "name": "Go", "frames": []}
+        actions = [{"action": "click", "target": target, "button": button, "click_count": count}]
+        py = render_test(actions, "t")
+        compile(py, "generated.py", "exec")
+        assert f'get_by_role("button", name="Go", exact=True){python}' in py
+        assert f"exact: true }}){typescript}" in render_test(actions, "t", "typescript")
+
+    async def test_viewport_applies_to_every_tab_and_is_reported(
+        self, use: Any, mock_browser_manager: MagicMock, mock_page: MagicMock
+    ) -> None:
+        other = MagicMock()
+        other.is_closed = MagicMock(return_value=False)
+        other.set_viewport_size = AsyncMock()
+        mock_page.is_closed = MagicMock(return_value=False)
+        mock_page.set_viewport_size = AsyncMock()
+        mock_page.context.pages = [mock_page, other]
+        mock_browser_manager.session.emulation = {}
+        emulate = await use(register_emulation_tools, "emulate", "emulate")
+        await emulate(width=800, height=600)
+        size = {"width": 800, "height": 600}
+        mock_page.set_viewport_size.assert_awaited_once_with(size)
+        other.set_viewport_size.assert_awaited_once_with(size)
+        assert mock_browser_manager.session.emulation == {"viewport": size}
+        assert await emulate() == "Active emulation:\n  viewport: 800x600"
+
+    async def test_new_tabs_get_the_viewport_after_the_device(self) -> None:
+        page = MagicMock()
+        page.set_viewport_size = AsyncMock()
+        with patch("browsercontrol.emulation.apply_device", AsyncMock()) as device:
+            await apply_emulation(page, {"device": {"viewport": {}}, "viewport": {"width": 1}})
+        device.assert_awaited_once()
+        page.set_viewport_size.assert_awaited_once_with({"width": 1})
+
+    async def test_offline_is_reported(
+        self, use: Any, mock_browser_manager: MagicMock, mock_page: MagicMock
+    ) -> None:
+        mock_page.context.set_offline = AsyncMock()
+        mock_page.context.pages = []
+        mock_browser_manager.session.emulation = {}
+        emulate = await use(register_emulation_tools, "emulate", "emulate")
+        await emulate(network="offline")
+        assert await emulate() == "Active emulation:\n  offline: True"
+        await emulate(network="none")
+        assert await emulate() == "No emulation is active."

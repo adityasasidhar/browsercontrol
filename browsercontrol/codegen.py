@@ -321,12 +321,17 @@ def _step(action: dict[str, Any], lang: str, secrets: list[str]) -> list[str]:
         return [f"{'#' if py else '//'} {kind}: not replayable (element could not be described)"]
     if kind == "click":
         count, button = int(action.get("click_count", 1)), action.get("button", "left")
-        if count == 2:
-            return [f"{aw}{loc}.{'dblclick'}(){end}"]
+        opts: list[tuple[str, str]] = []
         if button != "left":
-            arg = f"button={_q(button)}" if py else f"{{ button: {_q(button)} }}"
-            return [f"{aw}{loc}.click({arg}){end}"]
-        return [f"{aw}{loc}.click(){end}"]
+            opts.append(("button", _q(button)))
+        method = "dblclick" if count == 2 else "click"
+        if count not in (1, 2):
+            opts.append(("click_count" if py else "clickCount", str(count)))
+        if py:
+            arg = ", ".join(f"{k}={v}" for k, v in opts)
+        else:
+            arg = "{ " + ", ".join(f"{k}: {v}" for k, v in opts) + " }" if opts else ""
+        return [f"{aw}{loc}.{method}({arg}){end}"]
     if kind == "fill":
         if target and target.get("password"):
             var = f"BC_SECRET_{len(secrets) + 1}"

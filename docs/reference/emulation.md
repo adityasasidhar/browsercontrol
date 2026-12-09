@@ -33,19 +33,19 @@ Returns text, or text and a fresh annotated screenshot, depending on the action 
 | `longitude` | `float \| None` | `None` | Fake location longitude in degrees, e.g. -0.1278 (with latitude) |
 | `accuracy` | `float` | `10.0` | Location accuracy radius in meters (default 10) |
 | `network` | `Literal["slow-3g", "fast-3g", "4g", "offline", "none"] \| None` | `None` | "slow-3g", "fast-3g", "4g", "offline", or "none" to remove throttling |
-| `reset` | `bool` | `False` | Undo all emulation (device, viewport size from the device, location, timezone, color scheme, throttling); use it alone |
+| `reset` | `bool` | `False` | Undo all emulation (device, viewport size, location, timezone, color scheme, throttling); use it alone |
 
-Set any combination of options in one call. Each one applies to every tab in the session, including tabs opened later, until you change it or reset. With no options, `emulate()` reports what is active.
+Set any combination of options in one call. Each one applies to every tab in the session, including tabs opened later, until you change it or reset. With no options, `emulate()` reports what is active: device, viewport size, color scheme, timezone, location, throttling, and offline mode.
 
 | Option | Does |
 | --- | --- |
 | `device` | Sets the device's screen size, user agent, and touch input, then reloads. `"none"` returns to the desktop viewport. Pixel ratio and the mobile layout viewport need a new context: use [`session("create", name, device=…)`](/reference/sessions#session) for a fully faithful device. |
-| `width`, `height` | Resizes the viewport immediately. Give both. |
+| `width`, `height` | Resizes the viewport of every tab, including tabs opened later. Give both. A later `device` replaces it with the device's size. |
 | `color_scheme` | Sets `prefers-color-scheme` to `dark`, `light`, or `no-preference`. |
 | `timezone` | IANA names such as `America/New_York` or `Asia/Tokyo`. `""` resets. |
 | `latitude`, `longitude`, `accuracy` | Reports a fake location to sites and grants them the geolocation permission. Give latitude and longitude together. |
 | `network` | `slow-3g`, `fast-3g`, `4g` (Chrome DevTools' presets), `offline`, or `none` to restore the network. |
-| `reset` | Undoes device, geolocation, timezone, color scheme, and throttling at once, and reloads. Use it alone. |
+| `reset` | Undoes device, viewport size, geolocation, timezone, color scheme, throttling, and offline mode at once, and reloads. Use it alone. |
 
 The result carries a screenshot when the page's look changes (`device`, `width`/`height`, `color_scheme`, `reset`); otherwise it is text only.
 

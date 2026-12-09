@@ -86,7 +86,7 @@ such as a canvas. `click(id, button="right")` opens a context menu and
 - **Settings stick until you undo them.** Mocks apply to every tab until
   `mock_route(remove=True)`. Emulation stays until `emulate(reset=True)`, and
   `emulate(network="none")` restores the network. `emulate()` with no options
-  says what is active.
+  lists every active setting, offline mode and viewport size included.
 - **The default session persists.** Cookies and logins survive restarts, so
   check whether you are already signed in before running a login flow.
 - **`screenshot(full_page=True)` is never annotated.** Use it to review layout,

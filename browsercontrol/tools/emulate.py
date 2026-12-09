@@ -53,6 +53,8 @@ def register_emulation_tools(mcp: FastMCP) -> None:
         else:
             descriptor = browser.device_descriptor(name)
             browser.session.emulation["device"] = descriptor
+        # A device brings its own screen size; an earlier explicit viewport no longer applies.
+        browser.session.emulation.pop("viewport", None)
 
         async def apply(page: Page) -> None:
             await emulation.apply_device(page, descriptor)
@@ -70,7 +72,13 @@ def register_emulation_tools(mcp: FastMCP) -> None:
             raise ValueError(
                 f"Invalid viewport {width}x{height}: width and height must be at least 1."
             )
-        await browser.page.set_viewport_size({"width": width, "height": height})
+        size = {"width": width, "height": height}
+        browser.session.emulation["viewport"] = size
+
+        async def apply(page: Page) -> None:
+            await page.set_viewport_size(size)  # type: ignore[arg-type]
+
+        await _each_tab(apply)
         return f"Viewport set to {width}x{height}"
 
     async def _geolocation(latitude: float, longitude: float, accuracy: float) -> str:
@@ -111,6 +119,10 @@ def register_emulation_tools(mcp: FastMCP) -> None:
             raise ValueError(f"network must be one of {', '.join(NETWORK_CHOICES)}")
         context = browser.page.context
         await context.set_offline(profile == "offline")
+        if profile == "offline":
+            browser.session.emulation["offline"] = True  # reported by emulate(); never replayed
+        else:
+            browser.session.emulation.pop("offline", None)
         speed = profile if profile in emulation.NETWORK_PROFILES else None
         if speed:
             browser.session.emulation["network"] = speed
@@ -151,6 +163,8 @@ def register_emulation_tools(mcp: FastMCP) -> None:
         for key, value in settings.items():
             if key == "device" and isinstance(value, dict):
                 value = value.get("user_agent", "custom device")[:60]
+            elif key == "viewport" and isinstance(value, dict):
+                value = f"{value['width']}x{value['height']}"
             lines.append(f"  {key}: {value}")
         return "\n".join(lines)
 
@@ -172,7 +186,7 @@ def register_emulation_tools(mcp: FastMCP) -> None:
 
         Set any of the options in one call; settings apply to every tab of the session
         and to tabs opened later, until changed or reset. With no options, it reports
-        the active emulation. Returns the screenshot when the page's look changes
+        the active emulation, offline mode and an explicit viewport size included. Returns the screenshot when the page's look changes
         (device, viewport, color scheme, reset).
 
         A device sets screen size, user agent, and touch input (the page reloads);
@@ -191,7 +205,7 @@ def register_emulation_tools(mcp: FastMCP) -> None:
             longitude: Fake location longitude in degrees, e.g. -0.1278 (with latitude)
             accuracy: Location accuracy radius in meters (default 10)
             network: "slow-3g", "fast-3g", "4g", "offline", or "none" to remove throttling
-            reset: Undo all emulation (device, viewport size from the device, location,
+            reset: Undo all emulation (device, viewport size, location,
                 timezone, color scheme, throttling); use it alone
         """
         others = (device, width, height, color_scheme, timezone, latitude, longitude, network)

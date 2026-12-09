@@ -508,7 +508,7 @@
       "signature": "run_javascript(script: str)",
       "returns": "text + screenshot",
       "summary": "Run JavaScript in the page and return its result (objects as JSON).",
-      "details": "The script is an expression or a function body's worth of statements; the value of the last expression is returned, and a promise is awaited. A JavaScript error is reported as text, not raised. Use it to read state, inspect variables, or change the page.",
+      "details": "The script is an expression, such as \"document.title\", or a function, such as \"() => { const n = 1; return n + 1; }\", which is called. A bare statement like \"return 1\" is not valid on its own: wrap it in a function. A returned promise is awaited. A JavaScript error is reported as text, not raised. Use it to read state, inspect variables, or change the page.",
       "params": [
         {
           "name": "script",
@@ -1087,7 +1087,7 @@
       "signature": "emulate(device: str | None = None, width: int | None = None, height: int | None = None, color_scheme: Literal['dark', 'light', 'no-preference'] | None = None, timezone: str | None = None, latitude: float | None = None, longitude: float | None = None, accuracy: float = 10.0, network: Literal['slow-3g', 'fast-3g', '4g', 'offline', 'none'] | None = None, reset: bool = False)",
       "returns": "text, or text + screenshot",
       "summary": "Emulate a device, screen size, color scheme, timezone, location, or slow network.",
-      "details": "Set any of the options in one call; settings apply to every tab of the session and to tabs opened later, until changed or reset. With no options, it reports the active emulation. Returns the screenshot when the page's look changes (device, viewport, color scheme, reset).\n\nA device sets screen size, user agent, and touch input (the page reloads); \"none\" goes back to the desktop. Pixel ratio and the mobile layout viewport need a new context: use session(action=\"create\", device=...) for a fully faithful device.",
+      "details": "Set any of the options in one call; settings apply to every tab of the session and to tabs opened later, until changed or reset. With no options, it reports the active emulation, offline mode and an explicit viewport size included. Returns the screenshot when the page's look changes (device, viewport, color scheme, reset).\n\nA device sets screen size, user agent, and touch input (the page reloads); \"none\" goes back to the desktop. Pixel ratio and the mobile layout viewport need a new context: use session(action=\"create\", device=...) for a fully faithful device.",
       "params": [
         {
           "name": "device",
@@ -1157,7 +1157,7 @@
           "type": "bool",
           "required": false,
           "default": false,
-          "description": "Undo all emulation (device, viewport size from the device, location,\ntimezone, color scheme, throttling); use it alone"
+          "description": "Undo all emulation (device, viewport size, location,\ntimezone, color scheme, throttling); use it alone"
         }
       ]
     },

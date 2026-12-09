@@ -9,7 +9,7 @@ description: Pull tables, links, and arbitrary fields out of a page as JSON with
 
 ```text
 → navigate("https://shop.test/keyboards")
-→ extract({"products": [{"_selector": ".product", "name": "h3", "price": ".price", "url": "a@href"}]})
+→ extract(schema={"products": [{"_selector": ".product", "name": "h3", "price": ".price", "url": "a@href"}]})
 ```
 
 Reading data off a screenshot is slow and error-prone. The extraction tools return structured text instead, with no screenshot.
@@ -39,9 +39,9 @@ Every link on the page, shadow DOM included, as `{text, href, visible}`, with ab
 Describe the shape you want, using CSS selectors as values:
 
 ```text
-→ extract({"title": "h1",
-           "products": [{"_selector": ".product",
-                         "name": "h3", "price": ".price", "url": "a@href"}]})
+→ extract(schema={"title": "h1",
+                  "products": [{"_selector": ".product",
+                                "name": "h3", "price": ".price", "url": "a@href"}]})
 {
   "title": "Keyboards",
   "products": [
@@ -68,7 +68,7 @@ Infinite feeds only render what's near the viewport. Scroll, extract, and repeat
 
 ```text
 → scroll("down", "page")
-→ extract({"posts": [{"_selector": "article", "title": "h2", "url": "a@href"}]})
+→ extract(schema={"posts": [{"_selector": "article", "title": "h2", "url": "a@href"}]})
 ```
 
 Duplicates across passes are yours to merge.

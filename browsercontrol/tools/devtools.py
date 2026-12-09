@@ -481,7 +481,10 @@ def register_devtools(mcp: FastMCP) -> None:
             errors_only: Only return uncaught JavaScript errors (with the first stack line)
         """
         if errors_only:
-            return await _get_page_errors()
+            errors = await _get_page_errors()
+            if clear:
+                browser.clear_console_logs()
+            return errors
         logs = await _get_console_logs(clear)
         return f"{logs}\n\n{await _get_page_errors()}"
 

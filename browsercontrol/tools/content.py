@@ -1,5 +1,6 @@
 import json
 import logging
+import math
 import re
 from pathlib import Path
 from typing import Any, Literal
@@ -39,17 +40,42 @@ def _pdf_file_name(file_name: str | None, title: str) -> str:
     return name
 
 
+def _js_number(value: float) -> str | float:
+    """NaN and the infinities as JS spells them (JSON has no literal for them)."""
+    if math.isnan(value):
+        return "NaN"
+    if math.isinf(value):
+        return "Infinity" if value > 0 else "-Infinity"
+    return value
+
+
+def _json_safe(value: Any) -> Any:
+    if isinstance(value, float):
+        return _js_number(value)
+    if isinstance(value, dict):
+        return {k: _json_safe(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_json_safe(v) for v in value]
+    return value
+
+
 def _format_js_value(value: Any) -> str:
-    """Show a JS result the way a console would: objects as JSON, null/undefined by name."""
+    """Show a JS result the way a console would: objects as JSON, null/undefined by name.
+
+    Non-finite numbers inside objects become the strings "NaN", "Infinity", and
+    "-Infinity", so the output stays valid JSON.
+    """
     if value is None:
         return "undefined"
     if isinstance(value, (dict, list)):
         try:
-            return json.dumps(value, indent=2, ensure_ascii=False)
+            return json.dumps(_json_safe(value), indent=2, ensure_ascii=False, allow_nan=False)
         except (TypeError, ValueError):
             return str(value)
     if isinstance(value, bool):
         return "true" if value else "false"
+    if isinstance(value, float):
+        return str(_js_number(value))
     return str(value)
 
 
@@ -190,10 +216,11 @@ def register_content_tools(mcp: FastMCP) -> None:
         """
         Run JavaScript in the page and return its result (objects as JSON).
 
-        The script is an expression or a function body's worth of statements; the
-        value of the last expression is returned, and a promise is awaited. A
-        JavaScript error is reported as text, not raised. Use it to read state,
-        inspect variables, or change the page.
+        The script is an expression, such as "document.title", or a function, such
+        as "() => { const n = 1; return n + 1; }", which is called. A bare statement
+        like "return 1" is not valid on its own: wrap it in a function. A returned
+        promise is awaited. A JavaScript error is reported as text, not raised. Use
+        it to read state, inspect variables, or change the page.
 
         Args:
             script: JavaScript code to run, e.g. "document.title" or "() => window.myApp.state"
