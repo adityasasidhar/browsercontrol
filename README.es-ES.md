@@ -36,10 +36,7 @@
 </p>
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/adityasasidhar/browsercontrol/main/assets/demo-dark.gif">
-    <img alt="Demo animada: aparecen recuadros numerados en una tienda, el agente escribe en el 5, hace clic en el 6, los números se rehacen en la página de resultados y hace clic en el 9 para añadir un producto al carrito, mientras una transcripción muestra cada llamada" src="https://raw.githubusercontent.com/adityasasidhar/browsercontrol/main/assets/demo-light.gif" width="720">
-  </picture>
+  <img alt="Grabación real en nationalrail.co.uk: el agente rechaza las cookies, abre el planificador de viajes, escribe Kings Cross y Edinburgh en campos numerados y elige cada estación de las sugerencias, desmarca una casilla de Booking.com y consulta horarios y precios, mientras una transcripción junto al navegador muestra cada llamada a BrowserControl" src="https://raw.githubusercontent.com/adityasasidhar/browsercontrol/main/assets/demo.webp" width="100%">
 </p>
 
 ## Instalación

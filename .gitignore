@@ -33,3 +33,7 @@ Thumbs.db
 
 # Internal hiring documents (not published)
 /internal/
+
+# README demo recording (assets/demo/record.py): trace and frames, regenerated on demand
+assets/demo/frames/
+assets/demo/frame-*.png
