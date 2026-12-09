@@ -16,6 +16,7 @@
   <a href="https://pepy.tech/projects/browsercontrol"><img src="https://static.pepy.tech/badge/browsercontrol" alt="Total downloads"></a>
   <a href="https://github.com/adityasasidhar/browsercontrol/blob/main/LICENSE"><img src="https://img.shields.io/github/license/adityasasidhar/browsercontrol" alt="MIT license"></a>
   <a href="https://glama.ai/mcp/servers/adityasasidhar/browsercontrol"><img src="https://glama.ai/mcp/servers/adityasasidhar/browsercontrol/badges/score.svg" alt="adityasasidhar/browsercontrol MCP server"></a>
+  <a href="https://serverdex.io/server/io-github-adityasasidhar-browsercontrol?utm_source=badge"><img src="https://serverdex.io/brand/badge.svg" alt="BrowserControl — listed on Serverdex"></a>
   <br>
   <a href="https://adityasasidhar.github.io/browsercontrol/"><img src="https://img.shields.io/badge/docs-read_the_guide-7c5cff?logo=readthedocs&logoColor=white" alt="Documentation"></a>
   <a href="https://adityasasidhar.github.io/browsercontrol/reference/"><img src="https://img.shields.io/badge/MCP-39_tools-7c5cff?logo=modelcontextprotocol&logoColor=white" alt="39 MCP tools"></a>
