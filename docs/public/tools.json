@@ -120,7 +120,7 @@
       "page": "interaction",
       "url": "/reference/interaction#click",
       "signature": "click(element_id: int | None = None, button: Literal['left', 'right', 'middle'] = 'left', count: Literal[1, 2, 3] = 1, x: int | None = None, y: int | None = None)",
-      "returns": "text + screenshot",
+      "returns": "text, or text + screenshot",
       "summary": "Click an element by the number shown in the screenshot, or click at x,y.",
       "details": "Use button=\"right\" for a context menu and count=2 to double-click. Pass x and y instead of element_id only when nothing usable is numbered (canvas, maps): they are measured on the latest viewport screenshot (not a full-page one), and mapped back to the page if screenshots are downscaled.",
       "params": [
@@ -212,7 +212,7 @@
       "page": "interaction",
       "url": "/reference/interaction#press_key",
       "signature": "press_key(key: str)",
-      "returns": "text + screenshot",
+      "returns": "text, or text + screenshot",
       "summary": "Press a keyboard key or key combination on the focused element.",
       "details": "",
       "params": [
@@ -231,7 +231,7 @@
       "page": "interaction",
       "url": "/reference/interaction#type_text",
       "signature": "type_text(element_id: int, text: str)",
-      "returns": "text + screenshot",
+      "returns": "text, or text + screenshot",
       "summary": "Type text into a text field by its ID number, replacing what it holds.",
       "details": "Works on text inputs, textareas, contenteditable regions, and widgets with role=textbox/searchbox/combobox. Checkboxes, buttons, dropdowns and file inputs are refused; use check_checkbox, click, select_option or upload_file.",
       "params": [
@@ -395,7 +395,7 @@
       "page": "forms",
       "url": "/reference/forms#check_checkbox",
       "signature": "check_checkbox(element_id: int, check: bool = True)",
-      "returns": "text + screenshot",
+      "returns": "text, or text + screenshot",
       "summary": "Check or uncheck a checkbox (or select a radio button) by element ID.",
       "details": "Idempotent: it sets the state rather than toggling. Works on inputs hidden under a styled replacement, but refuses one covered by a dialog or banner.",
       "params": [
@@ -421,7 +421,7 @@
       "page": "forms",
       "url": "/reference/forms#select_option",
       "signature": "select_option(element_id: int, option: str)",
-      "returns": "text + screenshot",
+      "returns": "text, or text + screenshot",
       "summary": "Select an option from a dropdown by element ID.",
       "details": "",
       "params": [

@@ -5,7 +5,9 @@ from fastmcp.utilities.types import Image
 
 from browsercontrol.browser import browser
 from browsercontrol.elements import ACTION_TIMEOUT_MS, ElementError
+from browsercontrol.firefox.attachment import ElementDisabledError, FirefoxAttachment
 from browsercontrol.pointer import track_pointer
+from browsercontrol.tools._firefox_mode import FIREFOX_NOTICES, firefox_call
 from browsercontrol.tools._summary import (
     disabled_result,
     element_error_result,
@@ -48,8 +50,58 @@ el => {
 def register_form_tools(mcp: FastMCP) -> None:
     """Register form tools with the MCP server."""
 
+    async def _ff_select(
+        firefox: FirefoxAttachment, element_id: int, option: str
+    ) -> tuple[str, Image]:
+        try:
+            try:
+                ref = await browser.resolve_ref(element_id)
+                logger.info(f"Selecting option '{option}' from element {element_id}")
+                label, value = await firefox.select(ref, option)
+            except ElementError as e:
+                return await element_error_result(browser, e)
+            except ElementDisabledError:
+                return await disabled_result(browser, element_id, "changed")
+            await browser.settle()
+            image, summary = await get_screenshot_with_summary(browser)
+            return (
+                f"Selected {label!r} from element {element_id} "
+                f"(value is now {value!r})\n\n{summary}",
+                image,
+            )
+        except FIREFOX_NOTICES:
+            raise
+        except Exception as e:
+            logger.error(f"Select option failed: {e}")
+            raise RuntimeError(f"Select option failed: {e}") from None
+
+    async def _ff_check(
+        firefox: FirefoxAttachment, element_id: int, check: bool
+    ) -> tuple[str, Image]:
+        try:
+            try:
+                ref = await browser.resolve_ref(element_id)
+                logger.info(f"{'Checking' if check else 'Unchecking'} element {element_id}")
+                is_checked = await firefox.check(ref, check)
+            except ElementError as e:
+                return await element_error_result(browser, e)
+            except ElementDisabledError:
+                return await disabled_result(browser, element_id, "changed")
+            await browser.settle()
+            image, summary = await get_screenshot_with_summary(browser)
+            action = "Checked" if check else "Unchecked"
+            return (
+                f"{action} element {element_id} (checked is now {is_checked})\n\n{summary}",
+                image,
+            )
+        except FIREFOX_NOTICES:
+            raise
+        except Exception as e:
+            logger.error(f"Check checkbox failed: {e}")
+            raise RuntimeError(f"Check checkbox failed: {e}") from None
+
     @mcp.tool()
-    async def select_option(element_id: int, option: str) -> tuple[str, Image]:
+    async def select_option(element_id: int, option: str) -> str | tuple[str, Image]:
         """
         Select an option from a dropdown by element ID.
 
@@ -57,6 +109,8 @@ def register_form_tools(mcp: FastMCP) -> None:
             element_id: The number label of the select element
             option: The value or visible text of the option to select
         """
+        if (firefox := browser.firefox) is not None:
+            return await firefox_call(_ff_select(firefox, element_id, option))
         try:
             await browser.ensure_started()
             try:
@@ -109,7 +163,7 @@ def register_form_tools(mcp: FastMCP) -> None:
             raise RuntimeError(f"Select option failed: {e}")
 
     @mcp.tool()
-    async def check_checkbox(element_id: int, check: bool = True) -> tuple[str, Image]:
+    async def check_checkbox(element_id: int, check: bool = True) -> str | tuple[str, Image]:
         """
         Check or uncheck a checkbox (or select a radio button) by element ID.
 
@@ -120,6 +174,8 @@ def register_form_tools(mcp: FastMCP) -> None:
             element_id: The number label of the checkbox
             check: True to check, False to uncheck
         """
+        if (firefox := browser.firefox) is not None:
+            return await firefox_call(_ff_check(firefox, element_id, check))
         try:
             await browser.ensure_started()
             try:

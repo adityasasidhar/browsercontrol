@@ -181,9 +181,11 @@ class FirefoxAttachment:
     async def press(self, key: str) -> bool:
         return bool((await self._call("press", {"key": key})).get("emulated"))
 
-    async def select(self, target: ElementRef, option: str) -> str:
+    async def select(self, target: ElementRef, option: str) -> tuple[str, str]:
+        """Select a dropdown option by value or visible text: the chosen (label, value)."""
         args = {"target": target.to_args(), "option": option}
-        return str((await self._call("select", args, target.element_id)).get("selected", option))
+        result = await self._call("select", args, target.element_id)
+        return str(result.get("label", option)), str(result.get("value", option))
 
     async def check(self, target: ElementRef, check: bool) -> bool:
         args = {"target": target.to_args(), "check": check}

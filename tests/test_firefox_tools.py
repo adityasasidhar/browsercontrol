@@ -1,5 +1,6 @@
 """The Firefox branches of the tools, against a stubbed attachment (``firefox_browser_manager``)."""
 
+import logging
 from collections.abc import Callable
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -9,14 +10,23 @@ from fastmcp import FastMCP
 
 from browsercontrol.config import config
 from browsercontrol.elements import StaleElementError
+from browsercontrol.firefox.attachment import ActResult
 from browsercontrol.firefox.messages import (
     ARIA_UNAVAILABLE,
     FULL_PAGE_UNAVAILABLE,
+    KEY_NOT_EMULATED,
+    NO_REACTION,
     RESTRICTED_PAGE,
     WAITING_FOR_TAB,
 )
-from browsercontrol.firefox.tab import FirefoxRestrictedError, NoSharedTabError
+from browsercontrol.firefox.tab import (
+    ElementDisabledError,
+    FirefoxRestrictedError,
+    NoSharedTabError,
+)
 from browsercontrol.tools.content import register_content_tools
+from browsercontrol.tools.forms import register_form_tools
+from browsercontrol.tools.interaction import register_interaction_tools
 from browsercontrol.tools.navigation import register_navigation_tools
 from browsercontrol.tools.search import _format_matches, register_search_tools
 from browsercontrol.tools.tabs import register_tab_tools
@@ -28,6 +38,11 @@ MODULES: dict[str, tuple[str, Callable[[FastMCP], None]]] = {
     "get_page_content": ("content", register_content_tools),
     "screenshot": ("content", register_content_tools),
     "tabs": ("tabs", register_tab_tools),
+    "click": ("interaction", register_interaction_tools),
+    "type_text": ("interaction", register_interaction_tools),
+    "press_key": ("interaction", register_interaction_tools),
+    "select_option": ("forms", register_form_tools),
+    "check_checkbox": ("forms", register_form_tools),
 }
 
 
@@ -54,7 +69,18 @@ def tool(firefox_browser_manager: MagicMock) -> Any:
 
 @pytest.fixture
 def fx(firefox_browser_manager: MagicMock) -> Any:
-    return firefox_browser_manager.firefox
+    firefox = firefox_browser_manager.firefox
+    reacted = ActResult(mutations=2, url_changed=False)
+    firefox.click.return_value = reacted
+    firefox.click_at.return_value = reacted
+    firefox.fill.return_value = "fill"
+    firefox.press.return_value = True
+    firefox.select.return_value = ("Blue", "b")
+    firefox.check.return_value = True
+    firefox_browser_manager.get_element_map.return_value = {
+        3: {"tag": "button", "text": "Save", "_ref": "g1f0-3"}
+    }
+    return firefox
 
 
 @pytest.mark.asyncio
@@ -289,3 +315,160 @@ async def test_no_shared_tab_during_screenshot_is_returned(
     firefox_browser_manager.screenshot_with_som.side_effect = NoSharedTabError()
     shot = await tool("screenshot")
     assert await shot() == WAITING_FOR_TAB
+
+
+@pytest.mark.asyncio
+async def test_click_in_firefox(tool: Any, fx: Any, firefox_browser_manager: MagicMock) -> None:
+    click = await tool("click")
+    text, _ = await click(3)
+    assert fx.click.await_args.args[1:] == ("left", 1)
+    assert fx.click.await_args.args[0] is firefox_browser_manager.resolve_ref.return_value
+    assert text.startswith("Clicked element 3 (button: Save)\n\n")
+    assert NO_REACTION not in text
+    firefox_browser_manager.settle.assert_awaited()
+
+
+@pytest.mark.asyncio
+async def test_right_and_double_click_in_firefox(tool: Any, fx: Any) -> None:
+    click = await tool("click")
+    assert (await click(3, button="right"))[0].startswith("Right-clicked element 3")
+    assert fx.click.await_args.args[1:] == ("right", 1)
+    assert (await click(3, count=2))[0].startswith("Double-clicked element 3")
+    assert fx.click.await_args.args[1:] == ("left", 2)
+
+
+@pytest.mark.asyncio
+async def test_click_at_maps_image_scale_in_firefox(
+    tool: Any, fx: Any, firefox_browser_manager: MagicMock
+) -> None:
+    firefox_browser_manager.image_scale = 0.5
+    click = await tool("click")
+    text, _ = await click(x=100, y=50)
+    fx.click_at.assert_awaited_once_with(200, 100, "left", 1)
+    assert text.startswith("Clicked at (100, 50)")
+
+
+@pytest.mark.asyncio
+async def test_click_disabled_in_firefox(tool: Any, fx: Any) -> None:
+    fx.click.side_effect = ElementDisabledError(3)
+    click = await tool("click")
+    text, _ = await click(3)
+    assert "element 3 is disabled, so it cannot be clicked" in text
+
+
+@pytest.mark.asyncio
+async def test_click_stale_in_firefox(tool: Any, firefox_browser_manager: MagicMock) -> None:
+    firefox_browser_manager.resolve_ref.side_effect = StaleElementError(3, "it moved")
+    click = await tool("click")
+    assert (await click(3))[0].startswith("Error: Element 3 is stale")
+
+
+@pytest.mark.asyncio
+async def test_click_no_reaction_note(tool: Any, fx: Any) -> None:
+    fx.click.return_value = ActResult(mutations=0, url_changed=False)
+    click = await tool("click")
+    text, _ = await click(3)
+    assert text.endswith(f"\n\n{NO_REACTION}")
+
+
+@pytest.mark.asyncio
+async def test_click_that_navigates_has_no_note(tool: Any, fx: Any) -> None:
+    fx.click.return_value = ActResult(mutations=0, url_changed=True)
+    click = await tool("click")
+    assert NO_REACTION not in (await click(3))[0]
+
+
+@pytest.mark.asyncio
+async def test_type_text_in_firefox(tool: Any, fx: Any, firefox_browser_manager: MagicMock) -> None:
+    type_text = await tool("type_text")
+    text, _ = await type_text(3, "hello")
+    fx.fill.assert_awaited_once_with(firefox_browser_manager.resolve_ref.return_value, "hello")
+    assert text.startswith("Typed 'hello' into element 3")
+
+
+@pytest.mark.asyncio
+async def test_type_text_non_field_refused_in_firefox(tool: Any, fx: Any) -> None:
+    fx.fill.return_value = "none"
+    type_text = await tool("type_text")
+    with pytest.raises(RuntimeError, match="is not a text field"):
+        await type_text(3, "hello")
+
+
+@pytest.mark.asyncio
+async def test_type_text_disabled_in_firefox(tool: Any, fx: Any) -> None:
+    fx.fill.side_effect = ElementDisabledError(3)
+    type_text = await tool("type_text")
+    assert "cannot be typed into" in (await type_text(3, "x"))[0]
+
+
+@pytest.mark.asyncio
+async def test_type_text_never_logs_text(
+    tool: Any, fx: Any, caplog: pytest.LogCaptureFixture
+) -> None:
+    type_text = await tool("type_text")
+    with caplog.at_level(logging.DEBUG):
+        await type_text(3, "hunter2")
+        fx.fill.side_effect = RuntimeError("boom")
+        with pytest.raises(RuntimeError):
+            await type_text(3, "hunter2")
+    assert "Typing into element 3" in caplog.text
+    assert "hunter2" not in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_press_key_in_firefox(tool: Any, fx: Any) -> None:
+    press = await tool("press_key")
+    text, _ = await press("Enter")
+    fx.press.assert_awaited_once_with("Enter")
+    assert text.startswith("Pressed key 'Enter'") and "cannot run" not in text
+
+
+@pytest.mark.asyncio
+async def test_press_key_not_emulated_note(tool: Any, fx: Any) -> None:
+    fx.press.return_value = False
+    press = await tool("press_key")
+    text, _ = await press("Control+T")
+    assert text.endswith(KEY_NOT_EMULATED.format(key="Control+T"))
+
+
+@pytest.mark.asyncio
+async def test_select_option_in_firefox(
+    tool: Any, fx: Any, firefox_browser_manager: MagicMock
+) -> None:
+    select = await tool("select_option")
+    text, _ = await select(3, "Blue")
+    fx.select.assert_awaited_once_with(firefox_browser_manager.resolve_ref.return_value, "Blue")
+    assert text.startswith("Selected 'Blue' from element 3 (value is now 'b')")
+
+
+@pytest.mark.asyncio
+async def test_select_option_failure_in_firefox(tool: Any, fx: Any) -> None:
+    fx.select.side_effect = RuntimeError("Element 3 has no option matching 'Red'.")
+    select = await tool("select_option")
+    with pytest.raises(RuntimeError, match="Select option failed: Element 3 has no option"):
+        await select(3, "Red")
+
+
+@pytest.mark.asyncio
+async def test_check_checkbox_in_firefox(tool: Any, fx: Any) -> None:
+    check = await tool("check_checkbox")
+    text, _ = await check(3)
+    fx.check.assert_awaited_once()
+    assert fx.check.await_args.args[1] is True
+    assert text.startswith("Checked element 3 (checked is now True)")
+
+
+@pytest.mark.asyncio
+async def test_check_checkbox_disabled_in_firefox(tool: Any, fx: Any) -> None:
+    fx.check.side_effect = ElementDisabledError(3)
+    check = await tool("check_checkbox")
+    assert "cannot be changed" in (await check(3, check=False))[0]
+
+
+@pytest.mark.asyncio
+async def test_no_shared_tab_on_click_is_returned(
+    tool: Any, firefox_browser_manager: MagicMock
+) -> None:
+    firefox_browser_manager.resolve_ref.side_effect = NoSharedTabError()
+    click = await tool("click")
+    assert await click(3) == WAITING_FOR_TAB
