@@ -692,28 +692,35 @@
       ]
     },
     {
-      "name": "connect_to_chrome",
+      "name": "connect",
       "category": "Sessions",
       "page": "sessions",
-      "url": "/reference/sessions#connect_to_chrome",
-      "signature": "connect_to_chrome(cdp_url: str = 'http://localhost:9222', disconnect: bool = False)",
-      "returns": "text + screenshot",
-      "summary": "Attach to your own running Chrome so the agent uses its logged-in sessions.",
-      "details": "Requires BrowserControl to run with the Chromium engine. The agent works in a new tab of that Chrome; tabs() reaches the others. Disconnecting never closes your Chrome. Isolated sessions created afterwards open as incognito-like contexts in it.",
+      "url": "/reference/sessions#connect",
+      "signature": "connect(browser: Literal['chrome', 'firefox'] = 'chrome', cdp_url: str = 'http://localhost:9222', disconnect: bool = False)",
+      "returns": "text, or text + screenshot",
+      "summary": "Attach to the user's own browser, so the agent works with their logged-in sessions.",
+      "details": "browser=\"chrome\": attach to a Chrome started with remote debugging (needs the Chromium engine). The agent works in a new tab; tabs() reaches the others. browser=\"firefox\": attach to the user's Firefox through the BrowserControl extension. The first time, the result shows a pairing code for the user to type into the extension. The agent then works in the tab the user shares; only navigate, scroll, find, click, type_text, press_key, select_option, check_checkbox, get_page_content, screenshot, tabs and set_response_mode work there, and clicks and typing are simulated, so some sites ignore them. Disconnecting never closes the user's browser.",
       "params": [
+        {
+          "name": "browser",
+          "type": "Literal['chrome', 'firefox']",
+          "required": false,
+          "default": "chrome",
+          "description": "\"chrome\" (over CDP) or \"firefox\" (through the extension)"
+        },
         {
           "name": "cdp_url",
           "type": "str",
           "required": false,
           "default": "http://localhost:9222",
-          "description": "Chrome's remote debugging endpoint (default http://localhost:9222)"
+          "description": "Chrome's remote debugging endpoint (default http://localhost:9222);\nonly for browser=\"chrome\""
         },
         {
           "name": "disconnect",
           "type": "bool",
           "required": false,
           "default": false,
-          "description": "Detach from the attached Chrome (leaving it open) and go back\nto the managed browser instead"
+          "description": "Detach from whichever browser is attached (leaving it open) and\ngo back to BrowserControl's own browser"
         }
       ]
     },

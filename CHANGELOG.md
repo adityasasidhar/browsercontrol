@@ -19,6 +19,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **Breaking:** connect_to_chrome is now connect(browser="chrome", cdp_url, disconnect).
 - **Breaking:** the server now has 39 tools instead of 80. Each family of related operations is
   one tool, chosen by its arguments, so agents get a shorter list to read and choose from. Old name
   → new call:
@@ -34,7 +35,8 @@ All notable changes to this project are documented here. The format follows
   | `extract_table(…)`, `extract_links(…)` | `extract(kind="table", …)`, `extract(kind="links", …)`; `extract(schema=…)` is unchanged |
   | `create_tab`, `switch_tab`, `close_tab`, `list_tabs` | `tabs(action="new" \| "switch" \| "close" \| "list", index, url)` |
   | `create_session`, `switch_session`, `list_sessions`, `close_session`, `save_auth_state`, `list_auth_states` | `session(action="create" \| "switch" \| "list" \| "close" \| "save_auth" \| "list_auth", …)` |
-  | `disconnect_chrome()` | `connect_to_chrome(disconnect=True)` |
+  | `connect_to_chrome(cdp_url)` | `connect(cdp_url=…)` |
+  | `disconnect_chrome()` | `connect(disconnect=True)` |
   | `get_page_errors()` | `get_console_logs()` (now includes uncaught errors), or `get_console_logs(errors_only=True)` |
   | `run_in_console(code)` | `run_javascript(script)`, which now returns objects as JSON and reports JavaScript errors as text |
   | `get_cookies`, `set_cookie`, `delete_cookie`, `clear_cookies` | `cookies(action="get" \| "set" \| "delete" \| "clear", …)` |

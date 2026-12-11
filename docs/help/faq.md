@@ -23,7 +23,7 @@ No, it drives Chromium or Chrome. It can [emulate phones and tablets](/recipes/r
 
 ## Can it see my everyday Chrome tabs?
 
-Only if you start Chrome with remote debugging and attach with `connect_to_chrome`. Even then it opens its own tab and doesn't touch yours unless asked. By default it uses a separate browser with its own profile.
+Only if you start Chrome with remote debugging and attach with `connect`. Even then it opens its own tab and doesn't touch yours unless asked. By default it uses a separate browser with its own profile.
 
 ## Why do numbers change after every action?
 

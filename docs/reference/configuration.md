@@ -240,7 +240,7 @@ BROWSER_ALLOWED_DOMAINS=example.com,localhost browsercontrol
 By default `javascript:`, `file:`, `data:`, and `chrome:` URLs (plus every `chrome-*:` and `moz-*:` scheme such as `chrome-extension:` and `moz-extension:`, Firefox's `jar:` (which reads files inside a local archive), `resource:`, `page-icon:`, `cached-favicon:`, `devtools:`, `view-source:`, `blob:`, `filesystem:`, and `about:` pages other than `about:blank`) are refused, whatever the allowlist. Set `true` to allow them. With `BROWSER_ALLOWED_DOMAINS` set, they are still refused unless they name an allowed host.
 
 ::: warning A guardrail, not a sandbox
-The policy checks the URLs the agent passes to navigation tools. It does not stop links the agent clicks, redirects a page performs, or JavaScript the agent runs from navigating elsewhere. `connect_to_chrome` takes a debugging address, not a page URL, and is not covered.
+The policy checks the URLs the agent passes to navigation tools. It does not stop links the agent clicks, redirects a page performs, or JavaScript the agent runs from navigating elsewhere. `connect` takes a debugging address, not a page URL, and is not covered.
 :::
 
 ### `BROWSER_ISOLATE_CLIENTS` {#browser_isolate_clients}

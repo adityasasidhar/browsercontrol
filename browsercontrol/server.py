@@ -151,8 +151,8 @@ Features:
   overrides and network speed throttling require Chromium.
 - Extraction: Tables, links, and schema-driven JSON.
 - Session Recording: Traces, snapshots, and export of the session as a Playwright test.
-- Sessions: Persistent logged-in profile, isolated sessions, or your own Chrome over CDP
-  with the Chromium engine.
+- Sessions: Persistent logged-in profile, isolated sessions, your own Chrome over CDP
+  (Chromium engine), or your own Firefox through the BrowserControl extension.
 - JS dialogs and downloads are handled automatically and reported in the next result.
 - Response modes: set_response_mode("text" | "diff" | "none") drops screenshots from
   results to save tokens; screenshot() always returns one.
@@ -205,7 +205,7 @@ Tab Management:
 
 Sessions:
 - session(action, name, device, url, auth_state) - action "list", "create", "switch", "close", "save_auth", or "list_auth"
-- connect_to_chrome(cdp_url, disconnect)
+- connect(browser, cdp_url, disconnect) - browser "chrome" (your Chrome over CDP) or "firefox" (the BrowserControl extension)
 
 Developer Tools:
 - get_console_logs(clear, errors_only) - includes uncaught page errors

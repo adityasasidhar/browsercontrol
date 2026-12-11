@@ -24,7 +24,7 @@ Only one process can use a profile at a time. To run two BrowserControl servers 
 Instead of launching its own browser, BrowserControl can attach to a Chrome you started with remote debugging, using the Chrome DevTools Protocol (CDP):
 
 ```text
-connect_to_chrome("http://localhost:9222")
+connect(cdp_url="http://localhost:9222")
 ```
 
 The agent opens a tab of its own rather than taking over yours. Disconnecting, or stopping the server, only detaches, and your Chrome keeps running. To attach at startup, set [`BROWSER_CDP_URL`](/reference/configuration#browser_cdp_url). The full walkthrough is in [Use your own Chrome](/recipes/your-chrome).

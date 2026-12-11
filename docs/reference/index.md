@@ -62,7 +62,7 @@ BrowserControl exposes 39 MCP tools. Related operations share one tool, chosen b
 | `set_response_mode(mode)` | Content | Choose how much each tool result shows, to save tokens. Applies to this session. |
 | `extract(kind, schema, element_id, index, output_format, contains, limit)` | Extraction | Extract structured data from the page: fields by selector, a table, or links. |
 | `tabs(action, index, url)` | Tabs | List, open, switch, or close tabs. |
-| `connect_to_chrome(cdp_url, disconnect)` | Sessions | Attach to your own running Chrome so the agent uses its logged-in sessions. |
+| `connect(browser, cdp_url, disconnect)` | Sessions | Attach to the user's own browser, so the agent works with their logged-in sessions. |
 | `session(action, name, device, url, auth_state)` | Sessions | Manage browser sessions: isolated contexts with their own cookies, storage, and tabs. |
 | `cookies(action, name, value, domain, path)` | DevTools | Read or change the session's cookies. |
 | `get_console_logs(clear, errors_only)` | DevTools | Get the browser console logs (errors, warnings, info, log) and uncaught page errors. |

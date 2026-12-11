@@ -1,6 +1,6 @@
 ---
 title: Sessions
-description: Attach to your own Chrome over CDP, and create, switch, list, and close isolated sessions.
+description: Attach to your own Chrome over CDP or your own Firefox, and create, switch, list, and close isolated sessions.
 ---
 
 # Sessions
@@ -9,25 +9,30 @@ Choose which browser and which context the agent works in. See [Sessions & profi
 
 | Tool | Does | Returns |
 | --- | --- | --- |
-| [`connect_to_chrome`](#connect_to_chrome) | Attach to your own running Chrome so the agent uses its logged-in sessions. | text + screenshot |
+| [`connect`](#connect) | Attach to the user's own browser, so the agent works with their logged-in sessions. | text + screenshot, or text |
 | [`session`](#session) | Manage browser sessions: isolated contexts with their own cookies, storage, and tabs. | text, or text + screenshot |
 
-## `connect_to_chrome` {#connect_to_chrome}
+## `connect` {#connect}
 
-Attach to your own running Chrome so the agent uses its logged-in sessions. Requires the Chromium engine.
+Attach to the user's own browser, so the agent works with their logged-in sessions.
 
 ```python
-connect_to_chrome(cdp_url: str = 'http://localhost:9222', disconnect: bool = False)
+connect(browser: Literal['chrome', 'firefox'] = 'chrome', cdp_url: str = 'http://localhost:9222', disconnect: bool = False)
 ```
 
-Returns text and a fresh annotated screenshot.
+Returns text and a fresh annotated screenshot. Firefox returns text only until a tab is shared.
 
 | Parameter | Type | Default | Description |
 | --- | --- | --- | --- |
-| `cdp_url` | `str` | `"http://localhost:9222"` | Chrome's remote debugging endpoint (default `http://localhost:9222`) |
-| `disconnect` | `bool` | `False` | Detach from the attached Chrome (leaving it open) and go back to the managed browser instead |
+| `browser` | `"chrome" \| "firefox"` | `"chrome"` | `"chrome"` (over CDP) or `"firefox"` (through the extension) |
+| `cdp_url` | `str` | `"http://localhost:9222"` | Chrome's remote debugging endpoint (default `http://localhost:9222`); only for `browser="chrome"` |
+| `disconnect` | `bool` | `False` | Detach from whichever browser is attached (leaving it open) and go back to BrowserControl's own browser |
 
-Attaches over the Chrome DevTools Protocol to a Chrome started with `--remote-debugging-port`. The agent works in a new tab of that Chrome; [`tabs`](/reference/tabs#tabs) reaches the others. `disconnect=True` detaches, leaving your Chrome open, and returns to the browser BrowserControl manages; it never closes your Chrome. To attach at startup, set [`BROWSER_CDP_URL`](/reference/configuration#browser_cdp_url).
+**Chrome.** Attaches over the Chrome DevTools Protocol to a Chrome started with `--remote-debugging-port`. Requires the Chromium engine. The agent works in a new tab of that Chrome; [`tabs`](/reference/tabs#tabs) reaches the others. To attach at startup, set [`BROWSER_CDP_URL`](/reference/configuration#browser_cdp_url).
+
+**Firefox.** Attaches to the user's Firefox through the BrowserControl extension, whatever `BROWSER_ENGINE` is. The first time, the result shows a pairing code for the user to type into the extension; after that, the agent works in the tab the user shares with **Share this tab**. Only the tools that work in Firefox are available while attached; the others return an error that lists them.
+
+`disconnect=True` detaches from either browser, leaving it open, and returns to the browser BrowserControl manages; it never closes your browser.
 
 ::: warning
 Chrome 136 and later ignore `--remote-debugging-port` on the default profile, so start Chrome with a separate `--user-data-dir`. See [Use your own Chrome](/recipes/your-chrome).

@@ -10,16 +10,16 @@ Let the agent work in your own Chrome, with the sites you're already signed in t
 > Connect to my Chrome and check whether my last order on shop.example.com has shipped.
 
 ::: tip Chromium engine only
-Attaching needs the default Chromium engine. If BrowserControl runs with `--browser firefox` or `BROWSER_ENGINE=firefox`, `connect_to_chrome` returns an error.
+Attaching needs the default Chromium engine. If BrowserControl runs with `--browser firefox` or `BROWSER_ENGINE=firefox`, `connect` returns an error.
 :::
 
 ```text
-→ connect_to_chrome("http://localhost:9222")
+→ connect(cdp_url="http://localhost:9222")
 → navigate("https://shop.example.com/orders")
 → find("Order #", role="link")
 → click(14)
 → get_page_content()
-→ connect_to_chrome(disconnect=True)
+→ connect(disconnect=True)
 ```
 
 <div class="steps">
@@ -57,7 +57,7 @@ Ask the agent to connect, or attach at startup so every session begins in your C
 ::: code-group
 
 ```text [From the agent]
-connect_to_chrome("http://localhost:9222")
+connect(cdp_url="http://localhost:9222")
 ```
 
 ```json [At startup]
@@ -83,7 +83,7 @@ Every tool works the same: numbered screenshots, `find`, `act`, extraction, netw
 ### Detach
 
 ```text
-→ connect_to_chrome(disconnect=True)
+→ connect(disconnect=True)
 ```
 
 This only detaches. Your Chrome and its tabs keep running, and BrowserControl goes back to its own browser. Stopping the server has the same effect.
