@@ -2,6 +2,7 @@ import asyncio
 import contextlib
 import logging
 import time
+from collections.abc import Hashable
 from contextvars import ContextVar
 from pathlib import Path
 from typing import Any
@@ -17,17 +18,12 @@ from playwright.async_api import (
 )
 
 from browsercontrol.config import config, redact_url
-from browsercontrol.elements import (
-    ElementError,
-    ElementMap,
-    StaleElementError,
-    collect_elements,
-    locate,
-)
+from browsercontrol.elements import ElementMap, collect_elements, locate
 from browsercontrol.installer import install_browser
-from browsercontrol.output import render, wants_image
+from browsercontrol.output import render
 from browsercontrol.pointer import HIDE_POINTER_STYLE
 from browsercontrol.session import Session, attach_page_listeners, network_quiet
+from browsercontrol.som import SetOfMarks, TabHandle
 from browsercontrol.stable_ids import IdRegistry
 
 logger = logging.getLogger(__name__)
@@ -62,6 +58,31 @@ def chrome_profile_dir() -> Path:
     return base.with_name(f"{base.name}-chrome")
 
 
+class PlaywrightTab:
+    """A Playwright page as a Set of Marks tab handle; the page itself is the key."""
+
+    def __init__(self, page: Page) -> None:
+        self._page = page
+
+    @property
+    def key(self) -> Hashable:
+        return self._page
+
+    @property
+    def url(self) -> str:
+        return self._page.url
+
+    def is_closed(self) -> bool:
+        return self._page.is_closed()
+
+    async def collect(self, generation: int) -> tuple[list[dict[str, Any]], str | None]:
+        return await collect_elements(self._page, generation)
+
+    async def capture(self) -> bytes:
+        # CSS pixels, like the element boxes and click(x=, y=), whatever the device scale factor.
+        return await self._page.screenshot(type="png", scale="css", style=HIDE_POINTER_STYLE)
+
+
 class BrowserManager:
     """Manages the browser lifecycle, its sessions, and access to pages."""
 
@@ -82,12 +103,16 @@ class BrowserManager:
         self._pending_names: set[str] = set()
         self._tasks: set[asyncio.Task[Any]] = set()
 
-        # Set of Marks state: one element map per tab, and a counter that makes
-        # each screenshot's data-bc-id values unique.
-        self._element_maps: dict[Page, ElementMap] = {}
-        self._som_generation = 0
-        # Stable ID assignments per tab (stable_ids.py).
-        self._id_registries: dict[Page, IdRegistry] = {}
+        # Set of Marks state: element maps and stable IDs per tab (som.py).
+        self._som = SetOfMarks()
+
+    @property
+    def _element_maps(self) -> dict[Hashable, ElementMap]:
+        return self._som.element_maps
+
+    @property
+    def _id_registries(self) -> dict[Hashable, IdRegistry]:
+        return self._som.registries
 
     # ----- sessions -------------------------------------------------------
 
@@ -232,8 +257,7 @@ class BrowserManager:
         self._bindings = {k: v for k, v in self._bindings.items() if v != name}
         if session.context is not None:
             for page in session.context.pages:
-                self._element_maps.pop(page, None)
-                self._id_registries.pop(page, None)
+                self._som.forget(page)
             with contextlib.suppress(Exception):
                 await session.context.close()
 
@@ -459,8 +483,7 @@ class BrowserManager:
 
         self._sessions = {DEFAULT_SESSION: Session(DEFAULT_SESSION)}
         self._bindings.clear()
-        self._element_maps.clear()
-        self._id_registries.clear()
+        self._som.clear()
 
     async def ensure_started(self) -> None:
         """Ensure browser is started, restart if needed."""
@@ -638,16 +661,20 @@ class BrowserManager:
 
     # ----- Set of Marks ---------------------------------------------------
 
+    @property
+    def tab(self) -> TabHandle:
+        """The active tab as a Set of Marks tab handle."""
+        return PlaywrightTab(self.page)
+
     def get_element_map(self) -> ElementMap:
         """Return the active tab's current element map."""
         if not self.is_started:
             return {}
-        return self._element_maps.get(self.page, {})
+        return self._som.element_map(self.tab)
 
     def shown_element_map(self) -> ElementMap:
         """Return the element map last shown to the agent with a screenshot or summary."""
-        registry = self._id_registries.get(self.page) if self.is_started else None
-        return (registry.shown or {}) if registry is not None else {}
+        return self._som.shown_map(self.tab) if self.is_started else {}
 
     async def resolve_element(self, element_id: int) -> Locator:
         """Resolve an element ID from the active tab's map to a verified, live locator.
@@ -658,50 +685,17 @@ class BrowserManager:
 
         Raises ElementNotFoundError or StaleElementError (both ElementError).
         """
-        registry = self._id_registries.get(self.page) if self.is_started else None
-        new_numbering = "the page changed and the new IDs have not been shown yet"
-        if registry is not None and registry.revision != registry.shown_revision:
-            raise StaleElementError(element_id, new_numbering)
-        try:
-            return await locate(element_id, self.get_element_map())
-        except ElementError:
-            if not self.is_started:
-                raise
-            refreshed = await self.refresh_element_map()
-            registry = self._registry(self.page)
-            if registry.revision != registry.shown_revision:
-                raise StaleElementError(element_id, new_numbering) from None
-            if element_id not in refreshed:
-                if 0 < element_id < registry.next_id:
-                    # An ID this tab handed out earlier: the element left.
-                    raise StaleElementError(
-                        element_id, "it is no longer on the page, or not in view"
-                    ) from None
-                raise
-        logger.debug(f"Element {element_id} re-resolved after the page changed")
-        return await locate(element_id, refreshed)
+        if not self.is_started:
+            return await locate(element_id, {})
+        return await self._som.resolve(self.tab, element_id, locate)
 
     async def get_interactive_elements(self) -> tuple[list[dict[str, Any]], str | None]:
         """Collect visible controls across all frames and return the main document token."""
-        self._som_generation += 1
-        return await collect_elements(self.page, self._som_generation)
-
-    def _registry(self, page: Page) -> IdRegistry:
-        self._id_registries = {p: r for p, r in self._id_registries.items() if not p.is_closed()}
-        return self._id_registries.setdefault(page, IdRegistry())
+        return await self.tab.collect(self._som.next_generation())
 
     async def refresh_element_map(self) -> ElementMap:
         """Re-collect the active tab's elements, keeping stable IDs, without a screenshot."""
-        page = self.page
-        elements, main_doc = await self.get_interactive_elements()
-        # Reading order (rows top to bottom, then left to right): new elements are
-        # numbered in it, and the element list reads like the page.
-        elements.sort(key=lambda e: (round(e["y"] / 10), e["x"]))
-        new_map = self._registry(page).assign(elements, page.url, main_doc)
-        # Maps are per tab, so IDs from one tab never resolve against another.
-        self._element_maps = {p: m for p, m in self._element_maps.items() if not p.is_closed()}
-        self._element_maps[page] = new_map
-        return new_map
+        return await self._som.refresh(self.tab)
 
     @property
     def response_mode(self) -> str:
@@ -734,43 +728,10 @@ class BrowserManager:
         Returns the encoded image (empty bytes when no image is due) and the
         active tab's new element map. ``force_image`` always takes the image.
         """
-        page = self.page
-        # Resolved once: a session switch during the awaits below must not get this scale.
-        session = self.session
-        registry = self._registry(page)
-        previous, previous_url = registry.shown, registry.url
-        new_map = await self.refresh_element_map()
-        revision = registry.revision
-        url = page.url
-        mode = "image" if force_image else self.response_mode
-        # After a renumbering (a new document) the old map says nothing about this one.
-        send = wants_image(
-            mode,
-            None if revision != registry.shown_revision else previous,
-            new_map,
-            previous_url,
-            url,
+        # The session is resolved now: a session switch during the capture must not get its scale.
+        return await self._som.capture(
+            self.tab, self.session, self.response_mode, force_image, render=render
         )
-        if not send:
-            registry.shown, registry.url = new_map, url
-            registry.shown_revision = revision
-            logger.debug(f"Collected {len(new_map)} elements without a screenshot ({mode})")
-            return b"", new_map
-
-        # CSS pixels, like the element boxes and click(x=, y=), whatever the device scale factor.
-        screenshot_bytes = await page.screenshot(type="png", scale="css", style=HIDE_POINTER_STYLE)
-        data, session.image_scale = render(
-            screenshot_bytes,
-            new_map,
-            image_format=config.image_format,
-            quality=config.image_quality,
-            max_width=config.image_max_width,
-        )
-        # Only now is this the diff baseline, so a failed capture is retried with an image.
-        registry.shown, registry.url = new_map, url
-        registry.shown_revision = revision
-        logger.debug(f"Captured screenshot with {len(new_map)} elements")
-        return data, new_map
 
 
 # Global browser manager instance
