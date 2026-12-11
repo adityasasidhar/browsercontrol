@@ -101,6 +101,13 @@ class TestInstallBrowser:
         with patch.object(installer.sys, "platform", "darwin"):
             assert "--with-deps" not in installer.manual_install_hint()
 
+    @pytest.mark.parametrize("engine", ["chromium", "firefox"])
+    def test_linux_hint_names_the_engine(self, engine):
+        """BROWSER_ENGINE may name the other engine, so the command must not rely on it."""
+        with patch.object(installer.sys, "platform", "linux"):
+            hint = installer.manual_install_hint(engine)
+        assert f"`browsercontrol --browser {engine} --install-browser --with-deps`" in hint
+
 
 class TestInstallBrowserFlag:
     @pytest.mark.parametrize("engine", ["chromium", "firefox"])

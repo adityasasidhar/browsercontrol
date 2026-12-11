@@ -30,10 +30,10 @@ def manual_install_hint(engine: str = "chromium") -> str:
     """The command a user can run themselves, with the Linux system-library variant."""
     hint = f"Install it yourself with: python -m playwright install {engine}"
     if sys.platform.startswith("linux"):
-        selection = " --browser firefox" if engine == "firefox" else ""
+        # Name the engine: without --browser the command follows BROWSER_ENGINE, which may differ.
         hint += (
             " (on Linux add --with-deps for the system libraries, which may need sudo, or run "
-            f"`browsercontrol{selection} --install-browser --with-deps`)"
+            f"`browsercontrol --browser {engine} --install-browser --with-deps`)"
         )
     if engine == "firefox":
         return f"{hint}. Or set BROWSER_EXECUTABLE_PATH to a Playwright-compatible Firefox build."
