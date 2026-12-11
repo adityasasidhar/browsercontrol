@@ -181,6 +181,7 @@ dependencies = [
     { name = "mcp-types" },
     { name = "pillow" },
     { name = "playwright" },
+    { name = "websockets" },
 ]
 
 [package.dev-dependencies]
@@ -202,6 +203,7 @@ requires-dist = [
     { name = "mcp-types", specifier = ">=2.3.0" },
     { name = "pillow", specifier = ">=13.0.0" },
     { name = "playwright", specifier = ">=1.49.0" },
+    { name = "websockets", specifier = ">=16.0" },
 ]
 
 [package.metadata.requires-dev]
