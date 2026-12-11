@@ -17,6 +17,7 @@ import { createConnection } from "./lib/connection.js";
 import { handleRequest } from "./lib/dispatch.js";
 import { createNetworkTracker } from "./lib/network.js";
 import { createPageCall } from "./lib/page-call.js";
+import { createPageOps } from "./lib/ops-page.js";
 import { createTabOps } from "./lib/ops-tabs.js";
 
 const api = globalThis.browser;
@@ -24,7 +25,7 @@ const DEFAULT_PORT = 9233;
 // An MV3 event page with an open WebSocket is suspended after ~30 s of no extension
 // API calls (spike, Firefox 162); calling one every 20 s keeps it alive while needed.
 const KEEPALIVE_MS = 20000;
-const PAGE_SCRIPTS = ["content/page-scripts.js"];
+const PAGE_SCRIPTS = ["content/page-scripts.js", "content/actions.js"];
 
 async function getPort() {
   const { port } = await api.storage.local.get("port");
@@ -45,7 +46,10 @@ async function setSecret(secret) {
 const agentTabs = createAgentTabs(api, (event) => connection.send({ type: "event", ...event }));
 const network = createNetworkTracker(api, (tabId) => agentTabs.has(tabId));
 const pageCall = createPageCall(api, PAGE_SCRIPTS);
-const ops = { ...createTabOps({ browserApi: api, agentTabs, pageCall, network }) };
+const ops = {
+  ...createTabOps({ browserApi: api, agentTabs, pageCall, network }),
+  ...createPageOps({ browserApi: api, pageCall }),
+};
 const tabUrl = async (tabId) => (await api.tabs.get(tabId)).url ?? "";
 
 const connection = createConnection({

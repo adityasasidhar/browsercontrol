@@ -1,0 +1,548 @@
+// BrowserControl's in-page actions, injected after page-scripts.js into agent tabs only.
+//
+// Every action re-checks its target the way the server's locate() does (gone, copied,
+// hidden, changed, moved), then simulates the input with DOM events. Firefox gives
+// extensions no trusted input, so pages see isTrusted === false; some ignore it.
+// Failures are returned as {__bcError: {kind, message}} so their kind survives the trip.
+
+(() => {
+  const REACT_MS = 150;
+  const MODIFIERS = ["Control", "Shift", "Alt", "Meta", "ControlOrMeta"];
+
+  class ActionError extends Error {
+    constructor(kind, message) {
+      super(message);
+      this.kind = kind;
+    }
+  }
+
+  const fail = (kind, message) => {
+    throw new ActionError(kind, message);
+  };
+  const KEY_CODES = {
+    Enter: 13, Tab: 9, Escape: 27, Backspace: 8, Delete: 46, " ": 32, Space: 32,
+    ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40,
+    Home: 36, End: 35, PageUp: 33, PageDown: 34,
+  };
+
+  // KeyboardEvent key, code and keyCode for a key name ("a", "Enter", "F5").
+  function keyFields(name) {
+    const key = name === "Space" ? " " : name;
+    if (/^[a-z]$/i.test(key)) return { key, code: `Key${key.toUpperCase()}`, keyCode: key.toUpperCase().charCodeAt(0) };
+    if (/^[0-9]$/.test(key)) return { key, code: `Digit${key}`, keyCode: key.charCodeAt(0) };
+    if (/^F([1-9]|1[0-2])$/.test(key)) return { key, code: key, keyCode: 111 + Number(key.slice(1)) };
+    const code = key === " " ? "Space" : key;
+    return { key, code, keyCode: KEY_CODES[name] ?? 0 };
+  }
+
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const bc = () => globalThis.__bc;
+
+  // ----- pure helpers (also tested in Node) ---------------------------------
+
+  // "Control+Shift+T" -> the key and its modifier flags. ControlOrMeta is Meta on macOS.
+  function parseKey(combo, isMac) {
+    const mods = [];
+    let rest = String(combo);
+    for (;;) {
+      const i = rest.indexOf("+");
+      if (i <= 0 || i === rest.length - 1) break;
+      const mod = rest.slice(0, i);
+      if (!MODIFIERS.includes(mod)) break;
+      mods.push(mod);
+      rest = rest.slice(i + 1);
+    }
+    const either = mods.includes("ControlOrMeta");
+    return {
+      key: rest,
+      ctrlKey: mods.includes("Control") || (either && !isMac),
+      shiftKey: mods.includes("Shift"),
+      altKey: mods.includes("Alt"),
+      metaKey: mods.includes("Meta") || (either && isMac),
+    };
+  }
+
+  // The browser action a key would run on the focused element, which BrowserControl
+  // performs itself after the key events. "none": the events are dispatched only.
+  function keyAction(combo, focused) {
+    const k = parseKey(combo, false);
+    const kind = focused?.kind ?? "other";
+    const textual = ["input", "textarea", "contenteditable"].includes(kind);
+    if (k.key === "Tab" && !k.ctrlKey && !k.metaKey && !k.altKey) {
+      return k.shiftKey ? "focusPrev" : "focusNext";
+    }
+    if (k.ctrlKey || k.metaKey || k.altKey || k.shiftKey) {
+      const onlyCommand = (k.ctrlKey || k.metaKey) && !k.altKey && !k.shiftKey;
+      return onlyCommand && k.key.toLowerCase() === "a" ? "selectAll" : "none";
+    }
+    if (k.key === "Enter") {
+      if (kind === "link" || kind === "button") return "activate";
+      return kind === "input" && focused.inForm ? "submit" : "none";
+    }
+    if (k.key === "Backspace") return textual ? "deleteBack" : "none";
+    if (k.key === "Delete") return textual ? "deleteForward" : "none";
+    return "none";
+  }
+
+  // ----- finding the target --------------------------------------------------
+
+  function deepQueryAll(selector, root = document) {
+    const found = [...root.querySelectorAll(selector)];
+    for (const el of root.querySelectorAll("*")) {
+      if (el.shadowRoot) found.push(...deepQueryAll(selector, el.shadowRoot));
+    }
+    return found;
+  }
+
+  function deepActiveElement(doc) {
+    let active = doc.activeElement;
+    while (active && active.shadowRoot && active.shadowRoot.activeElement) {
+      active = active.shadowRoot.activeElement;
+    }
+    return active;
+  }
+
+  const moved = (a, b) => a.some((v, i) => Math.abs(v - b[i]) > bc().moveTolerancePx);
+
+  // The same checks and reasons as the server's elements.locate().
+  async function locate(target) {
+    const found = deepQueryAll(`[data-bc-id="${CSS.escape(String(target.ref))}"]`);
+    if (found.length === 0) fail("stale", "it is no longer on the page");
+    if (found.length > 1) fail("stale", "the page copied it, so the ID is ambiguous");
+    const el = found[0];
+    const live = bc().locate(el);
+    if (live.rect[2] < 1 || live.rect[3] < 1) fail("stale", "it is no longer visible");
+    if (target.fp !== null && target.fp !== undefined && live.fp !== target.fp) {
+      fail("stale", "its content changed");
+    }
+    if (moved(target.local, live.rect)) {
+      // Still in motion is an animation, not a layout change: act on it.
+      let last = live.rect;
+      for (const delay of [bc().settleDelayMs, bc().confirmDelayMs]) {
+        await sleep(delay);
+        const again = bc().locate(el).rect;
+        if (moved(last, again) || !moved(target.local, again)) return el;
+        last = again;
+      }
+      fail("stale", "it moved");
+    }
+    return el;
+  }
+
+  const isDisabled = (el) =>
+    (typeof el.matches === "function" && el.matches(":disabled")) ||
+    Boolean(el.closest?.('[aria-disabled="true"]'));
+
+  function inView(el) {
+    const r = el.getBoundingClientRect();
+    return r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth;
+  }
+
+  function scrollIfNeeded(el) {
+    if (!inView(el)) el.scrollIntoView({ block: "center", inline: "nearest" });
+  }
+
+  function center(el) {
+    const r = el.getBoundingClientRect();
+    return [r.left + r.width / 2, r.top + r.height / 2];
+  }
+
+  function canScroll(el, axis, direction) {
+    const style = getComputedStyle(el);
+    const overflow = axis === "y" ? style.overflowY : style.overflowX;
+    if (!/(auto|scroll|overlay)/.test(overflow)) return false;
+    const [pos, size, view] = axis === "y"
+      ? [el.scrollTop, el.scrollHeight, el.clientHeight]
+      : [el.scrollLeft, el.scrollWidth, el.clientWidth];
+    if (size <= view + 1) return false;
+    return direction > 0 ? pos + view < size - 1 : pos > 0;
+  }
+
+  function scrollableAt(x, y, dirX, dirY) {
+    let el = document.elementFromPoint(x, y);
+    while (el && el !== document.body && el !== document.documentElement) {
+      if ((dirY && canScroll(el, "y", dirY)) || (dirX && canScroll(el, "x", dirX))) return el;
+      el = el.parentElement ?? (el.parentNode instanceof ShadowRoot ? el.parentNode.host : null);
+    }
+    return null;
+  }
+
+  // ----- simulated input -----------------------------------------------------
+
+  // Counts DOM mutations during an action and a short while after, and notices a
+  // navigation (the result is returned before the page unloads).
+  async function tracked(action) {
+    const before = location.href;
+    let mutations = 0;
+    let leaving = false;
+    let onLeave;
+    const left = new Promise((resolve) => {
+      onLeave = () => {
+        leaving = true;
+        resolve();
+      };
+    });
+    const observer = new MutationObserver((records) => {
+      mutations += records.length;
+    });
+    observer.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+    addEventListener("beforeunload", onLeave);
+    addEventListener("pagehide", onLeave);
+    try {
+      await action();
+      await Promise.race([sleep(REACT_MS), left]);
+    } finally {
+      observer.disconnect();
+      removeEventListener("beforeunload", onLeave);
+      removeEventListener("pagehide", onLeave);
+    }
+    return { mutations, urlChanged: leaving || location.href !== before };
+  }
+
+  function dispatchClicks(el, x, y, button, count) {
+    const code = { left: 0, middle: 1, right: 2 }[button] ?? 0;
+    const held = { left: 1, middle: 4, right: 2 }[button] ?? 1;
+    const base = {
+      bubbles: true, cancelable: true, composed: true, view: window,
+      clientX: x, clientY: y, button: code,
+    };
+    const pointer = { pointerId: 1, pointerType: "mouse", isPrimary: true };
+    for (let i = 1; i <= count; i++) {
+      el.dispatchEvent(new PointerEvent("pointerdown", { ...base, ...pointer, buttons: held, detail: i }));
+      el.dispatchEvent(new MouseEvent("mousedown", { ...base, buttons: held, detail: i }));
+      if (i === 1 && typeof el.focus === "function") el.focus({ preventScroll: true });
+      el.dispatchEvent(new PointerEvent("pointerup", { ...base, ...pointer, buttons: 0, detail: i }));
+      el.dispatchEvent(new MouseEvent("mouseup", { ...base, buttons: 0, detail: i }));
+      if (button === "left") el.dispatchEvent(new MouseEvent("click", { ...base, detail: i }));
+      else if (button === "middle") el.dispatchEvent(new MouseEvent("auxclick", { ...base, detail: i }));
+    }
+    if (button === "right") el.dispatchEvent(new MouseEvent("contextmenu", { ...base, buttons: 0, detail: 1 }));
+    if (button === "left" && count === 2) el.dispatchEvent(new MouseEvent("dblclick", { ...base, detail: 2 }));
+  }
+
+  function clickElement(el, button, count) {
+    scrollIfNeeded(el);
+    const [x, y] = center(el);
+    dispatchClicks(el, x, y, button, count);
+  }
+
+  function nativeSetter(el) {
+    const proto =
+      el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype
+        : el.tagName === "SELECT" ? HTMLSelectElement.prototype
+          : HTMLInputElement.prototype;
+    return Object.getOwnPropertyDescriptor(proto, "value").set;
+  }
+
+  function setValue(el, value, inputType) {
+    nativeSetter(el).call(el, value);
+    el.dispatchEvent(new InputEvent("input", { bubbles: true, composed: true, inputType, data: null }));
+  }
+
+  // Replace what a text field holds, as Playwright's fill() does.
+  function setText(el, text) {
+    el.focus({ preventScroll: true });
+    if (el.isContentEditable) {
+      const selection = el.ownerDocument.getSelection();
+      const range = el.ownerDocument.createRange();
+      range.selectNodeContents(el);
+      selection.removeAllRanges();
+      selection.addRange(range);
+      const inserted = text
+        ? el.ownerDocument.execCommand("insertText", false, text)
+        : el.ownerDocument.execCommand("delete", false);
+      if (!inserted) {
+        el.textContent = text;
+        el.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: text }));
+      }
+      return;
+    }
+    nativeSetter(el).call(el, text);
+    el.dispatchEvent(new InputEvent("input", { bubbles: true, composed: true, inputType: "insertText", data: text }));
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+
+  function describeFocus(el) {
+    if (!el) return { kind: "other" };
+    const tag = el.tagName;
+    const role = (el.getAttribute?.("role") || "").toLowerCase();
+    if (el.isContentEditable) return { kind: "contenteditable" };
+    if (tag === "TEXTAREA") return { kind: "textarea" };
+    if (tag === "A" && el.hasAttribute("href")) return { kind: "link" };
+    if (role === "link") return { kind: "link" };
+    if (tag === "BUTTON" || role === "button") return { kind: "button" };
+    if (tag === "INPUT") {
+      const type = (el.type || "text").toLowerCase();
+      if (["button", "submit", "reset", "image"].includes(type)) return { kind: "button" };
+      if (["checkbox", "radio", "file", "range", "color"].includes(type)) return { kind: "other" };
+      return { kind: "input", inForm: Boolean(el.form) };
+    }
+    return { kind: "other" };
+  }
+
+  function tabbables() {
+    const selector = "a[href], button, input, select, textarea, [tabindex], [contenteditable]";
+    return [...document.querySelectorAll(selector)].filter((el) => {
+      if (el.tabIndex < 0 || isDisabled(el)) return false;
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden";
+    });
+  }
+
+  function moveFocus(from, step) {
+    const list = tabbables();
+    const next = list[list.indexOf(from) + step] ?? (step > 0 ? list[0] : list.at(-1));
+    next?.focus();
+  }
+
+  function deleteChar(el, forward) {
+    if (el.isContentEditable) {
+      el.ownerDocument.execCommand(forward ? "forwardDelete" : "delete", false);
+      return;
+    }
+    const value = el.value ?? "";
+    let start;
+    let end;
+    try {
+      start = el.selectionStart;
+      end = el.selectionEnd;
+    } catch {
+      start = end = null;
+    }
+    if (start === null || end === null) {
+      start = end = value.length;
+    }
+    if (start === end) {
+      if (forward) end = Math.min(value.length, end + 1);
+      else start = Math.max(0, start - 1);
+    }
+    setValue(el, value.slice(0, start) + value.slice(end), forward ? "deleteContentForward" : "deleteContentBackward");
+    try {
+      el.setSelectionRange(start, start);
+    } catch {
+      // Some input types have no selection.
+    }
+  }
+
+  function runKeyAction(action, el) {
+    switch (action) {
+      case "submit": {
+        const form = el.form;
+        if (typeof form.requestSubmit === "function") form.requestSubmit();
+        else form.submit();
+        break;
+      }
+      case "activate":
+        el.click();
+        break;
+      case "focusNext":
+        moveFocus(el, 1);
+        break;
+      case "focusPrev":
+        moveFocus(el, -1);
+        break;
+      case "deleteBack":
+        deleteChar(el, false);
+        break;
+      case "deleteForward":
+        deleteChar(el, true);
+        break;
+      case "selectAll":
+        if (typeof el.select === "function" && ["INPUT", "TEXTAREA"].includes(el.tagName)) el.select();
+        else document.getSelection().selectAllChildren(el.isContentEditable ? el : document.body);
+        break;
+      default:
+        break;
+    }
+  }
+
+  const frameIdOf = (el) => {
+    try {
+      return globalThis.browser.runtime.getFrameId(el);
+    } catch {
+      return -1;
+    }
+  };
+
+  // ----- the actions ---------------------------------------------------------
+
+  const actions = {
+    keyAction,
+    parseKey,
+    keyFields,
+
+    // In the parent frame: map a child frame's boxes into this frame (FRAME_HIT_JS).
+    frameHit(childFrameId, boxes) {
+      const owner = deepQueryAll("iframe, frame").find((el) => frameIdOf(el) === childFrameId);
+      return owner ? bc().frameHit(owner, boxes) : null;
+    },
+
+    async verify(target) {
+      await locate(target);
+      return {};
+    },
+
+    async click(target, button, count) {
+      const el = await locate(target);
+      if (isDisabled(el)) fail("disabled", "the element is disabled");
+      return tracked(() => clickElement(el, button, count));
+    },
+
+    async clickAt(x, y, button, count) {
+      let el = document.elementFromPoint(x, y);
+      while (el && el.shadowRoot) {
+        const inner = el.shadowRoot.elementFromPoint(x, y);
+        if (!inner || inner === el) break;
+        el = inner;
+      }
+      if (!el) fail("failed", `There is nothing at (${Math.round(x)}, ${Math.round(y)}) on the page.`);
+      if (el.tagName === "IFRAME" || el.tagName === "FRAME") {
+        const childId = frameIdOf(el);
+        if (childId >= 0) {
+          const s = getComputedStyle(el);
+          const r = el.getBoundingClientRect();
+          const ox = r.left + el.clientLeft + parseFloat(s.paddingLeft || "0");
+          const oy = r.top + el.clientTop + parseFloat(s.paddingTop || "0");
+          return { descend: childId, x: x - ox, y: y - oy };
+        }
+      }
+      return tracked(() => dispatchClicks(el, x, y, button, count));
+    },
+
+    async fill(target, text) {
+      const el = await locate(target);
+      if (isDisabled(el)) fail("disabled", "the element is disabled");
+      const kind = bc().editKind(el);
+      if (kind === "none") return { kind, mutations: 0 };
+      const { mutations } = await tracked(() => {
+        if (kind === "fill") {
+          setText(el, text);
+          return;
+        }
+        // A widget that only declares a text role: focus it by clicking, then type.
+        clickElement(el, "left", 1);
+        if (!bc().focusIsEditable(el)) {
+          fail("failed", "Clicking the element did not focus a text field, so nothing was typed.");
+        }
+        setText(deepActiveElement(el.ownerDocument), text);
+      });
+      return { kind, mutations };
+    },
+
+    async press(combo) {
+      const focused = deepActiveElement(document);
+      if (focused && (focused.tagName === "IFRAME" || focused.tagName === "FRAME")) {
+        const childId = frameIdOf(focused);
+        if (childId >= 0) return { descend: childId };
+      }
+      const el = focused && focused !== document.documentElement ? focused : document.body;
+      const action = keyAction(combo, describeFocus(el));
+      const k = parseKey(combo, /^Mac/.test(navigator.platform));
+      const fields = keyFields(k.key);
+      const init = {
+        ...fields, which: fields.keyCode, bubbles: true, cancelable: true, composed: true,
+        ctrlKey: k.ctrlKey, shiftKey: k.shiftKey, altKey: k.altKey, metaKey: k.metaKey,
+      };
+      const { mutations } = await tracked(() => {
+        const allowed = el.dispatchEvent(new KeyboardEvent("keydown", init));
+        if (allowed) runKeyAction(action, el);
+        el.dispatchEvent(new KeyboardEvent("keyup", init));
+      });
+      return { emulated: action !== "none", mutations };
+    },
+
+    async select(target, option) {
+      const el = await locate(target);
+      if (isDisabled(el)) fail("disabled", "the element is disabled");
+      if (el.tagName !== "SELECT") {
+        fail("failed", `The element is a <${el.tagName.toLowerCase()}>, not a <select>. select_option only works on dropdowns.`);
+      }
+      const options = [...el.options].map((o) => ({ value: o.value, label: o.label || o.text }));
+      const match = options.find((o) => o.value === option || o.label === option);
+      if (!match) {
+        const available = options.map((o) => `'${o.label}' (value='${o.value}')`).join(", ");
+        fail("failed", `It has no option matching '${option}'. Available options: ${available || "(none)"}`);
+      }
+      el.focus({ preventScroll: true });
+      setValue(el, match.value, "insertReplacementText");
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+      return { label: match.label, value: el.value };
+    },
+
+    async check(target, checked) {
+      const el = await locate(target);
+      const type = el.tagName === "INPUT" ? (el.type || "").toLowerCase() : "";
+      if (type !== "checkbox" && type !== "radio") {
+        fail("failed", "The element is not a checkbox or radio button. check_checkbox only works on those inputs.");
+      }
+      if (!checked && type === "radio") {
+        fail("failed", "The element is a radio button, which cannot be unchecked. Select a different radio in the group instead.");
+      }
+      if (isDisabled(el)) fail("disabled", "the element is disabled");
+      scrollIfNeeded(el);
+      const hit = bc().checkHit(el);
+      if (hit === "covered") {
+        fail("failed", "The element is covered by another element (for example a dialog or banner). Close or dismiss it first.");
+      }
+      if (el.checked !== checked) {
+        // A hidden input under a styled replacement is clicked directly.
+        if (hit === "self") clickElement(el, "left", 1);
+        else el.click();
+      }
+      if (el.checked !== checked) {
+        fail("failed", `It did not change: checked is still ${el.checked}. The page may be preventing the change.`);
+      }
+      return { checked: el.checked };
+    },
+
+    // Like a mouse wheel over the middle of the viewport: the innermost box there that
+    // can scroll that way moves, else the page.
+    scroll({ dx = 0, dy = 0, edge = null }) {
+      const wantY = edge === "top" ? -1 : edge === "bottom" ? 1 : Math.sign(dy);
+      const box = scrollableAt(innerWidth / 2, innerHeight / 2, Math.sign(dx), wantY);
+      const target = box ?? document.scrollingElement ?? document.documentElement;
+      if (edge === "top") target.scrollTo({ top: 0, behavior: "instant" });
+      else if (edge === "bottom") target.scrollTo({ top: target.scrollHeight, behavior: "instant" });
+      else target.scrollBy({ left: dx, top: dy, behavior: "instant" });
+      return {};
+    },
+
+    async scrollIntoView(target) {
+      const el = await locate(target);
+      el.scrollIntoView({ block: "center", inline: "nearest" });
+      return {};
+    },
+
+    async readText(target) {
+      const el = await locate(target);
+      return { text: String(bc().readText(el) ?? "") };
+    },
+
+    html() {
+      const doctype = document.doctype ? new XMLSerializer().serializeToString(document.doctype) : "";
+      return { html: doctype + document.documentElement.outerHTML, title: document.title, url: location.href };
+    },
+
+    findReveal(tag, scroll) {
+      const el = deepQueryAll(`[data-bc-find="${CSS.escape(String(tag))}"]`)[0];
+      if (!el) fail("not_found", "the match is no longer on the page");
+      if (scroll) scrollIfNeeded(el);
+      return bc().ref(el);
+    },
+  };
+
+  // Every action reports failures as data, so the kind reaches the server intact.
+  const wrapped = {};
+  for (const [name, fn] of Object.entries(actions)) {
+    wrapped[name] = ["keyAction", "parseKey", "keyFields"].includes(name)
+      ? fn
+      : async (...args) => {
+        try {
+          return await fn(...args);
+        } catch (error) {
+          return { __bcError: { kind: error.kind ?? "failed", message: String(error.message ?? error) } };
+        }
+      };
+  }
+  globalThis.__bcActions = Object.freeze(wrapped);
+})();
