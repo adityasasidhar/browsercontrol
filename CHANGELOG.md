@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-11
+
 ### Added
 
 - Firefox as a second browser engine: set `BROWSER_ENGINE=firefox` or pass `--browser firefox`.
@@ -232,7 +234,8 @@ All notable changes to this project are documented here. The format follows
 - Form tool semantics, viewport validation and element labels.
 - Upgraded Pillow to 12.3.0 for security advisories.
 
-[Unreleased]: https://github.com/adityasasidhar/browsercontrol/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/adityasasidhar/browsercontrol/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/adityasasidhar/browsercontrol/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/adityasasidhar/browsercontrol/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/adityasasidhar/browsercontrol/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/adityasasidhar/browsercontrol/compare/v0.3.1...v0.4.0
