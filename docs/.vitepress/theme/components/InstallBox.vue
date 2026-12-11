@@ -16,14 +16,10 @@ const options: Option[] = [
     lines: [
       '/plugin marketplace add adityasasidhar/browsercontrol',
       '/plugin install browsercontrol@browsercontrol',
+      'or',
+      'claude mcp add --transport stdio browsercontrol -- uvx browsercontrol',
     ],
-    note: 'Installs the MCP server and the agent skill together.',
-  },
-  {
-    id: 'cli',
-    label: 'Claude CLI',
-    lines: ['claude mcp add --transport stdio browsercontrol -- uvx browsercontrol'],
-    note: 'Adds the MCP server only. Needs uv on your PATH.',
+    note: 'The plugin installs the MCP server and the agent skill together. The claude command adds the server only and needs uv on your PATH.',
   },
   {
     id: 'codex',
@@ -41,18 +37,6 @@ const options: Option[] = [
     note: 'Needs OpenCode 2.3.2 or later. Loads the MCP server and the agent skill.',
   },
   {
-    id: 'hermes',
-    label: 'Hermes',
-    lines: ['hermes mcp add browsercontrol --command uvx --args browsercontrol'],
-    note: 'Adds the MCP server only. Needs uv on your PATH.',
-  },
-  {
-    id: 'openclaw',
-    label: 'OpenClaw',
-    lines: ['openclaw mcp add browsercontrol --command uvx --arg browsercontrol'],
-    note: 'Adds the MCP server only. Needs uv on your PATH.',
-  },
-  {
     id: 'uvx',
     label: 'Any client',
     lines: ['uvx browsercontrol'],
@@ -67,8 +51,15 @@ const options: Option[] = [
 ]
 
 const active = ref(options[0].id)
-const copied = ref(false)
+const copied = ref(-1)
 const current = computed(() => options.find((o) => o.id === active.value)!)
+// A lone 'or' line splits an option into alternative commands; each gets its own copy button.
+const groups = computed(() =>
+  current.value.lines.reduce<string[][]>(
+    (acc, line) => (line === 'or' ? [...acc, []] : (acc[acc.length - 1].push(line), acc)),
+    [[]],
+  ),
+)
 const tabsEl = ref<HTMLElement>()
 const indicator = ref({ left: 0, top: 0, width: 0, height: 0 })
 
@@ -96,10 +87,10 @@ function onTabKey(e: KeyboardEvent) {
   if (next !== null) active.value = options[next].id
 }
 
-async function copy() {
-  await navigator.clipboard.writeText(current.value.lines.join('\n'))
-  copied.value = true
-  setTimeout(() => (copied.value = false), 1600)
+async function copy(index: number) {
+  await navigator.clipboard.writeText(groups.value[index].join('\n'))
+  copied.value = index
+  setTimeout(() => (copied.value = -1), 1600)
 }
 </script>
 
@@ -125,12 +116,19 @@ async function copy() {
     </div>
     <div :id="`${uid}-panel`" class="install-body" role="tabpanel" :aria-labelledby="`${uid}-tab-${active}`">
       <Transition name="install-swap" mode="out-in">
-        <pre :key="active"><code><span v-for="line in current.lines" :key="line" class="line"><span class="prompt">{{ line.startsWith('/') ? '›' : '$' }}</span>{{ line }}</span></code></pre>
+        <div :key="active">
+          <template v-for="(group, gi) in groups" :key="gi">
+            <div v-if="gi > 0" class="install-or" aria-hidden="true">or</div>
+            <div class="install-group">
+              <pre><code><span v-for="line in group" :key="line" class="line"><span class="prompt">{{ line.startsWith('/') ? '›' : '$' }}</span>{{ line }}</span></code></pre>
+              <button class="install-copy" :aria-label="copied === gi ? 'Copied' : groups.length > 1 ? `Copy command ${gi + 1}` : 'Copy command'" @click="copy(gi)">
+                <svg v-if="copied !== gi" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5 15V6a2 2 0 0 1 2-2h9" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+                <svg v-else viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+            </div>
+          </template>
+        </div>
       </Transition>
-      <button class="install-copy" :aria-label="copied ? 'Copied' : 'Copy command'" @click="copy">
-        <svg v-if="!copied" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5 15V6a2 2 0 0 1 2-2h9" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
-        <svg v-else viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      </button>
     </div>
     <p class="install-note">{{ current.note }}</p>
   </div>
@@ -182,12 +180,28 @@ async function copy() {
     transform 0.35s var(--bc-ease),
     width 0.35s var(--bc-ease);
 }
-.install-body {
+.install-group {
   position: relative;
   padding: 14px 48px 14px 16px;
   min-height: 74px;
   display: flex;
   align-items: center;
+}
+.install-or {
+  padding: 0 16px;
+  color: var(--vp-c-text-3);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.install-or::before,
+.install-or::after {
+  content: '';
+  flex: 1;
+  border-top: 1px dashed var(--bc-line);
 }
 pre {
   margin: 0;
@@ -202,7 +216,10 @@ code {
 }
 .line {
   display: block;
-  white-space: pre;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding-left: 1.6em;
+  text-indent: -1.6em;
 }
 .prompt {
   color: var(--bc-mark);

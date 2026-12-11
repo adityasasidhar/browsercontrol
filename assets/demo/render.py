@@ -24,9 +24,9 @@ from playwright.sync_api import sync_playwright
 HERE = Path(__file__).resolve().parent
 FRAMES = HERE / "frames"
 OUT = HERE.parent / "demo.webp"
-FPS = 12
-# Output size: frames are drawn at 1240x614 and scaled down, to stay under the repo's 1000 KB cap.
-SCALE = 0.8
+FPS = 10
+# Output size: frames are drawn at 860x794 and scaled down, to stay under the repo's 1000 KB cap.
+SCALE = 0.85
 
 
 def screencast() -> list[tuple[float, str]]:
@@ -129,19 +129,19 @@ def main() -> None:
     data = plan()
     with sync_playwright() as p:
         browser = p.chromium.launch()
-        page = browser.new_page(viewport={"width": 1240, "height": 614})
+        page = browser.new_page(viewport={"width": 860, "height": 794})
         page.goto((HERE / "demo.html").as_uri())
         end = page.evaluate("plan => setup(plan)", data)
         if single is not None:
             page.evaluate(f"render({single})")
             out = HERE / f"frame-{single}.png"
-            page.screenshot(path=str(out))
+            page.screenshot(path=str(out), omit_background=True)
             print(f"wrote {out} (loop is {end / 1000:.1f}s)")
             return
         frames = []
         for i in range(int(end * FPS / 1000)):
             page.evaluate(f"render({i * 1000 / FPS})")
-            frame = Image.open(io.BytesIO(page.screenshot())).convert("RGB")
+            frame = Image.open(io.BytesIO(page.screenshot(omit_background=True))).convert("RGBA")
             size = (round(frame.width * SCALE), round(frame.height * SCALE))
             frames.append(frame.resize(size, Image.Resampling.LANCZOS))
         browser.close()
@@ -151,11 +151,10 @@ def main() -> None:
         append_images=frames[1:],
         duration=1000 // FPS,
         loop=0,
-        quality=55,
+        quality=22,
+        alpha_quality=15,
         method=6,
-        minimize_size=True,
-        kmin=60,
-        kmax=120,
+        allow_mixed=False,
     )
     print(f"wrote {OUT} ({len(frames)} frames, {end / 1000:.1f}s, {OUT.stat().st_size // 1024} KB)")
 
