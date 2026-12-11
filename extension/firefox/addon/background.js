@@ -19,6 +19,7 @@ import { createNetworkTracker } from "./lib/network.js";
 import { createPageCall } from "./lib/page-call.js";
 import { createPageOps } from "./lib/ops-page.js";
 import { createTabOps } from "./lib/ops-tabs.js";
+import { isRestricted } from "./lib/restricted.js";
 
 const api = globalThis.browser;
 const DEFAULT_PORT = 9233;
@@ -104,11 +105,15 @@ async function onPopupMessage(msg) {
     case "connect":
       if (agentTabs.size > 0 || (await getSecret())) await connection.connect();
       break;
-    case "share":
+    case "share": {
+      if (!Number.isInteger(tabId)) throw new Error("There is no tab to share.");
+      const { url } = await api.tabs.get(tabId);
+      if (isRestricted(url)) throw new Error("Firefox doesn't let extensions use this page.");
       await agentTabs.share(tabId);
       updateKeepalive();
       await connection.connect();
       break;
+    }
     case "pair":
       await connection.connect(String(msg.code ?? "").replace(/\D/g, ""));
       break;

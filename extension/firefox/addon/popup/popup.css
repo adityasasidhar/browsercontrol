@@ -1,0 +1,112 @@
+:root {
+  color-scheme: light dark;
+  --fg: #1f2937;
+  --muted: #6b7280;
+  --bg: #ffffff;
+  --accent: #dc2626;
+  --border: #d1d5db;
+  --error: #b91c1c;
+  --warning: #92400e;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fg: #f3f4f6;
+    --muted: #9ca3af;
+    --bg: #1f2937;
+    --border: #4b5563;
+    --error: #fca5a5;
+    --warning: #fcd34d;
+  }
+}
+
+body {
+  width: 320px;
+  margin: 0;
+  padding: 14px 16px;
+  font: 13px/1.45 system-ui, sans-serif;
+  color: var(--fg);
+  background: var(--bg);
+}
+
+header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+h1 {
+  margin: 0;
+  font-size: 15px;
+}
+
+#message {
+  margin: 10px 0;
+  color: var(--muted);
+}
+
+#message[data-tone="error"] {
+  color: var(--error);
+}
+
+#message[data-tone="warning"] {
+  color: var(--warning);
+}
+
+form {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0;
+}
+
+input {
+  font: inherit;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+}
+
+#code {
+  font-size: 18px;
+  letter-spacing: 0.2em;
+  text-align: center;
+}
+
+#buttons {
+  display: grid;
+  gap: 8px;
+}
+
+button {
+  font: inherit;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+button.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+details {
+  margin-top: 12px;
+  color: var(--muted);
+}
+
+#port-form {
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+}
