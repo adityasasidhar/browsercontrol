@@ -2,7 +2,7 @@
 
 import tempfile
 from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, create_autospec, patch
 
 import pytest
 
@@ -154,6 +154,9 @@ def mock_browser_manager(mock_page, mock_context, mock_browser):
         mock_mgr._context = mock_context
         mock_mgr._page = mock_page
         mock_mgr.page = mock_page
+        # Not attached to Firefox: a MagicMock attribute would be truthy.
+        mock_mgr.firefox = None
+        mock_mgr.current_url = mock_page.url
         mock_mgr.ensure_started = AsyncMock()
         mock_mgr.start = AsyncMock()
         mock_mgr.stop = AsyncMock()
@@ -176,3 +179,15 @@ def mock_browser_manager(mock_page, mock_context, mock_browser):
         mock_mgr.image_scale = 1.0
         mock_mgr.encode_screenshot = MagicMock(side_effect=lambda data, track_scale=True: data)
         yield mock_mgr
+
+
+@pytest.fixture
+def firefox_browser_manager(mock_browser_manager):
+    """``mock_browser_manager`` attached to Firefox, with one element resolving to tab 7."""
+    from browsercontrol.firefox.attachment import ElementRef, FirefoxAttachment
+
+    mock_browser_manager.firefox = create_autospec(FirefoxAttachment, instance=True)
+    mock_browser_manager.resolve_ref = AsyncMock(
+        return_value=ElementRef(3, 7, 0, "g1f0-3", None, (0, 0, 10, 10))
+    )
+    return mock_browser_manager

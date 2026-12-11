@@ -25,6 +25,7 @@ from browsercontrol.tools import (
     register_tab_tools,
     register_waiting_tools,
 )
+from browsercontrol.tools._firefox_mode import FirefoxModeMiddleware
 from browsercontrol.tools._summary import ImageOmissionMiddleware
 
 # Configure logging
@@ -235,6 +236,8 @@ browser://downloads, browser://actions, browser://sessions."""
 # Create the MCP server; the instructions are filtered once the toolsets are registered.
 mcp = FastMCP("BrowserControl", instructions=INSTRUCTIONS, lifespan=lifespan)
 
+# While attached to Firefox, only the Firefox-capable tools run.
+mcp.add_middleware(FirefoxModeMiddleware())
 # Each tool call and resource read runs in the calling client's session.
 mcp.add_middleware(SessionBindingMiddleware())
 # Results whose response mode skipped the screenshot leave out the image.

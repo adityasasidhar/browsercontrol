@@ -19,6 +19,7 @@ from playwright.async_api import (
 
 from browsercontrol.config import config, redact_url
 from browsercontrol.elements import ElementMap, collect_elements, locate
+from browsercontrol.firefox.mode import FirefoxMode, FirefoxModeError
 from browsercontrol.installer import install_browser
 from browsercontrol.output import render
 from browsercontrol.pointer import HIDE_POINTER_STYLE
@@ -83,7 +84,7 @@ class PlaywrightTab:
         return await self._page.screenshot(type="png", scale="css", style=HIDE_POINTER_STYLE)
 
 
-class BrowserManager:
+class BrowserManager(FirefoxMode):
     """Manages the browser lifecycle, its sessions, and access to pages."""
 
     def __init__(self) -> None:
@@ -105,6 +106,8 @@ class BrowserManager:
 
         # Set of Marks state: element maps and stable IDs per tab (som.py).
         self._som = SetOfMarks()
+        # Set while attached to the user's Firefox through the extension (firefox/mode.py).
+        self.firefox = None
 
     @property
     def _element_maps(self) -> dict[Hashable, ElementMap]:
@@ -276,7 +279,7 @@ class BrowserManager:
 
     async def ensure_client_session(self, client: str) -> None:
         """With BROWSER_ISOLATE_CLIENTS, give each new MCP client its own isolated session."""
-        if not config.isolate_clients or not client or client in self._bindings:
+        if self.firefox or not config.isolate_clients or not client or client in self._bindings:
             return
         async with self._client_session_lock:
             if client in self._bindings:  # another call from this client got here first
@@ -455,6 +458,7 @@ class BrowserManager:
         """Stop the browser. An attached Chrome is only disconnected from, never closed."""
         logger.info("Stopping browser")
         self._started = False
+        await self.disconnect_firefox()
 
         for session in self._sessions.values():
             if session.context is None:
@@ -486,8 +490,8 @@ class BrowserManager:
         self._som.clear()
 
     async def ensure_started(self) -> None:
-        """Ensure browser is started, restart if needed."""
-        if not self.is_started:
+        """Ensure browser is started, restart if needed. Attached to Firefox, there is none."""
+        if not self.is_started and self.firefox is None:
             logger.info("Browser not started, starting now")
             await self.start()
 
@@ -502,6 +506,8 @@ class BrowserManager:
     @property
     def page(self) -> Page:
         """Get the current active page."""
+        if self.firefox is not None:
+            raise FirefoxModeError()
         if not self.is_started:
             raise RuntimeError("Browser not started. Call start() first.")
 
@@ -595,7 +601,9 @@ class BrowserManager:
         self._page_errors.clear()
 
     def drain_notices(self) -> list[str]:
-        """Dialog and download messages not yet shown to the agent."""
+        """Dialog, download and Firefox tab messages not yet shown to the agent."""
+        if self.firefox is not None:
+            self.sync_firefox(self.firefox)
         return self.session.drain_notices()
 
     def mark_call_started(self) -> None:
@@ -641,6 +649,8 @@ class BrowserManager:
         their data arrives are captured complete instead of half drawn.
         """
         budget_ms = timeout_ms if timeout_ms is not None else config.settle_timeout_ms
+        if self.firefox is not None:
+            return await self.firefox.settle(budget_ms)
         loop = asyncio.get_running_loop()
         deadline = loop.time() + budget_ms / 1000
         page = self.page
@@ -664,17 +674,23 @@ class BrowserManager:
     @property
     def tab(self) -> TabHandle:
         """The active tab as a Set of Marks tab handle."""
+        if self.firefox is not None:
+            return self.sync_firefox(self.firefox).active_tab()
         return PlaywrightTab(self.page)
+
+    @property
+    def _has_tab(self) -> bool:
+        return self.is_started or (self.firefox is not None and self.firefox.has_tab)
 
     def get_element_map(self) -> ElementMap:
         """Return the active tab's current element map."""
-        if not self.is_started:
+        if not self._has_tab:
             return {}
         return self._som.element_map(self.tab)
 
     def shown_element_map(self) -> ElementMap:
         """Return the element map last shown to the agent with a screenshot or summary."""
-        return self._som.shown_map(self.tab) if self.is_started else {}
+        return self._som.shown_map(self.tab) if self._has_tab else {}
 
     async def resolve_element(self, element_id: int) -> Locator:
         """Resolve an element ID from the active tab's map to a verified, live locator.

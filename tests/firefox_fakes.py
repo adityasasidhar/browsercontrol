@@ -2,6 +2,7 @@
 
 import copy
 from collections.abc import Callable
+from types import SimpleNamespace
 from typing import Any
 
 Answer = dict[str, Any] | Exception | Callable[[dict[str, Any]], dict[str, Any]]
@@ -15,6 +16,7 @@ class FakeBridge:
         self.calls: list[tuple[str, dict[str, Any]]] = []
         self.connected = True
         self.port = 9233
+        self.pairing = SimpleNamespace(is_paired=True, new_code=lambda: "123456")
         self._events: list[dict[str, Any]] = []
 
     async def request(
