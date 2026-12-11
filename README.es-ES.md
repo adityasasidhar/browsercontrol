@@ -139,7 +139,9 @@ Consulta [las 80 herramientas](https://adityasasidhar.github.io/browsercontrol/r
 }
 ```
 
-**Usar tu propio Chrome.** Abre Chrome con `--remote-debugging-port=9222` y pídele al agente que se conecte. Abre su propia pestaña y no toca las tuyas. [Cómo configurarlo](https://adityasasidhar.github.io/browsercontrol/recipes/your-chrome).
+**Usar Firefox.** Añade `"BROWSER_ENGINE": "firefox"` al `env` de tu servidor MCP, o inícialo con `uvx browsercontrol --browser firefox`. BrowserControl descarga el Firefox de Playwright la primera vez y guarda su perfil en `~/.browsercontrol/user_data-firefox`. Chromium es el predeterminado.
+
+**Usar tu propio Chrome.** Con el motor Chromium predeterminado (no con Firefox), abre Chrome con `--remote-debugging-port=9222` y pídele al agente que se conecte. Abre su propia pestaña y no toca las tuyas. [Cómo configurarlo](https://adityasasidhar.github.io/browsercontrol/recipes/your-chrome).
 
 **Compartir un navegador entre clientes.** Ejecútalo como servidor HTTP y apunta tus clientes a `http://127.0.0.1:8000/mcp`:
 
@@ -165,7 +167,7 @@ Todos los ajustes están en [Configuración](https://adityasasidhar.github.io/br
 ## Conviene saber
 
 - **Se ejecuta en local.** El navegador corre en tu equipo. Nada pasa por un servidor de BrowserControl.
-- **Las sesiones se conservan.** El perfil del navegador está en `~/.browsercontrol/user_data`, así que los sitios donde inicias sesión siguen con la sesión abierta entre usos.
+- **Las sesiones se conservan.** Los perfiles están en `~/.browsercontrol/user_data` (Chromium) y `~/.browsercontrol/user_data-firefox` (Firefox), así que los sitios donde inicias sesión siguen con la sesión abierta entre usos.
 - **Está pensado para modelos con visión.** Cada acción devuelve una imagen. Eso le da al agente la imagen completa, pero gasta más tokens que las herramientas solo de texto. Mira [cómo se compara](https://adityasasidhar.github.io/browsercontrol/concepts/comparison) con otros enfoques.
 - **El modo HTTP no tiene autenticación salvo que definas `BROWSER_AUTH_TOKEN`.** Mantenlo en `127.0.0.1` salvo que definas un token o pongas algo delante.
 - **¿Algo no funciona?** Revisa la [solución de problemas](https://adityasasidhar.github.io/browsercontrol/help/troubleshooting) o [abre un issue](https://github.com/adityasasidhar/browsercontrol/issues).

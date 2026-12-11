@@ -146,7 +146,7 @@ See [all 39 tools](https://adityasasidhar.github.io/browsercontrol/reference/), 
 
 **Use Firefox.** Add `"BROWSER_ENGINE": "firefox"` to your MCP server's `env`, or launch with `uvx browsercontrol --browser firefox`. BrowserControl downloads Playwright's Firefox on first use and keeps its profile in `~/.browsercontrol/user_data-firefox`. Chromium is the default.
 
-**Use your own Chrome.** Start Chrome with `--remote-debugging-port=9222`, then ask the agent to connect to it. It opens its own tab and leaves yours alone. [How to set it up](https://adityasasidhar.github.io/browsercontrol/recipes/your-chrome).
+**Use your own Chrome.** With the default Chromium engine (not Firefox), start Chrome with `--remote-debugging-port=9222`, then ask the agent to connect to it. It opens its own tab and leaves yours alone. [How to set it up](https://adityasasidhar.github.io/browsercontrol/recipes/your-chrome).
 
 **Share one browser between clients.** Run it as an HTTP server, and point your clients at `http://127.0.0.1:8000/mcp`:
 
