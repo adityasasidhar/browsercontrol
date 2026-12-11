@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Firefox as a second browser engine: set `BROWSER_ENGINE=firefox` or pass `--browser firefox`.
+  Chromium stays the default. Firefox keeps its own profile in
+  `~/.browsercontrol/user_data-firefox`, and `--install-browser`, `make browsers`, and the
+  Dockerfile (`--build-arg BROWSER_ENGINE=firefox`) install the selected engine. Attaching over
+  CDP, unpacked extensions, `save_pdf`, and changing the device, timezone, or network speed with
+  `emulate` require Chromium and return an error on Firefox. Devices given to
+  `session(action="create")` work there without the mobile layout viewport. `localhost` skips the
+  system proxy on Firefox, as it already does on Chromium.
+
 ### Changed
 
 - **Breaking:** the server now has 39 tools instead of 80. Each family of related operations is
@@ -34,6 +45,10 @@ All notable changes to this project are documented here. The format follows
 
   Viewport resizing moved from the `devtools` toolset to `emulation`. The `act` step names, the
   `browser://` resources, and `export_test` output are unchanged.
+
+- The navigation policy also blocks every `chrome-*` and `moz-*` scheme, plus Firefox's `jar:`
+  (which reads files inside a local archive), `page-icon:`, and `cached-favicon:`, unless
+  `BROWSER_ALLOW_UNSAFE_SCHEMES=true`.
 
 ## [0.5.1] - 2026-12-08
 
