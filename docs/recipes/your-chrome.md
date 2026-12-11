@@ -9,6 +9,10 @@ Let the agent work in your own Chrome, with the sites you're already signed in t
 
 > Connect to my Chrome and check whether my last order on shop.example.com has shipped.
 
+::: tip Chromium engine only
+Attaching needs the default Chromium engine. If BrowserControl runs with `--browser firefox` or `BROWSER_ENGINE=firefox`, `connect_to_chrome` returns an error.
+:::
+
 ```text
 → connect_to_chrome("http://localhost:9222")
 → navigate("https://shop.example.com/orders")

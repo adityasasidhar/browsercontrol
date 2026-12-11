@@ -5,7 +5,8 @@ Usage:
     browsercontrol                                   # stdio (default)
     browsercontrol --transport http --port 8000      # Streamable HTTP at /mcp
     python -m browsercontrol --transport http
-    browsercontrol --install-browser [--with-deps]   # download Chromium now, then exit
+    browsercontrol --browser firefox                 # launch Firefox
+    browsercontrol --install-browser [--with-deps]   # download the selected browser and exit
 """
 
 import argparse
@@ -13,7 +14,7 @@ import ipaddress
 import logging
 
 from browsercontrol.auth import auth_middleware
-from browsercontrol.config import config
+from browsercontrol.config import BROWSER_ENGINES, config
 
 TRANSPORTS = ("stdio", "http", "sse")
 
@@ -31,6 +32,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--host", default=config.host, help="HTTP bind address (default 127.0.0.1)")
     parser.add_argument("--port", type=int, default=config.port, help="HTTP port (default 8000)")
     parser.add_argument(
+        "--browser",
+        choices=BROWSER_ENGINES,
+        default=config.engine,
+        help="browser engine (default from BROWSER_ENGINE, or chromium)",
+    )
+    parser.add_argument(
         "--isolate-clients",
         action="store_true",
         default=config.isolate_clients,
@@ -39,12 +46,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--install-browser",
         action="store_true",
-        help="download Playwright's Chromium and exit, so the first tool call doesn't have to",
+        help="download the selected Playwright browser and exit",
     )
     parser.add_argument(
         "--with-deps",
         action="store_true",
-        help="with --install-browser, also install Chromium's system libraries (Linux, may "
+        help="with --install-browser, also install the browser's system libraries (Linux, may "
         "need sudo)",
     )
     args = parser.parse_args(argv)
@@ -97,7 +104,8 @@ def main(argv: list[str] | None = None) -> None:
     if args.install_browser:
         from browsercontrol.installer import install_browser_cli
 
-        raise SystemExit(install_browser_cli(with_deps=args.with_deps))
+        raise SystemExit(install_browser_cli(args.browser, with_deps=args.with_deps))
+    config.engine = args.browser
     config.isolate_clients = args.isolate_clients
 
     from browsercontrol.server import mcp

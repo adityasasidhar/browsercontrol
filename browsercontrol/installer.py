@@ -1,4 +1,4 @@
-"""Download Playwright's Chromium, on first launch or ahead of time with ``--install-browser``."""
+"""Download a Playwright browser on first launch or ahead of time with ``--install-browser``."""
 
 import asyncio
 import contextlib
@@ -16,24 +16,27 @@ KILL_GRACE_SECONDS = 5
 
 
 class BrowserInstallError(RuntimeError):
-    """Chromium could not be downloaded; the message says why and what to run instead."""
+    """The browser could not be downloaded."""
 
 
-def _command(with_deps: bool) -> list[str]:
-    command = [sys.executable, "-m", "playwright", "install", "chromium"]
+def _command(engine: str, with_deps: bool) -> list[str]:
+    command = [sys.executable, "-m", "playwright", "install", engine]
     if with_deps:
         command.append("--with-deps")
     return command
 
 
-def manual_install_hint() -> str:
+def manual_install_hint(engine: str = "chromium") -> str:
     """The command a user can run themselves, with the Linux system-library variant."""
-    hint = "Install it yourself with: python -m playwright install chromium"
+    hint = f"Install it yourself with: python -m playwright install {engine}"
     if sys.platform.startswith("linux"):
+        # Name the engine: without --browser the command follows BROWSER_ENGINE, which may differ.
         hint += (
             " (on Linux add --with-deps for the system libraries, which may need sudo, or run "
-            "`browsercontrol --install-browser --with-deps`)"
+            f"`browsercontrol --browser {engine} --install-browser --with-deps`)"
         )
+    if engine == "firefox":
+        return f"{hint}. Or set BROWSER_EXECUTABLE_PATH to a Playwright-compatible Firefox build."
     return (
         f"{hint}. Or point BROWSER_EXECUTABLE_PATH at a Chrome or Chromium you already have, "
         "or set BROWSER_CDP_URL to attach to a running one."
@@ -60,12 +63,13 @@ async def _collect(stream: asyncio.StreamReader, chunks: list[bytes]) -> None:
         chunks.append(chunk)
 
 
-async def install_chromium(with_deps: bool = False) -> None:
-    """Run ``playwright install chromium``; raise ``BrowserInstallError`` if it fails."""
-    logger.info("Installing Chromium browser (one-time setup, can take a few minutes)...")
+async def install_browser(engine: str = "chromium", *, with_deps: bool = False) -> None:
+    """Install the selected Playwright browser, raising ``BrowserInstallError`` on failure."""
+    name = engine.capitalize()
+    logger.info("Installing %s (one-time setup, can take a few minutes)...", name)
     try:
         process = await asyncio.create_subprocess_exec(
-            *_command(with_deps),
+            *_command(engine, with_deps),
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.STDOUT,
             # Own process group, so a timeout can kill the Node driver too.
@@ -73,7 +77,7 @@ async def install_chromium(with_deps: bool = False) -> None:
         )
     except OSError as exc:
         raise BrowserInstallError(
-            f"Could not start the Chromium installer: {exc}. {manual_install_hint()}"
+            f"Could not start the {name} installer: {exc}. {manual_install_hint(engine)}"
         ) from exc
 
     assert process.stdout is not None  # nosec B101 - PIPE was requested above
@@ -87,9 +91,9 @@ async def install_chromium(with_deps: bool = False) -> None:
         with contextlib.suppress(asyncio.CancelledError, TimeoutError):
             await asyncio.wait_for(process.wait(), timeout=KILL_GRACE_SECONDS)
         raise BrowserInstallError(
-            f"Installing Chromium timed out after {INSTALL_TIMEOUT_SECONDS}s.\n"
+            f"Installing {name} timed out after {INSTALL_TIMEOUT_SECONDS}s.\n"
             f"{_tail(b''.join(chunks).decode('utf-8', errors='replace'))}\n"
-            f"{manual_install_hint()}"
+            f"{manual_install_hint(engine)}"
         ) from exc
     # The process has exited; its pipe closes with it unless a child kept it open.
     with contextlib.suppress(TimeoutError):
@@ -99,20 +103,21 @@ async def install_chromium(with_deps: bool = False) -> None:
     output = _tail(b"".join(chunks).decode("utf-8", errors="replace"))
     if process.returncode != 0:
         raise BrowserInstallError(
-            f"Installing Chromium failed (exit code {process.returncode}).\n{output}\n"
-            f"{manual_install_hint()}"
+            f"Installing {name} failed (exit code {process.returncode}).\n{output}\n"
+            f"{manual_install_hint(engine)}"
         )
-    logger.info("Chromium installed successfully.")
+    logger.info("%s installed successfully.", name)
 
 
-def install_browser_cli(with_deps: bool = False) -> int:
-    """``browsercontrol --install-browser``: install Chromium now, streaming Playwright's output."""
-    print("Installing Chromium for BrowserControl...", file=sys.stderr)
+def install_browser_cli(engine: str = "chromium", *, with_deps: bool = False) -> int:
+    """Install the selected browser now, streaming Playwright's output."""
+    name = engine.capitalize()
+    print(f"Installing {name} for BrowserControl...", file=sys.stderr)
     try:
-        result = subprocess.run(_command(with_deps), check=False)  # nosec B603
+        result = subprocess.run(_command(engine, with_deps), check=False)  # nosec B603
     except OSError as exc:
-        print(f"Could not start the Chromium installer: {exc}", file=sys.stderr)
+        print(f"Could not start the {name} installer: {exc}", file=sys.stderr)
         return 1
     if result.returncode != 0:
-        print(manual_install_hint(), file=sys.stderr)
+        print(manual_install_hint(engine), file=sys.stderr)
     return result.returncode

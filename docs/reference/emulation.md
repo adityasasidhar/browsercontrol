@@ -10,7 +10,7 @@ Settings apply to every tab in the session, including tabs opened later, and sta
 | Tool | Does | Returns |
 | --- | --- | --- |
 | [`emulate`](#emulate) | Emulate a device, screen size, color scheme, timezone, location, or slow network. | text, or text + screenshot |
-| [`list_devices`](#list_devices) | List device names accepted by emulate(device=...) and session(action="create"). | text |
+| [`list_devices`](#list_devices) | List device names for session(action="create") and Chromium's emulate(device=...). | text |
 
 ## `emulate` {#emulate}
 
@@ -36,6 +36,8 @@ Returns text, or text and a fresh annotated screenshot, depending on the action 
 | `reset` | `bool` | `False` | Undo all emulation (device, viewport size, location, timezone, color scheme, throttling); use it alone |
 
 Set any combination of options in one call. Each one applies to every tab in the session, including tabs opened later, until you change it or reset. With no options, `emulate()` reports what is active: device, viewport size, color scheme, timezone, location, throttling, and offline mode.
+
+Firefox supports viewport size, color scheme, geolocation, offline mode, and reset. Changing the device or timezone within a session and throttling network speed require Chromium.
 
 | Option | Does |
 | --- | --- |
@@ -63,7 +65,7 @@ Active emulation:
 
 ## `list_devices` {#list_devices}
 
-List device names accepted by emulate(device=...) and session(action="create").
+List device names for `session(action="create")` and Chromium's `emulate(device=...)`.
 
 ```python
 list_devices(contains: str = '')

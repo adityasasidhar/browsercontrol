@@ -2,9 +2,12 @@
 # Streamable HTTP on port 8000 by default; override with CMD or BROWSER_* variables.
 FROM python:3.12-slim
 
+ARG BROWSER_ENGINE=chromium
+
 ENV PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
     PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
+    BROWSER_ENGINE=${BROWSER_ENGINE} \
     BROWSER_HEADLESS=true \
     BROWSER_USER_DATA_DIR=/data/user_data
 
@@ -17,7 +20,7 @@ COPY browsercontrol ./browsercontrol
 RUN apt-get update \
     && apt-get install -y --no-install-recommends libatomic1 \
     && pip install . \
-    && playwright install --with-deps chromium \
+    && browsercontrol --install-browser --with-deps \
     && rm -rf /var/lib/apt/lists/* \
     && mkdir -p /data
 

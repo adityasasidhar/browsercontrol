@@ -1,4 +1,4 @@
-"""Chromium download: failure reporting and the --install-browser flag."""
+"""Browser download: failure reporting and the --install-browser flag."""
 
 import asyncio
 import sys
@@ -8,7 +8,7 @@ import pytest
 
 from browsercontrol import installer
 from browsercontrol.__main__ import main, parse_args
-from browsercontrol.installer import BrowserInstallError, install_chromium
+from browsercontrol.installer import BrowserInstallError, install_browser
 
 
 def _process(returncode: int, output: bytes = b"", hang: bool = False) -> MagicMock:
@@ -33,22 +33,23 @@ def _process(returncode: int, output: bytes = b"", hang: bool = False) -> MagicM
     return process
 
 
-class TestInstallChromium:
-    async def test_success(self):
+class TestInstallBrowser:
+    @pytest.mark.parametrize("engine", ["chromium", "firefox"])
+    async def test_success(self, engine):
         with patch("asyncio.create_subprocess_exec", AsyncMock(return_value=_process(0))) as spawn:
-            await install_chromium()
-        assert spawn.await_args.args[-2:] == ("install", "chromium")
+            await install_browser(engine)
+        assert spawn.await_args.args[-2:] == ("install", engine)
 
     async def test_with_deps_adds_flag(self):
         with patch("asyncio.create_subprocess_exec", AsyncMock(return_value=_process(0))) as spawn:
-            await install_chromium(with_deps=True)
+            await install_browser(with_deps=True)
         assert spawn.await_args.args[-1] == "--with-deps"
 
     async def test_failure_reports_output_and_manual_command(self):
         process = _process(1, b"noise\nError: no space left on device\n")
         with patch("asyncio.create_subprocess_exec", AsyncMock(return_value=process)):
             with pytest.raises(BrowserInstallError) as info:
-                await install_chromium()
+                await install_browser()
         message = str(info.value)
         assert "no space left on device" in message
         assert "python -m playwright install chromium" in message
@@ -58,7 +59,7 @@ class TestInstallChromium:
         noisy = "\n".join(f"line {i}" for i in range(200)).encode()
         with patch("asyncio.create_subprocess_exec", AsyncMock(return_value=_process(1, noisy))):
             with pytest.raises(BrowserInstallError) as info:
-                await install_chromium()
+                await install_browser()
         assert "line 199" in str(info.value)
         assert "line 10\n" not in str(info.value)
 
@@ -74,7 +75,7 @@ class TestInstallChromium:
             patch.object(installer, "_kill_tree", side_effect=killed) as kill,
         ):
             with pytest.raises(BrowserInstallError, match="timed out") as info:
-                await install_chromium()
+                await install_browser()
         kill.assert_called_once_with(process)
         assert "download stalled at 12%" in str(info.value)
 
@@ -92,7 +93,7 @@ class TestInstallChromium:
     async def test_cannot_spawn(self):
         with patch("asyncio.create_subprocess_exec", AsyncMock(side_effect=OSError("nope"))):
             with pytest.raises(BrowserInstallError, match="nope"):
-                await install_chromium()
+                await install_browser()
 
     def test_linux_hint_mentions_with_deps(self):
         with patch.object(installer.sys, "platform", "linux"):
@@ -100,16 +101,25 @@ class TestInstallChromium:
         with patch.object(installer.sys, "platform", "darwin"):
             assert "--with-deps" not in installer.manual_install_hint()
 
+    @pytest.mark.parametrize("engine", ["chromium", "firefox"])
+    def test_linux_hint_names_the_engine(self, engine):
+        """BROWSER_ENGINE may name the other engine, so the command must not rely on it."""
+        with patch.object(installer.sys, "platform", "linux"):
+            hint = installer.manual_install_hint(engine)
+        assert f"`browsercontrol --browser {engine} --install-browser --with-deps`" in hint
+
 
 class TestInstallBrowserFlag:
-    def test_flag_installs_and_exits_without_starting_the_server(self):
+    @pytest.mark.parametrize("engine", ["chromium", "firefox"])
+    def test_flag_installs_and_exits_without_starting_the_server(self, monkeypatch, engine):
+        monkeypatch.setattr("browsercontrol.config.config.engine", engine)
         with (
             patch("browsercontrol.installer.install_browser_cli", return_value=0) as cli,
             patch("browsercontrol.server.mcp") as mcp,
             pytest.raises(SystemExit) as exit_info,
         ):
             main(["--install-browser", "--with-deps"])
-        cli.assert_called_once_with(with_deps=True)
+        cli.assert_called_once_with(engine, with_deps=True)
         assert exit_info.value.code == 0
         mcp.run.assert_not_called()
 
@@ -120,6 +130,15 @@ class TestInstallBrowserFlag:
         ):
             main(["--install-browser"])
         assert exit_info.value.code == 3
+
+    def test_browser_flag_overrides_env_for_install(self, monkeypatch):
+        monkeypatch.setattr("browsercontrol.config.config.engine", "chromium")
+        with (
+            patch("browsercontrol.installer.install_browser_cli", return_value=0) as cli,
+            pytest.raises(SystemExit),
+        ):
+            main(["--browser", "firefox", "--install-browser"])
+        cli.assert_called_once_with("firefox", with_deps=False)
 
     def test_with_deps_alone_is_rejected(self):
         with pytest.raises(SystemExit):

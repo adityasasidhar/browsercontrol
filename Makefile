@@ -7,8 +7,8 @@ help: ## Show available targets
 install: ## Install runtime and dev dependencies
 	uv sync
 
-browsers: ## Install the Playwright Chromium engine
-	uv run playwright install chromium
+browsers: ## Install the Playwright browser selected by BROWSER_ENGINE
+	uv run browsercontrol --install-browser
 
 lint: ## Ruff lint and format check
 	uv run ruff check .

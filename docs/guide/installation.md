@@ -51,7 +51,7 @@ browsercontrol --help
 
 ## How it picks a browser
 
-On first launch BrowserControl looks for a browser in this order:
+With the default Chromium engine, BrowserControl looks for a browser in this order:
 
 1. The binary in [`BROWSER_EXECUTABLE_PATH`](/reference/configuration#browser_executable_path), if you set one.
 2. Playwright's cached Chromium.
@@ -79,6 +79,19 @@ Use `browsercontrol --install-browser --with-deps` if you installed it with pip 
 
 If Playwright has no Chromium build for your distribution, point `BROWSER_EXECUTABLE_PATH` at a Chrome or Chromium you already have. See [Troubleshooting](/help/troubleshooting#chromium-won-t-launch).
 :::
+
+### Use Firefox {#use-firefox}
+
+Set `"BROWSER_ENGINE": "firefox"` in your MCP client's `env`, or pass `--browser firefox` when starting the server. BrowserControl uses Playwright's Firefox and downloads it if needed. To install it ahead of time, run the first command below. On minimal Linux systems, use the second command to install system libraries too.
+
+~~~bash
+uvx browsercontrol --browser firefox --install-browser
+uvx browsercontrol --browser firefox --install-browser --with-deps
+~~~
+
+Firefox has its own persistent profile. Attaching to Chrome over CDP, loading unpacked Chromium extensions, PDF printing, and some emulation options require Chromium. See [browser settings](/reference/configuration#browser_engine).
+
+The Dockerfile builds a Chromium image by default. Build a Firefox image with `docker build --build-arg BROWSER_ENGINE=firefox -t browsercontrol:firefox .`.
 
 BrowserControl is listed in the official [MCP Registry](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.adityasasidhar/browsercontrol) as `io.github.adityasasidhar/browsercontrol`.
 

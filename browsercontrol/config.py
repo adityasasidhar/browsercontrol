@@ -7,6 +7,8 @@ from urllib.parse import urlsplit, urlunsplit
 
 logger = logging.getLogger(__name__)
 
+BROWSER_ENGINES = ("chromium", "firefox")
+
 # How tool results report the page and encode screenshots (see output.py).
 RESPONSE_MODES = ("image", "text", "diff", "none")
 IMAGE_FORMATS = ("png", "jpeg", "webp")
@@ -97,6 +99,7 @@ class Config:
     """Browser control configuration."""
 
     # Browser settings
+    engine: str = "chromium"
     headless: bool = False
     viewport_width: int = 1280
     viewport_height: int = 720
@@ -128,8 +131,7 @@ class Config:
     host: str = "127.0.0.1"
     port: int = 8000
 
-    # Chromium binary to drive. Left unset, Playwright uses its own bundled
-    # build; set it when Playwright ships no build for the host platform.
+    # Browser binary to drive. Left unset, Playwright uses its own bundled build.
     executable_path: Path | None = None
 
     # Bearer token required on the http and sse transports. Unset means no authentication.
@@ -163,6 +165,7 @@ class Config:
         config = cls()
 
         # Browser settings
+        config.engine = _choice("BROWSER_ENGINE", config.engine, BROWSER_ENGINES)
         if os.getenv("BROWSER_HEADLESS"):
             config.headless = os.getenv("BROWSER_HEADLESS", "false").lower() == "true"
 

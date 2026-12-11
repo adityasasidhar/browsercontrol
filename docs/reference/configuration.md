@@ -11,13 +11,14 @@ BrowserControl reads its settings from environment variables once, at startup. C
 
 | Variable | Default | What it does |
 | --- | --- | --- |
+| [`BROWSER_ENGINE`](#browser_engine) | `chromium` | Browser to launch, `chromium` or `firefox`. |
 | [`BROWSER_HEADLESS`](#browser_headless) | `false` | `true` hides the browser window. |
 | [`BROWSER_VIEWPORT_WIDTH`](#viewport) | `1280` | Viewport width in pixels. |
 | [`BROWSER_VIEWPORT_HEIGHT`](#viewport) | `720` | Viewport height in pixels. |
 | [`BROWSER_TIMEOUT`](#browser_timeout) | `30000` | Navigation timeout, in ms. |
 | [`BROWSER_SETTLE_TIMEOUT`](#browser_settle_timeout) | `3000` | How long to wait for the page to settle after each action, in ms. |
 | [`BROWSER_USER_DATA_DIR`](#browser_user_data_dir) | `~/.browsercontrol/user_data` | The persistent browser profile. |
-| [`BROWSER_EXECUTABLE_PATH`](#browser_executable_path) | — | A specific Chrome or Chromium binary. |
+| [`BROWSER_EXECUTABLE_PATH`](#browser_executable_path) | — | A specific binary for the selected engine. |
 | [`BROWSER_EXTENSION_PATH`](#browser_extension_path) | — | An unpacked extension to load. |
 | [`BROWSER_CDP_URL`](#browser_cdp_url) | — | Attach to a running Chrome instead of launching one. |
 | [`BROWSER_RECORDINGS_DIR`](#paths) | beside the profile | Traces and HAR files. |
@@ -81,15 +82,19 @@ $env:BROWSER_HEADLESS = "true"; browsercontrol
 ## Command-line flags
 
 ```text
-browsercontrol [--transport {stdio,http,sse}] [--host HOST] [--port PORT] [--isolate-clients]
-browsercontrol --install-browser [--with-deps]
+browsercontrol [--browser {chromium,firefox}] [--transport {stdio,http,sse}] [--host HOST] [--port PORT] [--isolate-clients]
+browsercontrol [--browser {chromium,firefox}] --install-browser [--with-deps]
 ```
 
 Flags override the matching environment variables. Run `browsercontrol --help` for the list.
 
-`--install-browser` downloads Playwright's Chromium and exits without starting the server. Run it once so the first tool call doesn't have to wait for the download. `--with-deps` also installs Chromium's system libraries on Linux, which may need `sudo`.
+`--install-browser` downloads the selected Playwright browser and exits without starting the server. Run it once so the first tool call can use the installed browser immediately. `--with-deps` also installs the browser's system libraries on Linux, which may need `sudo`.
 
 ## Browser
+
+### `BROWSER_ENGINE` {#browser_engine}
+
+Choose `chromium` (default) or `firefox`. The `--browser` flag overrides this setting for server startup and `--install-browser`. Firefox requires a Playwright-compatible build and uses a separate profile. CDP attachment, unpacked Chromium extensions, and PDF printing require Chromium. See [Emulation](/reference/emulation) for engine-specific options.
 
 ### `BROWSER_HEADLESS` {#browser_headless}
 
@@ -111,11 +116,11 @@ The budget, in milliseconds, for [settling](/concepts/settling) after each actio
 
 ### `BROWSER_USER_DATA_DIR` {#browser_user_data_dir}
 
-The persistent profile: cookies, `localStorage`, history, extensions. Default `~/.browsercontrol/user_data`. Only one running server can use a profile, so give each server its own.
+Base path for the persistent profile, which keeps cookies, `localStorage`, and history. Defaults to `~/.browsercontrol/user_data`. Firefox appends `-firefox` to the directory name, so it defaults to `~/.browsercontrol/user_data-firefox`. Only one running server can use a given profile.
 
 ### `BROWSER_EXECUTABLE_PATH` {#browser_executable_path}
 
-A Chrome or Chromium binary to drive. Unset, BrowserControl tries Playwright's Chromium, then an installed Google Chrome (with a separate profile, the profile directory with `-chrome` appended), then downloads Chromium.
+A custom binary for the selected engine. Chromium tries Playwright's Chromium, then an installed Google Chrome (with `-chrome` appended to the profile directory name), then downloads Chromium. Firefox uses Playwright's Firefox and downloads it if missing. A custom Firefox executable must be Playwright-compatible.
 
 Set it when Playwright has no Chromium build for your platform:
 
@@ -123,15 +128,15 @@ Set it when Playwright has no Chromium build for your platform:
 BROWSER_EXECUTABLE_PATH=/usr/bin/google-chrome browsercontrol
 ```
 
-With this set, BrowserControl won't download Chromium if the launch fails. The binary you named is the one to fix.
+Setting a custom executable makes launch failures refer directly to that binary.
 
 ### `BROWSER_EXTENSION_PATH` {#browser_extension_path}
 
-The directory of an unpacked Chromium extension to load. Automatic browser selection then uses Playwright's Chromium.
+The directory of an unpacked Chromium extension to load. Requires the Chromium engine and uses Playwright's Chromium.
 
 ### `BROWSER_CDP_URL` {#browser_cdp_url}
 
-Attach to a Chrome already running with remote debugging, instead of launching a browser, so the agent uses that Chrome's signed-in sites. The profile, executable, and extension settings are ignored in this mode. See [Use your own Chrome](/recipes/your-chrome).
+Attach to a Chrome already running with remote debugging, so the agent uses that Chrome's signed-in sites. Requires the Chromium engine. The running Chrome supplies the profile, executable, and extensions. See [Use your own Chrome](/recipes/your-chrome).
 
 ```bash
 BROWSER_CDP_URL=http://localhost:9222 browsercontrol
@@ -232,7 +237,7 @@ BROWSER_ALLOWED_DOMAINS=example.com,localhost browsercontrol
 
 ### `BROWSER_ALLOW_UNSAFE_SCHEMES`
 
-By default `javascript:`, `file:`, `data:`, and `chrome:` URLs (plus `chrome-extension:`, `devtools:`, `view-source:`, `blob:`, `filesystem:`, and `about:` pages other than `about:blank`) are refused, whatever the allowlist. Set `true` to allow them. With `BROWSER_ALLOWED_DOMAINS` set, they are still refused unless they name an allowed host.
+By default `javascript:`, `file:`, `data:`, and `chrome:` URLs (plus every `chrome-*:` and `moz-*:` scheme such as `chrome-extension:` and `moz-extension:`, Firefox's `jar:` (which reads files inside a local archive), `resource:`, `page-icon:`, `cached-favicon:`, `devtools:`, `view-source:`, `blob:`, `filesystem:`, and `about:` pages other than `about:blank`) are refused, whatever the allowlist. Set `true` to allow them. With `BROWSER_ALLOWED_DOMAINS` set, they are still refused unless they name an allowed host.
 
 ::: warning A guardrail, not a sandbox
 The policy checks the URLs the agent passes to navigation tools. It does not stop links the agent clicks, redirects a page performs, or JavaScript the agent runs from navigating elsewhere. `connect_to_chrome` takes a debugging address, not a page URL, and is not covered.
