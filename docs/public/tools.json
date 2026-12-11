@@ -699,7 +699,7 @@
       "signature": "connect_to_chrome(cdp_url: str = 'http://localhost:9222', disconnect: bool = False)",
       "returns": "text + screenshot",
       "summary": "Attach to your own running Chrome so the agent uses its logged-in sessions.",
-      "details": "The agent works in a new tab of that Chrome; tabs() reaches the others. Disconnecting never closes your Chrome. Isolated sessions created afterwards open as incognito-like contexts in it.",
+      "details": "Requires BrowserControl to run with the Chromium engine. The agent works in a new tab of that Chrome; tabs() reaches the others. Disconnecting never closes your Chrome. Isolated sessions created afterwards open as incognito-like contexts in it.",
       "params": [
         {
           "name": "cdp_url",
@@ -746,7 +746,7 @@
           "type": "str | None",
           "required": false,
           "default": null,
-          "description": "For \"create\": a device to emulate for the whole session"
+          "description": "For \"create\": a device to emulate (mobile layout requires Chromium)"
         },
         {
           "name": "url",
@@ -1087,7 +1087,7 @@
       "signature": "emulate(device: str | None = None, width: int | None = None, height: int | None = None, color_scheme: Literal['dark', 'light', 'no-preference'] | None = None, timezone: str | None = None, latitude: float | None = None, longitude: float | None = None, accuracy: float = 10.0, network: Literal['slow-3g', 'fast-3g', '4g', 'offline', 'none'] | None = None, reset: bool = False)",
       "returns": "text, or text + screenshot",
       "summary": "Emulate a device, screen size, color scheme, timezone, location, or slow network.",
-      "details": "Set any of the options in one call; settings apply to every tab of the session and to tabs opened later, until changed or reset. With no options, it reports the active emulation, offline mode and an explicit viewport size included. Returns the screenshot when the page's look changes (device, viewport, color scheme, reset).\n\nA device sets screen size, user agent, and touch input (the page reloads); \"none\" goes back to the desktop. Pixel ratio and the mobile layout viewport need a new context: use session(action=\"create\", device=...) for a fully faithful device.",
+      "details": "Set any of the options in one call; settings apply to every tab of the session and to tabs opened later, until changed or reset. With no options, it reports the active emulation, offline mode and an explicit viewport size included. Returns the screenshot when the page's look changes (device, viewport, color scheme, reset).\n\nA device sets screen size, user agent, and touch input (the page reloads); \"none\" goes back to the desktop. Pixel ratio and the mobile layout viewport need a new context: use session(action=\"create\", device=...) for a fully faithful device on Chromium. Changing the device or timezone in an existing session, and throttling network speed, require Chromium.",
       "params": [
         {
           "name": "device",
@@ -1168,7 +1168,7 @@
       "url": "/reference/emulation#list_devices",
       "signature": "list_devices(contains: str = '')",
       "returns": "text",
-      "summary": "List device names accepted by emulate(device=...) and session(action=\"create\").",
+      "summary": "List device names for session(action=\"create\") and Chromium's emulate(device=...).",
       "details": "",
       "params": [
         {

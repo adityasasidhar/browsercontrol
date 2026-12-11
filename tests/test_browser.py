@@ -7,11 +7,16 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from browsercontrol.browser import BrowserManager, current_client
+from browsercontrol.config import config
 from browsercontrol.installer import BrowserInstallError
 
 
 class TestBrowserLifecycle:
     """Test browser start/stop lifecycle."""
+
+    @pytest.fixture(autouse=True)
+    def _default_engine(self, monkeypatch):
+        monkeypatch.setattr(config, "engine", "chromium")
 
     @pytest.mark.asyncio
     async def test_browser_starts_successfully(self, mock_playwright, mock_context, mock_page):
@@ -83,15 +88,17 @@ class TestBrowserLifecycle:
         launch.side_effect = launch_available_browser
         mock_context.pages = [mock_page]
 
-        with patch("browsercontrol.browser.async_playwright") as pw_patch:
+        with (
+            patch("browsercontrol.browser.async_playwright") as pw_patch,
+            patch("browsercontrol.browser.install_browser") as install,
+        ):
             pw_patch.return_value.start = AsyncMock(return_value=mock_playwright)
 
             browser_mgr = BrowserManager()
-            browser_mgr._install_chromium = AsyncMock()
             await browser_mgr.start()
 
             assert browser_mgr.page is mock_page
-            browser_mgr._install_chromium.assert_not_awaited()
+            install.assert_not_awaited()
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("load_extension", [False, True])
@@ -115,16 +122,16 @@ class TestBrowserLifecycle:
         with (
             patch("browsercontrol.browser.async_playwright") as pw_patch,
             patch("browsercontrol.browser.config.extension_path", extension_path),
+            patch("browsercontrol.browser.install_browser") as install,
         ):
             mock_playwright_instance = AsyncMock()
             mock_playwright_instance.start = AsyncMock(return_value=mock_playwright)
             pw_patch.return_value = mock_playwright_instance
 
             browser_mgr = BrowserManager()
-            browser_mgr._install_chromium = AsyncMock()
             await browser_mgr.start()
 
-            browser_mgr._install_chromium.assert_called_once()
+            install.assert_awaited_once_with("chromium")
             assert browser_mgr.is_started
             assert [call.kwargs.get("channel") for call in launch.await_args_list] == (
                 [None, None] if load_extension else [None, "chrome", None]
@@ -149,13 +156,13 @@ class TestBrowserLifecycle:
             patch("browsercontrol.browser.async_playwright") as pw_patch,
             patch("browsercontrol.browser.config.extension_path", None),
             patch("browsercontrol.browser.config.user_data_dir", profile),
+            patch("browsercontrol.browser.install_browser") as install,
         ):
             pw_patch.return_value.start = AsyncMock(return_value=mock_playwright)
             browser_mgr = BrowserManager()
-            browser_mgr._install_chromium = AsyncMock()
             await browser_mgr.start()
 
-        browser_mgr._install_chromium.assert_awaited_once()
+        install.assert_awaited_once_with("chromium")
         assert browser_mgr.is_started
         dirs = [call.kwargs["user_data_dir"] for call in launch.await_args_list]
         assert dirs == [str(profile), str(tmp_path / "user_data-chrome"), str(profile)]
@@ -172,13 +179,15 @@ class TestBrowserLifecycle:
             missing_exc,
         ]
 
-        with patch("browsercontrol.browser.async_playwright") as pw_patch:
+        with (
+            patch("browsercontrol.browser.async_playwright") as pw_patch,
+            patch("browsercontrol.browser.install_browser"),
+        ):
             mock_playwright_instance = AsyncMock()
             mock_playwright_instance.start = AsyncMock(return_value=mock_playwright)
             pw_patch.return_value = mock_playwright_instance
 
             browser_mgr = BrowserManager()
-            browser_mgr._install_chromium = AsyncMock()
             with pytest.raises(Exception, match="Executable doesn't exist"):
                 await browser_mgr.start()
 
@@ -197,7 +206,7 @@ class TestBrowserLifecycle:
             pw_patch.return_value.start = AsyncMock(return_value=mock_playwright)
             browser_mgr = BrowserManager()
             with patch(
-                "browsercontrol.browser.install_chromium",
+                "browsercontrol.browser.install_browser",
                 AsyncMock(side_effect=BrowserInstallError("no space left on device")),
             ):
                 with pytest.raises(BrowserInstallError, match="no space left on device"):
@@ -211,18 +220,62 @@ class TestBrowserLifecycle:
         other_exc = Exception("Permission denied: /some/path")
         mock_playwright.chromium.launch_persistent_context.side_effect = other_exc
 
-        with patch("browsercontrol.browser.async_playwright") as pw_patch:
+        with (
+            patch("browsercontrol.browser.async_playwright") as pw_patch,
+            patch("browsercontrol.browser.install_browser") as install,
+        ):
             mock_playwright_instance = AsyncMock()
             mock_playwright_instance.start = AsyncMock(return_value=mock_playwright)
             pw_patch.return_value = mock_playwright_instance
 
             browser_mgr = BrowserManager()
-            browser_mgr._install_chromium = AsyncMock()
             with pytest.raises(Exception, match="Permission denied"):
                 await browser_mgr.start()
 
-            # _install_chromium must NOT have been called for a non-missing error
-            browser_mgr._install_chromium.assert_not_called()
+            install.assert_not_called()
+
+    async def test_firefox_installs_and_retries_without_chromium_fallback(
+        self, mock_playwright, mock_context, mock_page, tmp_path
+    ):
+        launch = mock_playwright.firefox.launch_persistent_context
+        launch.side_effect = [Exception("Executable doesn't exist"), mock_context]
+        mock_context.pages = [mock_page]
+
+        with (
+            patch("browsercontrol.browser.async_playwright") as pw_patch,
+            patch("browsercontrol.browser.config.engine", "firefox"),
+            patch("browsercontrol.browser.config.user_data_dir", tmp_path / "profile"),
+            patch("browsercontrol.browser.install_browser") as install,
+        ):
+            pw_patch.return_value.start = AsyncMock(return_value=mock_playwright)
+            browser_mgr = BrowserManager()
+            await browser_mgr.start()
+
+        install.assert_awaited_once_with("firefox")
+        mock_playwright.chromium.launch_persistent_context.assert_not_called()
+        assert launch.await_count == 2
+        assert launch.call_args.kwargs["user_data_dir"] == str(tmp_path / "profile-firefox")
+        assert {"args", "channel"}.isdisjoint(launch.call_args.kwargs)
+        prefs = launch.call_args.kwargs["firefox_user_prefs"]
+        assert prefs == {"network.proxy.allow_hijacking_localhost": False}
+        assert browser_mgr.page is mock_page
+
+    @pytest.mark.parametrize(
+        ("option", "value", "setting"),
+        [
+            ("cdp_url", "http://localhost:9222", "BROWSER_CDP_URL"),
+            ("extension_path", "/tmp/extension", "BROWSER_EXTENSION_PATH"),
+        ],
+    )
+    async def test_firefox_rejects_chromium_launch_settings(self, option, value, setting):
+        with (
+            patch("browsercontrol.browser.config.engine", "firefox"),
+            patch(f"browsercontrol.browser.config.{option}", value),
+            patch("browsercontrol.browser.async_playwright") as playwright,
+            pytest.raises(ValueError, match=setting),
+        ):
+            await BrowserManager().start()
+        playwright.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_cdp_token_is_not_logged_or_raised(self, mock_playwright, caplog):
@@ -255,6 +308,7 @@ class TestBrowserLifecycle:
             pw_patch.return_value = mock_playwright_instance
 
             with patch("browsercontrol.browser.config") as mock_config:
+                mock_config.engine = "chromium"
                 mock_config.executable_path = "/usr/bin/google-chrome"
                 mock_config.extension_path = None
                 mock_config.cdp_url = None
@@ -276,12 +330,16 @@ class TestBrowserLifecycle:
             "Executable doesn't exist at /usr/bin/google-chrome"
         )
 
-        with patch("browsercontrol.browser.async_playwright") as pw_patch:
+        with (
+            patch("browsercontrol.browser.async_playwright") as pw_patch,
+            patch("browsercontrol.browser.install_browser") as install,
+        ):
             mock_playwright_instance = AsyncMock()
             mock_playwright_instance.start = AsyncMock(return_value=mock_playwright)
             pw_patch.return_value = mock_playwright_instance
 
             with patch("browsercontrol.browser.config") as mock_config:
+                mock_config.engine = "chromium"
                 mock_config.executable_path = "/usr/bin/google-chrome"
                 mock_config.extension_path = None
                 mock_config.cdp_url = None
@@ -290,11 +348,10 @@ class TestBrowserLifecycle:
                 mock_config.viewport_height = 720
 
                 browser_mgr = BrowserManager()
-                browser_mgr._install_chromium = AsyncMock()
                 with pytest.raises(Exception, match="Executable doesn't exist"):
                     await browser_mgr.start()
 
-                browser_mgr._install_chromium.assert_not_called()
+                install.assert_not_called()
 
 
 class TestTabManagement:

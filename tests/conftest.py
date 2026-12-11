@@ -97,6 +97,8 @@ def mock_playwright():
     pw = AsyncMock()
     pw.chromium = AsyncMock()
     pw.chromium.launch_persistent_context = AsyncMock()
+    pw.firefox = AsyncMock()
+    pw.firefox.launch_persistent_context = AsyncMock()
     return pw
 
 

@@ -63,8 +63,22 @@ class TestUnsafeSchemes:
             "data:text/html,<h1>hi</h1>",
             "chrome://settings",
             "chrome-extension://abc/page.html",
+            "chrome-search://local-ntp/",
+            "moz-extension://abc/page.html",
+            "resource://gre/",
             "view-source:file:///etc/passwd",
             "about:config",
+            # Firefox opens files inside a local archive: jar:file:///…/a.zip!/entry.
+            "jar:file:///tmp/a.zip!/secret.txt",
+            "JAR:file:///tmp/a.zip!/secret.txt",
+            "view-source:jar:file:///tmp/a.zip!/secret.txt",
+            # Every moz-* scheme is a Firefox internal, including ones not listed by name.
+            "moz-icon:file:///etc/passwd?size=16",
+            "moz-src:///toolkit/modules/AppConstants.sys.mjs",
+            "moz-page-thumb://thumbnails/?url=https%3A%2F%2Fexample.com%2F",
+            "moz-some-future-scheme://x",
+            "page-icon:https://example.com/",
+            "cached-favicon:https://example.com/favicon.ico",
         ],
     )
     def test_blocked_without_allowlist(self, url: str) -> None:

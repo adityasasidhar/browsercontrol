@@ -73,6 +73,14 @@ jobs:
       - name: Run tests
         run: uv run pytest -v
 
+      - name: Run browser integration tests on Firefox
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12'
+        env:
+          BROWSER_ENGINE: firefox
+        run: |
+          uv run playwright install --with-deps firefox
+          uv run pytest -v -m browser
+
   security:
     runs-on: ubuntu-latest
     needs: lint

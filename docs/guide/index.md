@@ -5,7 +5,7 @@ description: What BrowserControl is, what an agent sees when it uses it, and whe
 
 # Introduction
 
-BrowserControl is a local [MCP](https://modelcontextprotocol.io) server that gives an AI agent a real Chromium browser. Your MCP client starts it, the agent calls its tools, and every tool that changes the page answers with a fresh screenshot of it.
+BrowserControl is a local [MCP](https://modelcontextprotocol.io) server that gives an AI agent a real Chromium or Firefox browser. Your MCP client starts it, the agent calls its tools, and every tool that changes the page answers with a fresh screenshot of it.
 
 ## What the agent sees
 

@@ -14,6 +14,7 @@ from playwright.async_api import Page
 
 from browsercontrol import emulation
 from browsercontrol.browser import browser
+from browsercontrol.config import config
 from browsercontrol.tools._summary import get_screenshot_with_summary
 
 logger = logging.getLogger(__name__)
@@ -35,7 +36,7 @@ def register_emulation_tools(mcp: FastMCP) -> None:
     @mcp.tool()
     async def list_devices(contains: str = "") -> str:
         """
-        List device names accepted by emulate(device=...) and session(action="create").
+        List device names for session(action="create") and Chromium's emulate(device=...).
 
         Args:
             contains: Only names containing this (case-insensitive), e.g. "iphone"
@@ -129,12 +130,15 @@ def register_emulation_tools(mcp: FastMCP) -> None:
         else:
             browser.session.emulation.pop("network", None)
 
-        async def apply(page: Page) -> None:
-            await emulation.apply_network(page, speed)
-
         # Offline is Playwright's; a CDP "no throttling" call would turn it back on.
         if profile == "offline":
             return 'Network is offline; emulate(network="none") restores it'
+        if browser.engine == "firefox":
+            return "Network restored"
+
+        async def apply(page: Page) -> None:
+            await emulation.apply_network(page, speed)
+
         await _each_tab(apply)
         return f"Network throttled to {speed}" if speed else "Network throttling removed"
 
@@ -145,9 +149,14 @@ def register_emulation_tools(mcp: FastMCP) -> None:
         await context.set_offline(False)
 
         async def apply(page: Page) -> None:
-            await emulation.apply_device(page, None)
-            await emulation.apply_timezone(page, None)
-            await emulation.apply_network(page, None)
+            if browser.engine == "firefox":
+                await page.set_viewport_size(
+                    {"width": config.viewport_width, "height": config.viewport_height}
+                )
+            else:
+                await emulation.apply_device(page, None)
+                await emulation.apply_timezone(page, None)
+                await emulation.apply_network(page, None)
             await page.emulate_media(color_scheme=None)
 
         await _each_tab(apply)
@@ -192,7 +201,8 @@ def register_emulation_tools(mcp: FastMCP) -> None:
         A device sets screen size, user agent, and touch input (the page reloads);
         "none" goes back to the desktop. Pixel ratio and the mobile layout viewport
         need a new context: use session(action="create", device=...) for a fully
-        faithful device.
+        faithful device on Chromium. Changing the device or timezone in an existing
+        session, and throttling network speed, require Chromium.
 
         Args:
             device: A device from list_devices(), e.g. "iPhone 13" or "Pixel 7"; "none" clears it
@@ -217,6 +227,10 @@ def register_emulation_tools(mcp: FastMCP) -> None:
             if (latitude is None) != (longitude is None):
                 raise ValueError("give latitude and longitude together")
             await browser.ensure_started()
+            if browser.engine == "firefox" and (
+                device is not None or timezone is not None or network in emulation.NETWORK_PROFILES
+            ):
+                raise ValueError("Device switching, timezone, and network speed require Chromium.")
             if reset:
                 done = [await _reset()]
             else:

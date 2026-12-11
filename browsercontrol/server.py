@@ -146,10 +146,12 @@ Features:
 - act(): Batch several steps into one call with one screenshot.
 - Developer Tools: Console logs, network requests with headers and bodies, errors.
 - Network Control: Mock or block requests, wait for responses, export HAR.
-- Emulation: Devices, geolocation, timezone, dark mode, network throttling.
+- Emulation: Viewport size, geolocation, dark mode, and offline mode. Live device and timezone
+  overrides and network speed throttling require Chromium.
 - Extraction: Tables, links, and schema-driven JSON.
 - Session Recording: Traces, snapshots, and export of the session as a Playwright test.
-- Sessions: Persistent logged-in profile, isolated sessions, or your own Chrome over CDP.
+- Sessions: Persistent logged-in profile, isolated sessions, or your own Chrome over CDP
+  with the Chromium engine.
 - JS dialogs and downloads are handled automatically and reported in the next result.
 - Response modes: set_response_mode("text" | "diff" | "none") drops screenshots from
   results to save tokens; screenshot() always returns one.

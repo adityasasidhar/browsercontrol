@@ -31,7 +31,7 @@ Reload your client, then try:
 
 > Open Hacker News with BrowserControl and tell me the top story.
 
-The first launch can take a minute: BrowserControl reuses a Chromium or Chrome it finds, and otherwise downloads Chromium once.
+The first launch can take a minute while BrowserControl downloads the selected browser. By default it reuses an available Chromium or Chrome. To use Firefox, set `BROWSER_ENGINE=firefox` in your MCP client. See [Installation](/guide/installation#use-firefox).
 
 </div>
 

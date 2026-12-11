@@ -18,22 +18,28 @@ from urllib.parse import urlsplit
 from browsercontrol.config import config
 
 # Schemes that read local files, run script in the page, or open browser internals.
-# ``view-source:`` wraps another URL (``view-source:file:///etc/passwd``), so it is blocked too.
+# ``view-source:`` wraps another URL (``view-source:file:///etc/passwd``), so it is blocked too,
+# and Firefox's ``jar:`` reads entries of a local archive (``jar:file:///a.zip!/secret.txt``).
 UNSAFE_SCHEMES = frozenset(
     {
         "javascript",
         "file",
         "data",
         "chrome",
-        "chrome-extension",
-        "chrome-untrusted",
-        "chrome-error",
+        "resource",
+        "jar",
+        "page-icon",
+        "cached-favicon",
         "devtools",
         "view-source",
         "blob",
         "filesystem",
     }
 )
+# Chromium's internal schemes all start with ``chrome-`` (``chrome-extension:``,
+# ``chrome-untrusted:``, ``chrome-search:``) and Firefox's with ``moz-`` (``moz-extension:``,
+# ``moz-icon:``, ``moz-src:``), so match the prefix rather than chase each new one.
+UNSAFE_SCHEME_PREFIXES = ("chrome-", "moz-")
 
 _HOST_CHARS = re.compile(r"[a-z0-9._-]+")
 _CONTROL_EDGES = re.compile(r"^[\x00-\x20]+|[\x00-\x20]+$")
@@ -101,7 +107,9 @@ def check_navigation_allowed(url: str) -> None:
     scheme = parts.scheme.lower()
 
     if not config.allow_unsafe_schemes and (
-        scheme in UNSAFE_SCHEMES or (scheme == "about" and parts.path != "blank")
+        scheme in UNSAFE_SCHEMES
+        or scheme.startswith(UNSAFE_SCHEME_PREFIXES)
+        or (scheme == "about" and parts.path != "blank")
     ):
         raise NavigationBlockedError(
             f"Navigation to {_shown(url)!r} is blocked: {scheme}: URLs are not allowed. "

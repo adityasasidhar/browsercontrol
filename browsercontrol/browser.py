@@ -24,7 +24,7 @@ from browsercontrol.elements import (
     collect_elements,
     locate,
 )
-from browsercontrol.installer import install_chromium
+from browsercontrol.installer import install_browser
 from browsercontrol.output import render, wants_image
 from browsercontrol.pointer import HIDE_POINTER_STYLE
 from browsercontrol.session import Session, attach_page_listeners, network_quiet
@@ -145,6 +145,11 @@ class BrowserManager:
     def cdp_url(self) -> str | None:
         """The CDP endpoint of the attached Chrome, or None when the browser is launched here."""
         return self._cdp_url if self._browser is not None else None
+
+    @property
+    def engine(self) -> str:
+        """The browser engine selected for this server."""
+        return config.engine
 
     def _on_new_page(self, session: Session, page: Page) -> None:
         attach_page_listeners(session, page, config.downloads_dir)
@@ -272,6 +277,9 @@ class BrowserManager:
             raise ValueError(f"Unknown device {name!r}. Try list_devices().")
         descriptor = dict(devices[match])
         descriptor.pop("default_browser_type", None)
+        if self.engine == "firefox":
+            # The mobile layout viewport is Chromium-only.
+            descriptor.pop("is_mobile", None)
         return descriptor
 
     # ----- lifecycle ------------------------------------------------------
@@ -281,17 +289,13 @@ class BrowserManager:
         """Check if browser is started."""
         return self._started and self._sessions[DEFAULT_SESSION].context is not None
 
-    async def _install_chromium(self) -> None:
-        """Download Playwright's Chromium; raises ``BrowserInstallError`` on failure."""
-        await install_chromium()
-
     async def _launch_context(
-        self, chromium: BrowserType, launch_kwargs: dict[str, Any]
+        self, browser_type: BrowserType, launch_kwargs: dict[str, Any]
     ) -> BrowserContext:
-        """Reuse an available browser before downloading Playwright's Chromium."""
+        """Try the selected engine before downloading Playwright's build."""
         missing_hints = ("executable doesn't exist", "playwright install", "looks like playwright")
         try:
-            return await chromium.launch_persistent_context(**launch_kwargs)
+            return await browser_type.launch_persistent_context(**launch_kwargs)
         except Exception as exc:
             if "executable_path" in launch_kwargs or not any(
                 hint in str(exc).lower() for hint in missing_hints
@@ -299,12 +303,12 @@ class BrowserManager:
                 raise
 
         # Branded Chrome does not support loading unpacked extensions this way.
-        if config.extension_path is None:
+        if self.engine == "chromium" and config.extension_path is None:
             # Chrome gets its own profile: switching one profile between branded
             # Chrome and Playwright's Chromium builds can downgrade or corrupt it.
             chrome_kwargs = {**launch_kwargs, "user_data_dir": str(chrome_profile_dir())}
             try:
-                context = await chromium.launch_persistent_context(
+                context = await browser_type.launch_persistent_context(
                     channel="chrome", **chrome_kwargs
                 )
             except Exception as exc:
@@ -315,9 +319,9 @@ class BrowserManager:
                 logger.info("Using installed Google Chrome")
                 return context
 
-        logger.info("Chromium executable not found, installing automatically...")
-        await self._install_chromium()
-        return await chromium.launch_persistent_context(**launch_kwargs)
+        logger.info("%s executable not found, installing automatically...", self.engine)
+        await install_browser(self.engine)
+        return await browser_type.launch_persistent_context(**launch_kwargs)
 
     async def start(self) -> None:
         """Start the browser: attach over CDP when configured, else launch the profile."""
@@ -325,6 +329,11 @@ class BrowserManager:
             logger.warning("Browser already started")
             return
 
+        if self.engine == "firefox":
+            if self._cdp_url:
+                raise ValueError("BROWSER_CDP_URL requires BROWSER_ENGINE=chromium.")
+            if config.extension_path is not None:
+                raise ValueError("BROWSER_EXTENSION_PATH requires BROWSER_ENGINE=chromium.")
         self._playwright = await async_playwright().start()
         try:
             if self._cdp_url:
@@ -370,40 +379,53 @@ class BrowserManager:
         return await self._browser.new_context()
 
     async def _launch_profile(self) -> BrowserContext:
-        """Launch Chromium against the persistent profile directory."""
+        """Launch the selected engine with its own persistent profile."""
         if self._playwright is None:
             raise RuntimeError("Playwright is not running")
-        config.user_data_dir.mkdir(parents=True, exist_ok=True)
-        logger.info(f"Starting browser with user data dir: {config.user_data_dir}")
-
-        # Add proxy bypass for localhost to fix connection refused errors
-        args = [
-            "--no-first-run",
-            "--no-default-browser-check",
-            "--proxy-bypass-list=<-loopback>",
-            "--no-proxy-server",
-        ]
-        if config.extension_path and config.extension_path.exists():
-            args.extend(
-                [
-                    f"--disable-extensions-except={config.extension_path}",
-                    f"--load-extension={config.extension_path}",
-                ]
+        profile = config.user_data_dir
+        browser_type = self._playwright.chromium
+        if self.engine == "firefox":
+            profile = (
+                profile.with_name(f"{profile.name}-firefox")
+                if profile.name
+                else (profile / "user_data-firefox")
             )
-            logger.info(f"Loading extension from: {config.extension_path}")
+            browser_type = self._playwright.firefox
+        profile.mkdir(parents=True, exist_ok=True)
+        logger.info("Starting %s with user data dir: %s", self.engine, profile)
 
         launch_kwargs: dict[str, Any] = {
-            "user_data_dir": str(config.user_data_dir),
+            "user_data_dir": str(profile),
             "headless": config.headless,
-            "args": args,
             "viewport": {"width": config.viewport_width, "height": config.viewport_height},
             "accept_downloads": True,
         }
+        if self.engine == "chromium":
+            # Bypass proxies for localhost to avoid Chromium connection errors.
+            args = [
+                "--no-first-run",
+                "--no-default-browser-check",
+                "--proxy-bypass-list=<-loopback>",
+                "--no-proxy-server",
+            ]
+            if config.extension_path and config.extension_path.exists():
+                args.extend(
+                    [
+                        f"--disable-extensions-except={config.extension_path}",
+                        f"--load-extension={config.extension_path}",
+                    ]
+                )
+                logger.info(f"Loading extension from: {config.extension_path}")
+            launch_kwargs["args"] = args
+        elif self.engine == "firefox":
+            # Playwright's Firefox profile sends loopback through the system proxy, so a local
+            # dev server is unreachable behind one. Other traffic still uses the proxy.
+            launch_kwargs["firefox_user_prefs"] = {"network.proxy.allow_hijacking_localhost": False}
         if config.executable_path:
             launch_kwargs["executable_path"] = str(config.executable_path)
-            logger.info(f"Using Chromium executable: {config.executable_path}")
+            logger.info("Using %s executable: %s", self.engine, config.executable_path)
 
-        return await self._launch_context(self._playwright.chromium, launch_kwargs)
+        return await self._launch_context(browser_type, launch_kwargs)
 
     async def stop(self) -> None:
         """Stop the browser. An attached Chrome is only disconnected from, never closed."""
@@ -448,6 +470,8 @@ class BrowserManager:
 
     async def connect_over_cdp(self, cdp_url: str | None) -> None:
         """Restart attached to the Chrome at ``cdp_url``, or launch our own when None."""
+        if cdp_url and self.engine == "firefox":
+            raise ValueError("Connecting to Chrome requires --browser chromium.")
         await self.stop()
         self._cdp_url = cdp_url
         await self.start()

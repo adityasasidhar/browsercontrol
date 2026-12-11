@@ -17,12 +17,14 @@ This project uses `uv` for all dependency and task management. `make help` lists
 
 ```bash
 uv sync                                    # Install runtime + dev deps
-uv run playwright install chromium         # One-time: install the browser engine
+uv run playwright install chromium         # One-time: install the default browser engine
+uv run playwright install firefox          # Install Firefox for BROWSER_ENGINE=firefox
 
 uv run pytest                              # Run all tests
 uv run pytest tests/test_navigation.py     # Run a single test file
 uv run pytest tests/test_navigation.py::TestScroll::test_scroll_down_medium   # Single test
 uv run pytest --cov=browsercontrol         # With coverage
+BROWSER_ENGINE=firefox uv run pytest -m browser   # Run the integration suite on Firefox
 
 uv run ruff check .                        # Lint
 uv run ruff check . --fix                  # Lint + autofix
@@ -67,8 +69,9 @@ touching anything:
   that session (tests assign them directly). Code that runs outside a tool call
   (event listeners) must capture its `Session` explicitly, never read
   `browser.session`.
-- Launch vs attach: `start()` uses `connect_over_cdp` when `BROWSER_CDP_URL` (or
-  `connect_over_cdp()`) set a URL, else `launch_persistent_context`. In CDP mode
+- Launch vs attach: `start()` launches a persistent context with the selected
+  `BROWSER_ENGINE`. A CDP URL set through `BROWSER_CDP_URL` or
+  `connect_over_cdp()` selects CDP mode and requires Chromium. In CDP mode
   the default context is the user's own browser: `stop()` only disconnects, and
   the agent gets a new tab instead of taking over an existing one.
 - **Tools call `await browser.settle()` after acting**, not
@@ -116,9 +119,9 @@ check compares frame-local boxes on purpose: Playwright's `bounding_box()` is of
 by the iframe border for elements inside cross-origin frames.
 
 - The browser uses `launch_persistent_context` against a profile directory
-  (`~/.browsercontrol/user_data` by default), so cookies, localStorage, and login
-  state persist across server restarts. Launch args include localhost proxy
-  bypass to avoid `ERR_CONNECTION_REFUSED`.
+  (`~/.browsercontrol/user_data` for Chromium or `~/.browsercontrol/user_data-firefox`
+  for Firefox by default), so cookies, localStorage, and login state persist across
+  server restarts. Chromium launch args include localhost proxy bypass.
 - Captured data lives on the `Session`, filled by `attach_page_listeners` in
   `session.py` (auto-wired to every new page/popup of that session's context):
   console, page errors, network (with headers, POST data, and the live
@@ -195,8 +198,9 @@ import time, env changes require a server restart.
 ## Testing conventions
 
 Almost all tests **do not launch a real browser** — everything is mocked. The
-exceptions (marker `browser`, skipped when no browser is available) drive a real
-headless Chromium or installed Chrome against local fixture pages:
+exceptions (marker `browser`, skipped when the selected browser is unavailable)
+drive a real headless Chromium, installed Chrome, or Playwright Firefox against
+local fixture pages:
 `tests/test_som_real_browser.py` (Set of Marks and stable IDs; run it after any change
 to `elements.py` or `stable_ids.py`: mocks cannot tell whether an ID reaches the right
 element) and

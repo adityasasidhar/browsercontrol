@@ -1,11 +1,12 @@
-"""Set of Marks against a real headless Chromium.
+"""Set of Marks against real headless Chromium or Firefox.
 
 The unit tests mock Playwright, so they cannot tell whether an ID really reaches
 the element it was drawn on. These tests serve fixture pages from a local server
 (``127.0.0.1`` and ``localhost`` are different sites, so the iframe is truly
 cross-origin) and drive the real tools. They use whichever browser the server
 would (``BROWSER_EXECUTABLE_PATH``, Playwright's Chromium, or an installed Google
-Chrome) and skip when none is available. They never download a browser.
+Chrome, or Playwright's Firefox with BROWSER_ENGINE=firefox) and skip when none
+is available. They never download a browser.
 """
 
 import threading
@@ -32,14 +33,13 @@ from browsercontrol.tools import (
 
 
 def _browser_available() -> bool:
-    """Mirror BrowserManager's launch order without ever downloading Chromium.
-
-    Configured executable, then Playwright's bundled Chromium, then installed Chrome.
-    """
+    """Check the selected engine's launch candidates without downloading a browser."""
     if config.executable_path is not None:
         return config.executable_path.exists()
     try:
         with sync_playwright() as pw:
+            if config.engine == "firefox":
+                return Path(pw.firefox.executable_path).exists()
             if Path(pw.chromium.executable_path).exists():
                 return True
             pw.chromium.launch(channel="chrome").close()
@@ -50,7 +50,7 @@ def _browser_available() -> bool:
 
 pytestmark = [
     pytest.mark.browser,
-    pytest.mark.skipif(not _browser_available(), reason="no Chromium or Chrome to drive"),
+    pytest.mark.skipif(not _browser_available(), reason="selected browser is unavailable"),
 ]
 
 FRAME_PAGE = """<!doctype html><body style="margin:0">
@@ -193,10 +193,10 @@ async def manager(tmp_path: Path) -> AsyncIterator[BrowserManager]:
     mgr = BrowserManager()
     with patch("browsercontrol.browser.config.user_data_dir", tmp_path / "profile"):
         await mgr.start()
-    try:
-        yield mgr
-    finally:
-        await mgr.stop()
+        try:
+            yield mgr
+        finally:
+            await mgr.stop()
 
 
 @pytest.fixture
@@ -237,6 +237,28 @@ def _texts(elem_map: dict[int, dict[str, Any]]) -> list[str]:
 async def _call(mcp: FastMCP, name: str, **kwargs: Any) -> Any:
     tool = await mcp.get_tool(name)
     return await tool.fn(**kwargs)
+
+
+@pytest.mark.skipif(config.engine != "firefox", reason="exercises Firefox's persistent profile")
+async def test_firefox_keeps_profile_state_across_restarts(manager, tools, server, tmp_path):
+    await _load(manager, server)
+    await manager.page.evaluate("localStorage.setItem('saved', 'yes')")
+    with pytest.raises(RuntimeError, match="requires headless Chromium"):
+        await _call(tools, "save_pdf")
+    with pytest.raises(ValueError, match="requires --browser chromium"):
+        await manager.connect_over_cdp("http://localhost:9222")
+    assert manager.is_started
+    await manager.create_session("mobile", device="iPhone 13")
+    await _load(manager, server)
+    assert await manager.page.evaluate("localStorage.getItem('saved')") is None
+    assert manager.page.viewport_size["width"] == 390
+    await manager.stop()
+
+    await manager.start()
+    await _load(manager, server)
+    assert await manager.page.evaluate("localStorage.getItem('saved')") == "yes"
+    assert (tmp_path / "profile-firefox").is_dir()
+    assert not (tmp_path / "profile").exists()
 
 
 async def test_click_reaches_button_inside_shadow_dom(manager, tools, server):

@@ -7,6 +7,15 @@ import pytest
 from browsercontrol.config import Config, redact_url
 
 
+@pytest.mark.parametrize(
+    ("value", "engine"),
+    [("", "chromium"), (" Firefox ", "firefox"), ("unsupported", "chromium")],
+)
+def test_browser_engine_from_env(monkeypatch: pytest.MonkeyPatch, value: str, engine: str) -> None:
+    monkeypatch.setenv("BROWSER_ENGINE", value)
+    assert Config.from_env().engine == engine
+
+
 class TestPathConfig:
     """Path settings resolved from the environment."""
 

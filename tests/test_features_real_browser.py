@@ -1,4 +1,4 @@
-"""The agent-capability tools against a real headless Chromium.
+"""The agent-capability tools against real headless Chromium or Firefox.
 
 Covers find, act, the new actions, dialogs, downloads, waits and settling,
 network control, extraction, emulation, isolated sessions, attaching over CDP,
@@ -27,6 +27,7 @@ from PIL import Image as PILImage
 from PIL import ImageChops
 
 from browsercontrol.browser import BrowserManager
+from browsercontrol.config import config
 from browsercontrol.tools import (
     register_batch_tools,
     register_emulation_tools,
@@ -44,7 +45,7 @@ from tests.test_som_real_browser import _browser_available
 
 pytestmark = [
     pytest.mark.browser,
-    pytest.mark.skipif(not _browser_available(), reason="no Chromium or Chrome to drive"),
+    pytest.mark.skipif(not _browser_available(), reason="selected browser is unavailable"),
 ]
 
 TOOL_MODULES = (
@@ -418,15 +419,22 @@ async def test_extraction(tools: FastMCP, manager: BrowserManager, server: int) 
 async def test_emulation(tools: FastMCP, manager: BrowserManager, server: int) -> None:
     await open_app(tools, server)
     page = manager.page
-
-    await call(tools, "emulate", device="iPhone 13")
-    assert await page.evaluate("window.innerWidth") == 390
-    assert "iPhone" in await page.evaluate("navigator.userAgent")
-    assert await page.evaluate("navigator.maxTouchPoints") > 0
-
-    await call(tools, "emulate", timezone="Asia/Tokyo")
-    tz = await page.evaluate("Intl.DateTimeFormat().resolvedOptions().timeZone")
-    assert tz == "Asia/Tokyo"
+    chromium = manager.engine == "chromium"
+    if chromium:
+        await call(tools, "emulate", device="iPhone 13")
+        assert await page.evaluate("window.innerWidth") == 390
+        assert "iPhone" in await page.evaluate("navigator.userAgent")
+        assert await page.evaluate("navigator.maxTouchPoints") > 0
+        await call(tools, "emulate", timezone="Asia/Tokyo")
+        assert (
+            await page.evaluate("Intl.DateTimeFormat().resolvedOptions().timeZone") == "Asia/Tokyo"
+        )
+    else:
+        with pytest.raises(RuntimeError, match="require Chromium"):
+            await call(tools, "emulate", width=300, height=400, timezone="Asia/Tokyo")
+        assert await page.evaluate("window.innerWidth") == 1280
+        await call(tools, "emulate", width=390, height=664)
+        assert await page.evaluate("window.innerWidth") == 390
 
     await call(tools, "emulate", color_scheme="dark")
     assert await page.evaluate("matchMedia('(prefers-color-scheme: dark)').matches")
@@ -439,7 +447,7 @@ async def test_emulation(tools: FastMCP, manager: BrowserManager, server: int) -
 
     await call(tools, "emulate", network="offline")
     assert await page.evaluate("navigator.onLine") is False
-    await call(tools, "emulate", network="slow-3g")
+    await call(tools, "emulate", network="slow-3g" if chromium else "none")
 
     await call(tools, "emulate", reset=True)
     assert await page.evaluate("window.innerWidth") == 1280
@@ -470,6 +478,7 @@ def _free_port() -> int:
         return int(s.getsockname()[1])
 
 
+@pytest.mark.skipif(config.engine == "firefox", reason="requires Chrome CDP attachment")
 async def test_attach_over_cdp_leaves_the_users_chrome_running(
     manager: BrowserManager, server: int
 ) -> None:
@@ -530,10 +539,13 @@ async def test_exported_test_replays_in_playwright(
         "mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)\n"
         "os.environ['BC_SECRET_1'] = 'x'\n"
         "with sync_playwright() as pw:\n"
-        "    try:\n"
-        "        b = pw.chromium.launch(channel='chromium')\n"
-        "    except Exception:\n"
-        "        b = pw.chromium.launch(channel='chrome')\n"
+        "    if sys.argv[2] == 'firefox':\n"
+        "        b = pw.firefox.launch()\n"
+        "    else:\n"
+        "        try:\n"
+        "            b = pw.chromium.launch(channel='chromium')\n"
+        "        except Exception:\n"
+        "            b = pw.chromium.launch(channel='chrome')\n"
         "    page = b.new_page()\n"
         "    mod.test_greet_flow(page)\n"
         "    print('LOG=' + page.locator('#log').inner_text())\n"
@@ -541,7 +553,7 @@ async def test_exported_test_replays_in_playwright(
     )
     result = await asyncio.to_thread(
         subprocess.run,
-        [sys.executable, str(runner), str(path)],
+        [sys.executable, str(runner), str(path), manager.engine],
         capture_output=True,
         text=True,
         timeout=120,
@@ -632,8 +644,6 @@ async def test_http_transport_requires_the_bearer_token(tmp_path: Path) -> None:
 async def test_navigation_policy_blocks_in_a_real_browser(
     tools: FastMCP, manager: BrowserManager, server: int
 ) -> None:
-    from browsercontrol.config import config
-
     base = f"http://127.0.0.1:{server}"
     with patch.object(config, "allowed_domains", ["127.0.0.1"]):
         text, _ = await call(tools, "navigate", url=f"{base}/")

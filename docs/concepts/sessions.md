@@ -15,7 +15,7 @@ A **session** is one browser context: its own cookies, storage, and tabs. Browse
 
 ## The default session
 
-BrowserControl launches Chromium with a persistent profile in `~/.browsercontrol/user_data` ([`BROWSER_USER_DATA_DIR`](/reference/configuration#browser_user_data_dir)). Cookies, `localStorage`, and history survive restarts, so an agent that signed in yesterday is still signed in today. Sites can still expire a login on their own schedule.
+BrowserControl keeps a persistent profile in `~/.browsercontrol/user_data` for Chromium or `~/.browsercontrol/user_data-firefox` for Firefox by default. Cookies, `localStorage`, and history survive restarts. Sites can still expire a login on their own schedule. [Profile settings](/reference/configuration#browser_user_data_dir).
 
 Only one process can use a profile at a time. To run two BrowserControl servers side by side, give each its own `BROWSER_USER_DATA_DIR`.
 
@@ -35,7 +35,7 @@ The agent opens a tab of its own rather than taking over yours. Disconnecting, o
 session("create", "buyer", device="iPhone 13", url="https://shop.test")
 ```
 
-This opens a fresh context with no shared cookies, storage, or tabs, and switches to it. With `device`, the whole context is created as that device, pixel ratio and mobile layout included, which is more faithful than emulating a device in an existing session. Isolated sessions live in memory and disappear when closed.
+This opens a fresh context with no shared cookies, storage, or tabs, and switches to it. With `device`, the context uses the device's settings from launch, including the pixel ratio. Mobile page layout emulation requires Chromium. Isolated sessions live in memory and disappear when closed.
 
 Move between sessions with `session("switch", name)` (`"default"` is the persistent one), list them with `session()`, and discard one with `session("close", name)`. The default session can't be closed.
 

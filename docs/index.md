@@ -2,7 +2,7 @@
 layout: page
 title: BrowserControl
 titleTemplate: Browser automation your agent can see
-description: A local MCP server that gives AI agents a real Chromium browser, with numbered screenshots instead of selectors.
+description: A local MCP server that gives AI agents a real Chromium or Firefox browser, with numbered screenshots instead of selectors.
 sidebar: false
 aside: false
 ---
@@ -13,7 +13,7 @@ aside: false
 
 # BrowserControl
 
-BrowserControl is a local MCP server that gives AI agents a real Chromium browser through Playwright. Every action returns an annotated screenshot: interactive elements are outlined with numbered boxes (Set of Marks), and the same numbers appear in a text list. The agent acts by number, for example `click(7)` or `type_text(3, "hello")`, instead of writing CSS selectors.
+BrowserControl is a local MCP server that gives AI agents a real Chromium or Firefox browser through Playwright. Every action returns an annotated screenshot: interactive elements are outlined with numbered boxes (Set of Marks), and the same numbers appear in a text list. The agent acts by number, for example `click(7)` or `type_text(3, "hello")`, instead of writing CSS selectors.
 
 - Install for Claude Code: `/plugin marketplace add adityasasidhar/browsercontrol`, then `/plugin install browsercontrol@browsercontrol`.
 - Any other MCP client: run `uvx browsercontrol` as a stdio server.

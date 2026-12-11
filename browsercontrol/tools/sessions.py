@@ -248,7 +248,7 @@ def register_session_tools(mcp: FastMCP) -> None:
             action: "list" (default), "create", "switch", "close", "save_auth", or "list_auth"
             name: The session name (create, switch, close) or saved-state name (save_auth;
                 letters, digits, '.', '_', '-')
-            device: For "create": a device to emulate for the whole session
+            device: For "create": a device to emulate (mobile layout requires Chromium)
             url: For "create": a URL to open in the new session
             auth_state: For "create": a saved login state to load
         """
@@ -273,6 +273,7 @@ def register_session_tools(mcp: FastMCP) -> None:
         """
         Attach to your own running Chrome so the agent uses its logged-in sessions.
 
+        Requires BrowserControl to run with the Chromium engine.
         The agent works in a new tab of that Chrome; tabs() reaches the others.
         Disconnecting never closes your Chrome. Isolated sessions created afterwards
         open as incognito-like contexts in it.

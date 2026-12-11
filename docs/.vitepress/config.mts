@@ -12,7 +12,7 @@ const VERSION = pyproject.match(/^version\s*=\s*"([^"]+)"/m)?.[1]
 if (!VERSION) throw new Error('docs config: could not read version from pyproject.toml')
 
 const description =
-  'A local MCP server that gives AI agents a real Chromium browser. Every action returns a screenshot with numbered boxes on what can be clicked, so agents act with click(7) instead of guessing selectors.'
+  'A local MCP server that gives AI agents a real Chromium or Firefox browser. Every action returns a screenshot with numbered boxes on what can be clicked, so agents act with click(7) instead of guessing selectors.'
 
 const reference: DefaultTheme.SidebarItem[] = [
   { text: 'All tools', link: '/reference/' },

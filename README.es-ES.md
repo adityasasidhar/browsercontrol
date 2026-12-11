@@ -26,7 +26,7 @@
 </p>
 
 <p align="center">
-  <b>BrowserControl es un servidor <a href="https://modelcontextprotocol.io">MCP</a> que permite a Claude, Codex, Cursor, VS Code o cualquier otro cliente MCP manejar un navegador Chromium real en tu equipo.</b>
+  <b>BrowserControl es un servidor <a href="https://modelcontextprotocol.io">MCP</a> que permite a Claude, Codex, Cursor, VS Code o cualquier otro cliente MCP manejar un navegador Chromium o Firefox real en tu equipo.</b>
   Después de cada acción, el agente recibe una captura de pantalla con <b>un recuadro numerado sobre cada botón, enlace y campo</b>, y la misma lista en texto.
   Para pulsar el botón marcado con el 5, llama a <code>click(5)</code>. Sin selectores CSS y sin adivinar coordenadas.
 </p>

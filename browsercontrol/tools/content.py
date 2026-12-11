@@ -325,6 +325,8 @@ def register_content_tools(mcp: FastMCP) -> None:
         """
         try:
             await browser.ensure_started()
+            if browser.engine == "firefox":
+                raise RuntimeError("PDF printing requires headless Chromium.")
             page = browser.page
             name = _pdf_file_name(file_name, await page.title())
             try:
