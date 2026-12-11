@@ -1,0 +1,15 @@
+{
+  "name": "browsercontrol-firefox-extension",
+  "private": true,
+  "description": "The BrowserControl Firefox extension (source in addon/)",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "lint": "web-ext lint --source-dir addon",
+    "test": "node --test tests/",
+    "build": "web-ext build --source-dir addon --artifacts-dir dist"
+  },
+  "devDependencies": {
+    "web-ext": "10.10.0"
+  }
+}
