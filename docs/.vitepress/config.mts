@@ -81,6 +81,7 @@ const sidebar: DefaultTheme.Sidebar = [
     items: [
       { text: 'Troubleshooting', link: '/help/troubleshooting' },
       { text: 'FAQ', link: '/help/faq' },
+      { text: 'Upgrading to 0.6', link: '/help/upgrading' },
     ],
   },
   {
