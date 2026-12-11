@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { withBase } from 'vitepress'
-import MarksDemo from './MarksDemo.vue'
 import FeatureGrid from './FeatureGrid.vue'
 import AgentSection from './AgentSection.vue'
 import InstallBox from '../InstallBox.vue'
@@ -51,7 +50,13 @@ const ticks = Array.from({ length: 61 }, (_, i) => i)
         </div>
       </div>
       <div class="hero-demo" v-reveal="150">
-        <MarksDemo />
+        <img
+          class="hero-demo-img"
+          :src="withBase('/images/demo.webp')"
+          width="992"
+          height="491"
+          alt="Real recording on nationalrail.co.uk: the agent rejects the cookie banner, opens the journey planner, types Kings Cross and Edinburgh into numbered fields and picks each station from the suggestions, unticks a Booking.com box, and gets times and prices, while a transcript beside the browser shows each BrowserControl tool call"
+        />
       </div>
     </section>
 
@@ -169,6 +174,14 @@ const ticks = Array.from({ length: 61 }, (_, i) => i)
   gap: clamp(32px, 5vw, 72px);
   align-items: center;
   padding: clamp(40px, 7vw, 96px) 0 48px;
+}
+.hero-demo-img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--bc-line-strong);
+  border-radius: 14px;
+  box-shadow: var(--bc-shadow), 0 40px 80px -40px color-mix(in srgb, var(--bc-mark) 25%, transparent);
 }
 .hero > *,
 .hero-install,
