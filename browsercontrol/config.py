@@ -120,6 +120,11 @@ class Config:
     # launching one, so the agent uses that browser's logged-in sessions.
     cdp_url: str | None = None
 
+    # The loopback port the BrowserControl Firefox extension connects to, and the file
+    # holding the secret it paired with (private: it lets the extension drive tabs).
+    firefox_port: int = 9233
+    firefox_pairing_file: Path = Path.home() / ".browsercontrol" / "firefox-pairing.json"
+
     # Upper bound for the post-action settle (load, network quiet, DOM quiet).
     settle_timeout_ms: int = 3000
 
@@ -192,6 +197,8 @@ class Config:
             config.executable_path = Path(executable_path)
 
         config.cdp_url = os.getenv("BROWSER_CDP_URL") or None
+        if os.getenv("BROWSER_FIREFOX_PORT"):
+            config.firefox_port = int(os.getenv("BROWSER_FIREFOX_PORT", "9233"))
 
         if os.getenv("BROWSER_SETTLE_TIMEOUT"):
             config.settle_timeout_ms = int(os.getenv("BROWSER_SETTLE_TIMEOUT", "3000"))

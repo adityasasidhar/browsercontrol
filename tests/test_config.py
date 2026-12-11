@@ -77,3 +77,17 @@ class TestRedactUrl:
 
     def test_unparseable_url_is_not_echoed(self) -> None:
         assert "sk-secret" not in redact_url("http://[sk-secret")
+
+
+def test_firefox_port_defaults_to_9233(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("BROWSER_FIREFOX_PORT", raising=False)
+    assert Config.from_env().firefox_port == 9233
+
+
+def test_firefox_port_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("BROWSER_FIREFOX_PORT", "9300")
+    assert Config.from_env().firefox_port == 9300
+
+
+def test_firefox_pairing_file_default() -> None:
+    assert Config().firefox_pairing_file.name == "firefox-pairing.json"

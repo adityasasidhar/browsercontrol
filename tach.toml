@@ -6,6 +6,7 @@ paths = [
     "browsercontrol.config",
     "browsercontrol.elements",
     "browsercontrol.emulation",
+    "browsercontrol.firefox",
     "browsercontrol.marks",
     "browsercontrol.navigation_policy",
     "browsercontrol.output",
