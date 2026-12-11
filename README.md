@@ -17,6 +17,7 @@
   <a href="https://github.com/adityasasidhar/browsercontrol/blob/main/LICENSE"><img src="https://img.shields.io/github/license/adityasasidhar/browsercontrol" alt="MIT license"></a>
   <a href="https://glama.ai/mcp/servers/adityasasidhar/browsercontrol"><img src="https://glama.ai/mcp/servers/adityasasidhar/browsercontrol/badges/score.svg" alt="adityasasidhar/browsercontrol MCP server"></a>
   <a href="https://serverdex.io/server/io-github-adityasasidhar-browsercontrol?utm_source=badge"><img src="https://serverdex.io/brand/badge.svg" height="20" alt="BrowserControl — listed on Serverdex"></a>
+  <a href="https://lobehub.com/mcp/adityasasidhar-browsercontrol"><img src="https://lobehub.com/badge/mcp/adityasasidhar-browsercontrol" alt="BrowserControl on LobeHub"></a>
   <br>
   <a href="https://adityasasidhar.github.io/browsercontrol/"><img src="https://img.shields.io/badge/docs-read_the_guide-7c5cff?logo=readthedocs&logoColor=white" alt="Documentation"></a>
   <a href="https://adityasasidhar.github.io/browsercontrol/reference/"><img src="https://img.shields.io/badge/MCP-39_tools-7c5cff?logo=modelcontextprotocol&logoColor=white" alt="39 MCP tools"></a>
@@ -131,6 +132,26 @@ This is called [Set of Marks](https://adityasasidhar.github.io/browsercontrol/co
 | **Record** | Save Playwright traces, and turn what the agent did into a runnable Playwright test. |
 
 See [all 39 tools](https://adityasasidhar.github.io/browsercontrol/reference/), with every parameter.
+
+## Tools
+
+39 tools, one per family of actions. Each tool's arguments pick the variant, as in `tabs(action="new")` or `click(id, count=2)`.
+
+| Family | Tools |
+| --- | --- |
+| Navigation | `navigate`, `scroll`, `find` |
+| Interaction | `click`, `type_text`, `press_key`, `hover`, `drag`, `act` |
+| Waiting and dialogs | `wait_for`, `handle_dialog`, `list_downloads` |
+| Assertions | `verify` |
+| Forms | `select_option`, `check_checkbox`, `upload_file` |
+| Content | `screenshot`, `get_page_content`, `run_javascript`, `save_pdf`, `set_response_mode` |
+| Extraction | `extract` |
+| Tabs | `tabs` |
+| Sessions | `session`, `connect_to_chrome` |
+| DevTools | `get_console_logs`, `get_network_requests`, `get_page_performance`, `inspect_element`, `cookies`, `storage` |
+| Network | `mock_route`, `wait_for_response`, `get_request_details`, `export_har` |
+| Emulation | `emulate`, `list_devices` |
+| Recording | `recording`, `export_test` |
 
 ## Common setups
 
