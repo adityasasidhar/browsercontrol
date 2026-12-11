@@ -9,7 +9,7 @@
       "page": "navigation",
       "url": "/reference/navigation#find",
       "signature": "find(query: str, role: str | None = None, nth: int = 1)",
-      "returns": "text + screenshot",
+      "returns": "text, or text + screenshot",
       "summary": "Search the whole page, including content scrolled out of view, and scroll to a match.",
       "details": "Matches visible text, form labels, ARIA labels, placeholders, titles, alt text, and non-password field values. Exact matches appear before partial matches. With role (e.g. \"button\", \"link\", \"textbox\", \"heading\", \"checkbox\"), query may be empty to list elements of that role. Lists up to 15 of the first 50 matches, including the chosen match, with IDs where available.",
       "params": [
@@ -42,7 +42,7 @@
       "page": "navigation",
       "url": "/reference/navigation#navigate",
       "signature": "navigate(url: str)",
-      "returns": "text + screenshot",
+      "returns": "text, or text + screenshot",
       "summary": "Open a URL, or move through history. Returns the annotated screenshot.",
       "details": "",
       "params": [
@@ -61,7 +61,7 @@
       "page": "navigation",
       "url": "/reference/navigation#scroll",
       "signature": "scroll(direction: Literal['up', 'down', 'left', 'right'] = 'down', amount: str = 'medium', element_id: int | None = None)",
-      "returns": "text + screenshot",
+      "returns": "text, or text + screenshot",
       "summary": "Scroll the page, or bring one element into view.",
       "details": "",
       "params": [
@@ -558,7 +558,7 @@
       "page": "content",
       "url": "/reference/content#screenshot",
       "signature": "screenshot(annotate: bool = True, full_page: bool = False)",
-      "returns": "text + screenshot",
+      "returns": "text, or text + screenshot",
       "summary": "Take a screenshot of the page.",
       "details": "",
       "params": [

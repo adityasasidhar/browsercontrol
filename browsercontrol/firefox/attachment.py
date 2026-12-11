@@ -213,8 +213,9 @@ class FirefoxAttachment:
         matches = (await self._call("findAll", args)).get("matches", [])
         return [m for m in matches if isinstance(m, dict)]
 
-    async def find_reveal(self, frame_id: int, tag: str) -> dict[str, Any]:
-        return await self._call("findReveal", {"frameId": frame_id, "tag": tag})
+    async def find_reveal(self, frame_id: int, tag: str, scroll: bool = True) -> dict[str, Any]:
+        """A find match's SoM ref and whether it is in view, after scrolling it into view."""
+        return await self._call("findReveal", {"frameId": frame_id, "tag": tag, "scroll": scroll})
 
     # ----- internals ------------------------------------------------------
 

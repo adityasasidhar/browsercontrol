@@ -8,6 +8,8 @@ from fastmcp.utilities.types import Image
 
 from browsercontrol.browser import browser
 from browsercontrol.elements import ACTION_TIMEOUT_MS, ELEMENT_LABEL_JS, FIND_ATTR
+from browsercontrol.firefox.attachment import FirefoxAttachment
+from browsercontrol.tools._firefox_mode import FIREFOX_NOTICES, firefox_call
 from browsercontrol.tools._summary import get_screenshot_with_summary
 
 logger = logging.getLogger(__name__)
@@ -125,11 +127,95 @@ el => {
 """
 
 
+Listed = list[tuple[int, dict[str, Any], dict[str, Any]]]
+
+
+def _listed(matches: list[dict[str, Any]], nth: int) -> list[tuple[int, dict[str, Any]]]:
+    """The matches to list (numbered from 1): the first ones, and the chosen one if further."""
+    listed = list(enumerate(matches[:MAX_LISTED], start=1))
+    if nth > MAX_LISTED:
+        listed[-1] = (nth, matches[nth - 1])
+    return listed
+
+
+def _format_matches(
+    listed: Listed,
+    total: int,
+    nth: int,
+    what: str,
+    query: str,
+    role: str | None,
+    ref_to_id: dict[Any, int],
+) -> list[str]:
+    """The find result: each listed match with its ID, or how to reach it.
+
+    ``listed`` holds (number, match, info) where info is ``{ref, inView}`` from after
+    the screenshot, so the ID is the one the agent sees.
+    """
+    lines = [f"Found {total} match(es) for {what}; scrolled to match {nth}."]
+    for i, match, info in listed:
+        element_id = ref_to_id.get(info["ref"]) if info.get("ref") else None
+        label = f"{match['role'] or match['name']} {match['text']!r}"
+        if element_id is not None:
+            where = f"element [{element_id}]"
+        elif info.get("inView"):
+            where = "on screen, not clickable by ID"
+        else:
+            role_arg = f", role={role!r}" if role else ""
+            where = f"off-screen; find({query!r}{role_arg}, nth={i}) scrolls to it"
+        marker = "  <- scrolled here" if i == nth else ""
+        lines.append(f"  {i}. {label} -> {where}{marker}")
+    if total > MAX_LISTED:
+        lines.append(f"  ... and {total - MAX_LISTED} more")
+    return lines
+
+
+def _describe(query: str, role: str | None) -> str:
+    what = f"{role} " if role else ""
+    return what + (repr(query) if query else "elements")
+
+
 def register_search_tools(mcp: FastMCP) -> None:
     """Register the find tool with the MCP server."""
 
+    async def _ff_find(
+        firefox: FirefoxAttachment, query: str, role: str | None, nth: int
+    ) -> tuple[str, Image]:
+        try:
+            matches = await firefox.find_all(query, role or "", MAX_MATCHES)
+            matches.sort(key=lambda match: not match["exact"])
+            matches = matches[:MAX_MATCHES]
+            what = _describe(query, role)
+            if not matches:
+                image, summary = await get_screenshot_with_summary(browser)
+                return f"No matches for {what}.\n\n{summary}", image
+
+            nth = min(max(nth, 1), len(matches))
+            chosen = matches[nth - 1]
+            await firefox.find_reveal(chosen["frameId"], chosen["tag"])
+            await browser.settle(1000)
+
+            image, summary = await get_screenshot_with_summary(browser)
+            ref_to_id = {entry.get("_ref"): eid for eid, entry in browser.get_element_map().items()}
+            listed: Listed = []
+            for i, match in _listed(matches, nth):
+                try:
+                    info = await firefox.find_reveal(match["frameId"], match["tag"], scroll=False)
+                except FIREFOX_NOTICES:
+                    raise
+                except Exception:
+                    info = {"ref": None, "inView": False}
+                listed.append((i, match, info))
+            lines = _format_matches(listed, len(matches), nth, what, query, role, ref_to_id)
+            return "\n".join(lines) + f"\n\n{summary}", image
+        except FIREFOX_NOTICES:
+            raise
+        except Exception as e:
+            logger.error(f"Find failed: {e}")
+            raise RuntimeError(f"Find failed: {e}") from None
+
     @mcp.tool()
-    async def find(query: str, role: str | None = None, nth: int = 1) -> tuple[str, Image]:
+    async def find(query: str, role: str | None = None, nth: int = 1) -> str | tuple[str, Image]:
         """
         Search the whole page, including content scrolled out of view, and scroll to a match.
 
@@ -144,10 +230,12 @@ def register_search_tools(mcp: FastMCP) -> None:
             role: Optional ARIA role to restrict matches to
             nth: Which match to scroll to, 1-based (default 1)
         """
+        if not query and not role:
+            raise RuntimeError("Find failed: Give a query, a role, or both.")
+        if (firefox := browser.firefox) is not None:
+            return await firefox_call(_ff_find(firefox, query, role, nth))
         try:
             await browser.ensure_started()
-            if not query and not role:
-                raise ValueError("Give a query, a role, or both.")
             page = browser.page
 
             matches: list[dict[str, Any]] = []
@@ -171,8 +259,7 @@ def register_search_tools(mcp: FastMCP) -> None:
             matches.sort(key=lambda match: not match["exact"])
             matches = matches[:MAX_MATCHES]
 
-            what = f"{role} " if role else ""
-            what += repr(query) if query else "elements"
+            what = _describe(query, role)
             if not matches:
                 image, summary = await get_screenshot_with_summary(browser)
                 return f"No matches for {what}.\n\n{summary}", image
@@ -185,29 +272,15 @@ def register_search_tools(mcp: FastMCP) -> None:
 
             image, summary = await get_screenshot_with_summary(browser)
             ref_to_id = {entry.get("_ref"): eid for eid, entry in browser.get_element_map().items()}
-            lines = [f"Found {len(matches)} match(es) for {what}; scrolled to match {nth}."]
-            listed = list(enumerate(matches[:MAX_LISTED], start=1))
-            if nth > MAX_LISTED:
-                listed[-1] = (nth, chosen)
-            for i, match in listed:
+            listed: Listed = []
+            for i, match in _listed(matches, nth):
                 loc = match["frame"].locator(f'[{FIND_ATTR}="{match["tag"]}"]')
                 try:
                     info = await loc.evaluate(REF_JS)
                 except Exception:
                     info = {"ref": None, "inView": False}
-                element_id = ref_to_id.get(info["ref"]) if info["ref"] else None
-                label = f"{match['role'] or match['name']} {match['text']!r}"
-                if element_id is not None:
-                    where = f"element [{element_id}]"
-                elif info["inView"]:
-                    where = "on screen, not clickable by ID"
-                else:
-                    role_arg = f", role={role!r}" if role else ""
-                    where = f"off-screen; find({query!r}{role_arg}, nth={i}) scrolls to it"
-                marker = "  <- scrolled here" if i == nth else ""
-                lines.append(f"  {i}. {label} -> {where}{marker}")
-            if len(matches) > MAX_LISTED:
-                lines.append(f"  ... and {len(matches) - MAX_LISTED} more")
+                listed.append((i, match, info))
+            lines = _format_matches(listed, len(matches), nth, what, query, role, ref_to_id)
             return "\n".join(lines) + f"\n\n{summary}", image
 
         except Exception as e:
