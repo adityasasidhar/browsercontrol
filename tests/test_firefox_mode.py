@@ -3,6 +3,7 @@
 from collections.abc import Iterator
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
+from urllib.parse import urlparse
 
 import pytest
 from fastmcp import Client, FastMCP
@@ -97,7 +98,12 @@ async def test_summary_uses_current_url(mock_browser_manager: MagicMock) -> None
     mock_browser_manager.screenshot_with_som = AsyncMock(return_value=(b"", {}))
     mock_browser_manager.page = MagicMock(url="https://wrong.example")
     _, summary = await get_screenshot_with_summary(mock_browser_manager)
-    assert "https://ff.example" in summary
+
+    tokens = [token.strip("()[]{}<>,.;:!?'\"") for token in summary.split()]
+    parsed_urls = [urlparse(token) for token in tokens if token.startswith(("http://", "https://"))]
+    assert any(
+        parsed.scheme == "https" and parsed.hostname == "ff.example" for parsed in parsed_urls
+    )
 
 
 @pytest.mark.asyncio
