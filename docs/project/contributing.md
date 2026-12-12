@@ -84,7 +84,7 @@ The version lives in `pyproject.toml`, but the plugin manifests carry their own 
 | File | What to change |
 | --- | --- |
 | `pyproject.toml`, `uv.lock` | `uv version --bump minor` (or `patch` / `major`) updates both. |
-| `plugin.json`, `package.json`, `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json` | Set `version` to the same value. |
+| `plugin.json`, `package.json`, `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, `extension/firefox/addon/manifest.json` | Set `version` to the same value. |
 | `server.json` | Set both `version` fields (the server and its PyPI package). The release job publishes it to the MCP Registry after PyPI. |
 | `CHANGELOG.md` | Move the `[Unreleased]` entries under a new `## [X.Y.Z] - YYYY-MM-DD` heading, and add its compare link at the bottom. |
 
@@ -103,6 +103,23 @@ git push origin vX.Y.Z
 ```
 
 The tag must match `project.version` in `pyproject.toml`, and the workflow refuses a version that already exists on PyPI.
+
+### Firefox extension
+
+The extension is published on addons.mozilla.org (AMO) from the maintainer's AMO account, by hand; the release workflow doesn't submit it. Submit a new version when `extension/firefox/` changed since the last submission:
+
+1. After the release commit (which bumped `extension/firefox/addon/manifest.json`), build the package from the tag:
+
+   ```bash
+   cd extension/firefox
+   npm ci && npm test && npm run lint
+   npm run build    # writes dist/browsercontrol-X.Y.Z.zip
+   ```
+
+2. On AMO's developer hub, upload `dist/*.zip` as a new version of the listed add-on. There is no build step, so no separate source upload is needed.
+3. Paste the listing text and reviewer notes from `extension/firefox/amo/listing.md` if they changed, and keep its data-collection section in step with the manifest's `data_collection_permissions`.
+
+The add-on ID, `browsercontrol@adityasasidhar.github.io`, can never change. If `content/page-scripts.js` is out of date, `tests/test_extension_scripts.py` fails; regenerate it with `uv run python scripts/gen_extension_scripts.py`.
 
 ### Weekly automatic release
 

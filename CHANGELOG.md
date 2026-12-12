@@ -17,6 +17,15 @@ All notable changes to this project are documented here. The format follows
   `session(action="create")` work there without the mobile layout viewport. `localhost` skips the
   system proxy on Firefox, as it already does on Chromium.
 
+- A Firefox extension, listed on addons.mozilla.org, lets the agent work in the Firefox you
+  already use: `connect(browser="firefox")` shows a pairing code to type into the extension,
+  then the agent works in the tabs you share with **Share this tab** (and tabs opened from
+  them), and nowhere else. Navigating, scrolling, `find`, clicking, typing, keys, dropdowns,
+  checkboxes, reading the page, screenshots, and tabs work there, with numbered screenshots and
+  stable IDs across frames and shadow roots; other tools return an error listing these.
+  Input is simulated, so some sites ignore it. `BROWSER_FIREFOX_PORT` (default 9233) sets the
+  local port. See [Use your own Firefox](https://adityasasidhar.github.io/browsercontrol/recipes/your-firefox).
+
 ### Changed
 
 - **Breaking:** connect_to_chrome is now connect(browser="chrome", cdp_url, disconnect).

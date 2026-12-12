@@ -30,7 +30,7 @@ Returns text and a fresh annotated screenshot. Firefox returns text only until a
 
 **Chrome.** Attaches over the Chrome DevTools Protocol to a Chrome started with `--remote-debugging-port`. Requires the Chromium engine. The agent works in a new tab of that Chrome; [`tabs`](/reference/tabs#tabs) reaches the others. To attach at startup, set [`BROWSER_CDP_URL`](/reference/configuration#browser_cdp_url).
 
-**Firefox.** Attaches to the user's Firefox through the BrowserControl extension, whatever `BROWSER_ENGINE` is. The first time, the result shows a pairing code for the user to type into the extension; after that, the agent works in the tab the user shares with **Share this tab**. Only the tools that work in Firefox are available while attached; the others return an error that lists them.
+**Firefox.** Attaches to the user's Firefox through the BrowserControl extension, whatever `BROWSER_ENGINE` is. The first time, the result shows a pairing code for the user to type into the extension; after that, the agent works in the tab the user shares with **Share this tab**. Only the tools that work in Firefox are available while attached; the others return an error that lists them. See [Use your own Firefox](/recipes/your-firefox).
 
 `disconnect=True` detaches from either browser, leaving it open, and returns to the browser BrowserControl manages; it never closes your browser.
 
@@ -83,4 +83,5 @@ Load it with session(action="create", name=..., auth_state='admin').
 ## See also
 
 - [Use your own Chrome](/recipes/your-chrome)
+- [Use your own Firefox](/recipes/your-firefox)
 - [Share over HTTP](/guide/http)

@@ -23,6 +23,16 @@ BrowserControl drives a real browser on your machine, including any sites it is 
   environment only (there is no flag, so it stays out of process lists) and travels in clear
   text over plain HTTP, so use TLS in front of it off loopback. The server warns when it binds
   beyond loopback and says whether the token is set.
+- **Firefox extension.** Sharing a tab with **Share this tab** lets the agent read everything in
+  that tab and act as the user there, including in signed-in accounts; tabs opened from it are
+  shared too, and no other tab is reachable (the extension enforces this itself). The extension
+  connects only to `127.0.0.1` on `BROWSER_FIREFOX_PORT` (9233 by default). The server accepts
+  one connection at a time, only from a `moz-extension://` origin (web pages cannot send that
+  origin), and only with the secret issued when the user typed the 2-minute pairing code shown
+  to the agent; the secret is stored with owner-only permissions. The server sends only names
+  of a fixed set of operations: the extension runs no code it receives, and `run_javascript`
+  is refused while attached. Another program running as the same user on the same machine is
+  outside this boundary.
 - **Navigation policy.** `javascript:`, `file:`, `data:`, and `chrome:` URLs are refused by the
   navigation tools unless `BROWSER_ALLOW_UNSAFE_SCHEMES=true`. `BROWSER_ALLOWED_DOMAINS`
   restricts them to listed domains and their subdomains. This is a guardrail on the URLs an
