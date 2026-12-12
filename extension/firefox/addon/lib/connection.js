@@ -58,6 +58,9 @@ export function createConnection({
   let attempt = 0;
   let timer = null;
   let stopped = false;
+  // Bumped by every connect() and disconnect(): an attempt still awaiting storage
+  // when a newer one starts, or the user disconnects, gives up instead of opening.
+  let generation = 0;
 
   function setState(next, error = "") {
     state = next;
@@ -101,19 +104,35 @@ export function createConnection({
       return;
     }
     if (socket !== ws || !msg || typeof msg !== "object") return;
-    if (msg.type === "challenge" && !welcomed) {
+    const unrecognised = () => {
+      setState("needsPairing", UNRECOGNISED_SERVER);
+      closeSocket();
+    };
+    if (msg.type === "challenge" && !welcomed && !handshake.pairing) {
       // The server must prove it holds our secret before it gets anything.
-      const expected = handshake.secret ? await makeProof(handshake.secret, PROOF_SERVER, handshake.nonce) : null;
+      const expected = await makeProof(handshake.secret, PROOF_SERVER, handshake.nonce);
       if (socket !== ws) return;
-      if (!expected || msg.proof !== expected || typeof msg.nonce !== "string") {
-        setState("needsPairing", UNRECOGNISED_SERVER);
-        closeSocket();
+      if (msg.proof !== expected || typeof msg.nonce !== "string") {
+        unrecognised();
         return;
       }
+      handshake.proven = true;
       const proof = await makeProof(handshake.secret, PROOF_EXTENSION, msg.nonce);
       if (socket === ws) socket.send(JSON.stringify({ type: "auth", proof }));
-    } else if (msg.type === "welcome") {
-      if (typeof msg.secret === "string" && msg.secret) await setSecret(msg.secret);
+    } else if (msg.type === "welcome" && !welcomed) {
+      // Pairing: the welcome carries the new secret. Otherwise the server must have
+      // proved the stored one first, and the stored secret stays.
+      if (handshake.pairing) {
+        if (typeof msg.secret !== "string" || !msg.secret) {
+          unrecognised();
+          return;
+        }
+        await setSecret(msg.secret);
+        if (socket !== ws) return;
+      } else if (!handshake.proven) {
+        unrecognised();
+        return;
+      }
       welcomed = true;
       attempt = 0;
       setState("connected");
@@ -140,12 +159,15 @@ export function createConnection({
     cancelRetry();
     if (!pairingCode && ws && (state === "connected" || state === "connecting")) return;
     closeSocket();
+    const current = ++generation;
     const secret = await getSecret();
+    if (current !== generation) return;
     if (!pairingCode && !secret) {
       setState("needsPairing");
       return;
     }
     const port = await getPort();
+    if (current !== generation) return;
     setState("connecting");
     let socket;
     try {
@@ -156,7 +178,7 @@ export function createConnection({
       return;
     }
     ws = socket;
-    const handshake = { nonce: makeNonce(), secret: pairingCode ? null : secret };
+    const handshake = { nonce: makeNonce(), secret, pairing: Boolean(pairingCode), proven: false };
     socket.onopen = () => {
       const hello = { type: "hello", protocol: PROTOCOL_VERSION, nonce: handshake.nonce };
       if (pairingCode) hello.pairingCode = pairingCode;
@@ -175,6 +197,7 @@ export function createConnection({
 
   function disconnect() {
     stopped = true;
+    generation++;
     cancelRetry();
     closeSocket();
     attempt = 0;

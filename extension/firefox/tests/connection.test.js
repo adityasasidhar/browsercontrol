@@ -30,6 +30,12 @@ test("reconnect backoff doubles to 30 s", () => {
 const SERVER_PROOF = "C11zgKqoJddqD71bYtL2dNOtQFYQgqTw5ux2NsnAuEg";
 const EXTENSION_PROOF = "k-fs0Lhwfc6NFNkOdH31T9Sze0IZ6eDjbZyVCYY2KIw";
 
+async function handshake(ws) {
+  ws.open();
+  await ws.receive({ type: "challenge", nonce: "srv-nonce-0123456789", proof: SERVER_PROOF });
+  await ws.receive({ type: "welcome" });
+}
+
 test("proofs match the server's HMAC", async () => {
   assert.equal(await makeProof("s3cret", "server", "ext-nonce-0123456789"), SERVER_PROOF);
   assert.equal(await makeProof("s3cret", "extension", "srv-nonce-0123456789"), EXTENSION_PROOF);
@@ -116,8 +122,7 @@ test("requests are answered through onRequest", async () => {
   });
   await conn.connect();
   const ws = FakeWebSocket.instances.at(-1);
-  ws.open();
-  await ws.receive({ type: "welcome" });
+  await handshake(ws);
   await ws.receive({ type: "request", id: 4, op: "tabs.list", args: {} });
   await tick();
   assert.deepEqual(ws.sent.at(-1), { type: "response", id: 4, ok: true, result: { op: "tabs.list" } });
@@ -127,8 +132,7 @@ test("a dropped connection reconnects with backoff while tabs are shared", async
   const { conn, timers } = connection({ shouldReconnect: () => true });
   await conn.connect();
   const ws = FakeWebSocket.instances.at(-1);
-  ws.open();
-  await ws.receive({ type: "welcome" });
+  await handshake(ws);
   ws.drop();
   assert.equal(conn.state, "offline");
   assert.deepEqual(timers, [1000]);
@@ -138,8 +142,7 @@ test("disconnect does not reconnect", async () => {
   const { conn, timers } = connection({ shouldReconnect: () => true });
   await conn.connect();
   const ws = FakeWebSocket.instances.at(-1);
-  ws.open();
-  await ws.receive({ type: "welcome" });
+  await handshake(ws);
   conn.disconnect();
   assert.equal(ws.closed, true);
   assert.equal(conn.state, "idle");
@@ -151,8 +154,68 @@ test("events are sent only while connected", async () => {
   assert.equal(conn.send({ type: "event", event: "tabClosed", tabId: 1 }), false);
   await conn.connect();
   const ws = FakeWebSocket.instances.at(-1);
-  ws.open();
-  await ws.receive({ type: "welcome" });
+  await handshake(ws);
   assert.equal(conn.send({ type: "event", event: "tabClosed", tabId: 1 }), true);
   assert.deepEqual(ws.sent.at(-1), { type: "event", event: "tabClosed", tabId: 1 });
+});
+
+test("a welcome without the server's proof is refused", async () => {
+  let asked = 0;
+  const { conn, store, timers } = connection({
+    shouldReconnect: () => true,
+    onRequest: async () => { asked++; return {}; },
+  });
+  await conn.connect();
+  const ws = FakeWebSocket.instances.at(-1);
+  ws.open();
+  await ws.receive({ type: "welcome" });
+  await ws.receive({ type: "request", id: 1, op: "tabs.list", args: {} });
+  assert.equal(asked, 0);
+  assert.equal(ws.closed, true);
+  assert.equal(conn.state, "needsPairing");
+  assert.equal(conn.lastError, "unrecognised server");
+  assert.equal(store.secret, "s3cret");
+  assert.deepEqual(timers, []);
+});
+
+test("only pairing can replace the stored secret", async () => {
+  const { conn, store } = connection();
+  await conn.connect();
+  const ws = FakeWebSocket.instances.at(-1);
+  ws.open();
+  await ws.receive({ type: "challenge", nonce: "srv-nonce-0123456789", proof: SERVER_PROOF });
+  await ws.receive({ type: "welcome", secret: "other" });
+  assert.equal(store.secret, "s3cret");
+});
+
+test("a pairing welcome without a secret is refused", async () => {
+  const { conn, store } = connection({ secret: null });
+  await conn.connect("123456");
+  const ws = FakeWebSocket.instances.at(-1);
+  ws.open();
+  await ws.receive({ type: "welcome" });
+  assert.equal(conn.state, "needsPairing");
+  assert.equal(conn.lastError, "unrecognised server");
+  assert.equal(ws.closed, true);
+  assert.equal(store.secret, null);
+});
+
+test("only the latest of two quick connection attempts opens a socket", async () => {
+  const { conn } = connection({ secret: null });
+  const before = FakeWebSocket.instances.length;
+  await Promise.all([conn.connect("111111"), conn.connect("222222")]);
+  const opened = FakeWebSocket.instances.slice(before);
+  assert.equal(opened.length, 1);
+  opened[0].open();
+  assert.equal(opened[0].sent[0].pairingCode, "222222");
+});
+
+test("disconnecting while a connection starts opens no socket", async () => {
+  const { conn } = connection();
+  const before = FakeWebSocket.instances.length;
+  const pending = conn.connect();
+  conn.disconnect();
+  await pending;
+  assert.equal(FakeWebSocket.instances.length, before);
+  assert.equal(conn.state, "idle");
 });
