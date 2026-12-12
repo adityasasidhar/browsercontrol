@@ -237,3 +237,24 @@ def test_allowlist_is_exact() -> None:
         "connect",
         "set_response_mode",
     } == FIREFOX_TOOLS
+
+
+@pytest.mark.asyncio
+async def test_a_tab_shared_since_the_last_call_is_listed(attached_manager: BrowserManager) -> None:
+    """Tools apply the extension's tab events before acting, not only when they screenshot."""
+    from browsercontrol.tools.tabs import register_tab_tools
+
+    assert attached_manager.firefox is not None
+    fake = attached_manager.firefox.bridge
+    assert isinstance(fake, FakeBridge)
+    fake.answers["tabs.list"] = {
+        "tabs": [{"tabId": 4, "title": "Mail", "url": "https://mail.example/", "active": True}]
+    }
+    fake.emit({"event": "tabShared", "tabId": 4, "title": "Mail", "url": "https://mail.example/"})
+    mcp = FastMCP("test")
+    register_tab_tools(mcp)
+    tool = await mcp.get_tool("tabs")
+    assert tool is not None
+    with patch("browsercontrol.tools.tabs.browser", attached_manager):
+        listing = await tool.fn()
+    assert listing == "Open Tabs:\n* [0] Mail - https://mail.example/"

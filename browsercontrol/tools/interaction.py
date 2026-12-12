@@ -234,7 +234,7 @@ def register_interaction_tools(mcp: FastMCP) -> None:
             text: Text to type
         """
         if (firefox := browser.firefox) is not None:
-            return await firefox_call(_ff_type_text(firefox, element_id, text))
+            return await firefox_call(browser, _ff_type_text(firefox, element_id, text))
         try:
             await browser.ensure_started()
             try:
@@ -284,7 +284,7 @@ def register_interaction_tools(mcp: FastMCP) -> None:
                  "ControlOrMeta+C" for copy on any OS, "Control+Shift+T")
         """
         if (firefox := browser.firefox) is not None:
-            return await firefox_call(_ff_press_key(firefox, key))
+            return await firefox_call(browser, _ff_press_key(firefox, key))
         try:
             await browser.ensure_started()
             logger.info(f"Pressing key: {key}")
@@ -410,7 +410,7 @@ def register_interaction_tools(mcp: FastMCP) -> None:
             if x is None or y is None:
                 raise ValueError("click needs either element_id, or both x and y")
             if (firefox := browser.firefox) is not None:
-                return await firefox_call(_ff_click_at(firefox, x, y, button, count))
+                return await firefox_call(browser, _ff_click_at(firefox, x, y, button, count))
             return await _click_at(x, y, button, count)
         if x is not None or y is not None:
             raise ValueError("click needs either element_id, or both x and y")
@@ -421,7 +421,7 @@ def register_interaction_tools(mcp: FastMCP) -> None:
             (2, "left"): "double-clicked",
         }.get((count, button), f"{button}-clicked x{count}")
         if (firefox := browser.firefox) is not None:
-            return await firefox_call(_ff_click(firefox, element_id, button, count, verb))
+            return await firefox_call(browser, _ff_click(firefox, element_id, button, count, verb))
         if button == "left" and count == 1:
             return await _click(element_id)
         try:

@@ -233,7 +233,7 @@ def register_search_tools(mcp: FastMCP) -> None:
         if not query and not role:
             raise RuntimeError("Find failed: Give a query, a role, or both.")
         if (firefox := browser.firefox) is not None:
-            return await firefox_call(_ff_find(firefox, query, role, nth))
+            return await firefox_call(browser, _ff_find(firefox, query, role, nth))
         try:
             await browser.ensure_started()
             page = browser.page

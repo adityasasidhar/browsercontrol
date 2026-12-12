@@ -252,7 +252,7 @@ def register_content_tools(mcp: FastMCP) -> None:
             depth: For "aria": maximum nesting depth to include; omit for the full tree
         """
         if (firefox := browser.firefox) is not None:
-            return await firefox_call(_ff_page_content(firefox, format, element_id))
+            return await firefox_call(browser, _ff_page_content(firefox, format, element_id))
         if format == "text":
             if element_id is None:
                 return 'Error: get_page_content(format="text") needs element_id.'
@@ -302,7 +302,7 @@ def register_content_tools(mcp: FastMCP) -> None:
             full_page: If True, capture the full scrollable page.
         """
         if browser.firefox is not None:
-            return await firefox_call(_ff_screenshot(annotate, full_page))
+            return await firefox_call(browser, _ff_screenshot(annotate, full_page))
         try:
             await browser.ensure_started()
 

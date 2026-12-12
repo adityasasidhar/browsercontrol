@@ -121,7 +121,7 @@ def register_tab_tools(mcp: FastMCP) -> None:
         if action in ("switch", "close") and index is None:
             raise ValueError(f"tabs(action={action!r}) needs index")
         if (firefox := browser.firefox) is not None:
-            return await firefox_call(_ff_tabs(firefox, action, index, url))
+            return await firefox_call(browser, _ff_tabs(firefox, action, index, url))
         if action == "list":
             return await _list_tabs()
         if action == "new":

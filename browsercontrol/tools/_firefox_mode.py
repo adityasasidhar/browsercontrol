@@ -6,7 +6,7 @@ from typing import Any, TypeVar
 from fastmcp.exceptions import ToolError
 from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
 
-from browsercontrol.browser import browser
+from browsercontrol.browser import BrowserManager, browser
 from browsercontrol.firefox.messages import REFUSED_TOOL
 from browsercontrol.firefox.tab import FirefoxRestrictedError, NoSharedTabError
 
@@ -48,8 +48,14 @@ class FirefoxModeMiddleware(Middleware):
         return await call_next(context)
 
 
-async def firefox_call(call: Awaitable[T]) -> T | str:
-    """Run a tool's Firefox path; no shared tab, or a page Firefox keeps out, becomes the result."""
+async def firefox_call(manager: BrowserManager, call: Awaitable[T]) -> T | str:
+    """Run a tool's Firefox path; no shared tab, or a page Firefox keeps out, becomes the result.
+
+    The extension's tab events (a tab shared, closed, opened) are applied first, so the
+    tool acts on the tabs as they are now rather than as of the last screenshot.
+    """
+    if (firefox := manager.firefox) is not None:
+        manager.sync_firefox(firefox)
     try:
         return await call
     except FIREFOX_NOTICES as e:

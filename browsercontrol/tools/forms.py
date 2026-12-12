@@ -110,7 +110,7 @@ def register_form_tools(mcp: FastMCP) -> None:
             option: The value or visible text of the option to select
         """
         if (firefox := browser.firefox) is not None:
-            return await firefox_call(_ff_select(firefox, element_id, option))
+            return await firefox_call(browser, _ff_select(firefox, element_id, option))
         try:
             await browser.ensure_started()
             try:
@@ -175,7 +175,7 @@ def register_form_tools(mcp: FastMCP) -> None:
             check: True to check, False to uncheck
         """
         if (firefox := browser.firefox) is not None:
-            return await firefox_call(_ff_check(firefox, element_id, check))
+            return await firefox_call(browser, _ff_check(firefox, element_id, check))
         try:
             await browser.ensure_started()
             try:

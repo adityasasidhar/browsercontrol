@@ -168,8 +168,8 @@ def register_navigation_tools(mcp: FastMCP) -> None:
         kind = url.strip().lower()
         if (firefox := browser.firefox) is not None:
             if kind in HISTORY_ACTIONS:
-                return await firefox_call(_ff_history(firefox, kind))
-            return await firefox_call(_ff_goto(firefox, url))
+                return await firefox_call(browser, _ff_history(firefox, kind))
+            return await firefox_call(browser, _ff_goto(firefox, url))
         if kind in HISTORY_ACTIONS:
             return await _history(kind)
         return await _goto(url)
@@ -191,7 +191,7 @@ def register_navigation_tools(mcp: FastMCP) -> None:
                 viewport instead; direction and amount are ignored
         """
         if (firefox := browser.firefox) is not None:
-            return await firefox_call(_ff_scroll(firefox, direction, amount, element_id))
+            return await firefox_call(browser, _ff_scroll(firefox, direction, amount, element_id))
         try:
             await browser.ensure_started()
 
