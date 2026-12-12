@@ -4,7 +4,10 @@
 *.iml
 
 # Python
-*/__pycache__/*
+__pycache__/
+*.egg-info/
+build/
+.eggs/
 *.py[cod]
 dist/
 .pytest_cache/
@@ -37,3 +40,34 @@ Thumbs.db
 # README demo recording (assets/demo/record.py): trace and frames, regenerated on demand
 assets/demo/frames/
 assets/demo/frame-*.png
+
+# Tool caches
+.mypy_cache/
+.tox/
+.nox/
+.hypothesis/
+
+# Coverage
+.coverage.*
+htmlcov/
+coverage.xml
+
+# Secrets and local config (never commit; keep .env.example)
+.env
+.env.*
+!.env.example
+
+# Node (Firefox extension and docs)
+node_modules/
+extension/firefox/web-ext-artifacts/
+*.xpi
+*.zip
+
+# BrowserControl runtime data
+.browsercontrol/
+*.har
+*.log
+
+# Local agent state and planning docs
+.superpowers/
+docs/superpowers/
