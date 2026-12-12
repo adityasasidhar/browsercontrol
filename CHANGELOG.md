@@ -8,10 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
-- A Firefox extension, listed on addons.mozilla.org, lets the agent work in the Firefox you
-  already use: `connect(browser="firefox")` shows a pairing code to type into the extension,
-  then the agent works in the tabs you share with **Share this tab** (and tabs opened from
-  them), and nowhere else. Navigating, scrolling, `find`, clicking, typing, keys, dropdowns,
+- A Firefox extension lets the agent work in the Firefox you already use (until it's listed on
+  addons.mozilla.org, load it from the repository): `connect(browser="firefox")` shows a
+  pairing code to type into the extension, then the agent works in the tabs you share with
+  **Share this tab** (and tabs opened from them), and nowhere else. Navigating, scrolling, `find`, clicking, typing, keys, dropdowns,
   checkboxes, reading the page, screenshots, and tabs work there, with numbered screenshots and
   stable IDs across frames and shadow roots; other tools return an error listing these.
   Input is simulated, so some sites ignore it. `BROWSER_FIREFOX_PORT` (default 9233) sets the

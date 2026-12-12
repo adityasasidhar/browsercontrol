@@ -27,12 +27,18 @@ Attaching to Firefox works whatever `BROWSER_ENGINE` is set to. While attached, 
 
 ### Install the extension
 
-Install [BrowserControl from addons.mozilla.org](https://addons.mozilla.org/firefox/addon/browsercontrol/). It needs Firefox 140 or later.
+The extension is coming to addons.mozilla.org. Until it's listed there, load it from a copy of the BrowserControl repository. It needs Firefox 140 or later.
 
-Firefox asks for access to websites when you install it. If you said no, the extension's popup shows **Allow access to websites** until you allow it. The extension reads only the tabs you share.
+1. Get the repository: `git clone https://github.com/adityasasidhar/browsercontrol`.
+2. In Firefox, open `about:debugging#/runtime/this-firefox` and choose **Load Temporary Add-on…**.
+3. Pick `extension/firefox/addon/manifest.json` in the clone.
 
-::: details Developing BrowserControl? Load it from a checkout
-`npx web-ext run --source-dir extension/firefox/addon` starts a fresh Firefox profile with the extension loaded. To load it into your own Firefox until the next restart instead, open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on…**, and pick `extension/firefox/addon/manifest.json`.
+Firefox removes a temporary add-on, and what it stored, when Firefox restarts. After a restart, load it again and pair again with the new code the agent shows.
+
+If the extension's popup shows **Allow access to websites**, allow it: the extension reads only the tabs you share.
+
+::: details Developing BrowserControl?
+`npx web-ext run --source-dir extension/firefox/addon` starts a fresh Firefox profile with the extension loaded, and reloads it when you change its files.
 :::
 
 ### Pair once
@@ -62,7 +68,7 @@ Any other tool returns an error that lists these. `screenshot(full_page=True)` a
 
 ### Stop sharing or detach
 
-In the popup, **Stop sharing** takes one tab back. **Disconnect** stops sharing every tab and closes the connection. From the agent's side:
+In the popup, **Stop sharing** takes one tab back; once no tab is shared, the agent can't open new tabs either. **Disconnect** stops sharing every tab and closes the connection. From the agent's side:
 
 ```text
 → connect(disconnect=True)

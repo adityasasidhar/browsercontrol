@@ -143,7 +143,7 @@ Consulta [las 80 herramientas](https://adityasasidhar.github.io/browsercontrol/r
 
 **Usar tu propio Chrome.** Con el motor Chromium predeterminado (no con Firefox), abre Chrome con `--remote-debugging-port=9222` y pídele al agente que se conecte. Abre su propia pestaña y no toca las tuyas. [Cómo configurarlo](https://adityasasidhar.github.io/browsercontrol/recipes/your-chrome).
 
-**Usar tu propio Firefox.** Instala la extensión BrowserControl desde addons.mozilla.org, pídele al agente que se conecte a Firefox, escribe en la extensión el código de emparejamiento que te muestra y elige **Share this tab** en la pestaña que debe usar. El agente solo ve y actúa en las pestañas que compartes, con las herramientas básicas: navegar, buscar, hacer clic, escribir, formularios y leer la página. [Cómo configurarlo](https://adityasasidhar.github.io/browsercontrol/recipes/your-firefox).
+**Usar tu propio Firefox.** Carga en Firefox la extensión BrowserControl desde este repositorio (pronto estará en addons.mozilla.org), pídele al agente que se conecte a Firefox, escribe en la extensión el código de emparejamiento que te muestra y elige **Share this tab** en la pestaña que debe usar. El agente solo ve y actúa en las pestañas que compartes, con las herramientas básicas: navegar, buscar, hacer clic, escribir, formularios y leer la página. [Cómo configurarlo](https://adityasasidhar.github.io/browsercontrol/recipes/your-firefox).
 
 **Compartir un navegador entre clientes.** Ejecútalo como servidor HTTP y apunta tus clientes a `http://127.0.0.1:8000/mcp`:
 
