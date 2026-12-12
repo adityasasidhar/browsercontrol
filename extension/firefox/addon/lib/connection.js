@@ -1,10 +1,36 @@
 // The WebSocket to the BrowserControl server on this computer (the bridge).
 //
 // The extension connects out; the server never reaches in. The first connection
-// pairs with the code the agent shows the user; later ones present the stored secret.
+// pairs with the code the agent shows the user and receives a secret. On later ones
+// each side proves it holds the secret with an HMAC of the other's nonce, and neither
+// sends it: a program listening on the port in BrowserControl's place learns nothing
+// and is refused.
 
 export const PROTOCOL_VERSION = 1;
 const MAX_BACKOFF_MS = 30000;
+const PROOF_SERVER = "server";
+const PROOF_EXTENSION = "extension";
+export const UNRECOGNISED_SERVER = "unrecognised server";
+
+function base64url(bytes) {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+export function randomNonce() {
+  return base64url(globalThis.crypto.getRandomValues(new Uint8Array(32)));
+}
+
+// HMAC-SHA256 of "label:nonce" keyed by the secret, base64url without padding
+// (browsercontrol/firefox/pairing.py make_proof).
+export async function makeProof(secret, label, nonce) {
+  const encoder = new TextEncoder();
+  const { subtle } = globalThis.crypto;
+  const key = await subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const signature = await subtle.sign("HMAC", key, encoder.encode(`${label}:${nonce}`));
+  return base64url(new Uint8Array(signature));
+}
 
 export function backoffDelay(attempt) {
   return Math.min(1000 * 2 ** attempt, MAX_BACKOFF_MS);
@@ -21,6 +47,7 @@ export function createConnection({
   onConnected = () => {},
   onStateChange = () => {},
   shouldReconnect = () => false,
+  makeNonce = randomNonce,
   setTimeoutImpl = globalThis.setTimeout.bind(globalThis),
   clearTimeoutImpl = globalThis.clearTimeout.bind(globalThis),
 }) {
@@ -66,7 +93,7 @@ export function createConnection({
     }, delay);
   }
 
-  async function handleMessage(socket, data) {
+  async function handleMessage(socket, handshake, data) {
     let msg;
     try {
       msg = JSON.parse(data);
@@ -74,7 +101,18 @@ export function createConnection({
       return;
     }
     if (socket !== ws || !msg || typeof msg !== "object") return;
-    if (msg.type === "welcome") {
+    if (msg.type === "challenge" && !welcomed) {
+      // The server must prove it holds our secret before it gets anything.
+      const expected = handshake.secret ? await makeProof(handshake.secret, PROOF_SERVER, handshake.nonce) : null;
+      if (socket !== ws) return;
+      if (!expected || msg.proof !== expected || typeof msg.nonce !== "string") {
+        setState("needsPairing", UNRECOGNISED_SERVER);
+        closeSocket();
+        return;
+      }
+      const proof = await makeProof(handshake.secret, PROOF_EXTENSION, msg.nonce);
+      if (socket === ws) socket.send(JSON.stringify({ type: "auth", proof }));
+    } else if (msg.type === "welcome") {
       if (typeof msg.secret === "string" && msg.secret) await setSecret(msg.secret);
       welcomed = true;
       attempt = 0;
@@ -118,13 +156,13 @@ export function createConnection({
       return;
     }
     ws = socket;
+    const handshake = { nonce: makeNonce(), secret: pairingCode ? null : secret };
     socket.onopen = () => {
-      const hello = { type: "hello", protocol: PROTOCOL_VERSION };
+      const hello = { type: "hello", protocol: PROTOCOL_VERSION, nonce: handshake.nonce };
       if (pairingCode) hello.pairingCode = pairingCode;
-      else hello.secret = secret;
       socket.send(JSON.stringify(hello));
     };
-    socket.onmessage = (event) => handleMessage(socket, event.data);
+    socket.onmessage = (event) => handleMessage(socket, handshake, event.data);
     socket.onerror = () => {};
     socket.onclose = () => {
       if (socket !== ws) return;

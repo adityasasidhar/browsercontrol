@@ -2,8 +2,9 @@
 
 Extensions cannot listen on a port, so the extension connects out to this
 bridge. It binds 127.0.0.1 only, refuses any handshake whose ``Origin`` is not
-an extension (web pages cannot forge a ``moz-extension://`` origin), requires
-the pairing secret (or a pairing code), and serves one extension at a time.
+an extension (web pages cannot forge a ``moz-extension://`` origin), and serves
+one extension at a time. A new extension pairs with the code the agent shows;
+after that, both sides prove they hold the pairing secret without sending it.
 """
 
 import asyncio
@@ -11,6 +12,7 @@ import contextlib
 import errno
 import json
 import logging
+import secrets
 from http import HTTPStatus
 from typing import Any
 
@@ -23,6 +25,9 @@ from browsercontrol.firefox.pairing import Pairing
 from browsercontrol.firefox.protocol import (
     CLOSE_REFUSED,
     DISCONNECTED_KIND,
+    MIN_NONCE_LENGTH,
+    PROOF_EXTENSION,
+    PROOF_SERVER,
     PROTOCOL_VERSION,
     REFUSED_BAD_CODE,
     REFUSED_BUSY,
@@ -160,27 +165,22 @@ class Bridge:
                 logger.info("Firefox extension disconnected")
 
     async def _authenticate(self, conn: ServerConnection) -> bool:
-        try:
-            hello = json.loads(await asyncio.wait_for(conn.recv(), HELLO_TIMEOUT_S))
-        except (TimeoutError, ConnectionClosed, ValueError):
-            await conn.close()
-            return False
-        if not isinstance(hello, dict) or hello.get("type") != "hello":
+        hello = await _receive(conn, "hello")
+        if hello is None:
             await conn.close()
             return False
         welcome: dict[str, Any] = {"type": "welcome"}
+        nonce = hello.get("nonce")
         if self._conn is not None:
             reason: str | None = REFUSED_BUSY
-        elif hello.get("protocol") != PROTOCOL_VERSION:
+        elif hello.get("protocol") != PROTOCOL_VERSION or not _is_nonce(nonce):
             reason = REFUSED_PROTOCOL
-        elif isinstance(hello.get("secret"), str):
-            reason = None if self.pairing.accept_secret(hello["secret"]) else REFUSED_UNKNOWN_SECRET
         elif isinstance(hello.get("pairingCode"), str):
             secret = self.pairing.accept_code(hello["pairingCode"])
             reason = None if secret else REFUSED_BAD_CODE
             welcome["secret"] = secret
         else:
-            reason = REFUSED_UNKNOWN_SECRET
+            reason = await self._challenge(conn, str(nonce))
         # Checked again: another extension may have finished its hello meanwhile.
         if reason is None and self._conn is not None:
             reason = REFUSED_BUSY
@@ -191,6 +191,22 @@ class Bridge:
             return False
         await conn.send(json.dumps(welcome))
         return True
+
+    async def _challenge(self, conn: ServerConnection, their_nonce: str) -> str | None:
+        """Prove the secret to the extension and have it prove it back: None, or why not."""
+        our_proof = self.pairing.proof(PROOF_SERVER, their_nonce)
+        if our_proof is None:
+            return REFUSED_UNKNOWN_SECRET
+        our_nonce = secrets.token_urlsafe(32)
+        with contextlib.suppress(ConnectionClosed):
+            await conn.send(
+                json.dumps({"type": "challenge", "nonce": our_nonce, "proof": our_proof})
+            )
+        auth = await _receive(conn, "auth")
+        proof = auth.get("proof") if auth else None
+        if isinstance(proof, str) and self.pairing.check_proof(PROOF_EXTENSION, our_nonce, proof):
+            return None
+        return REFUSED_UNKNOWN_SECRET
 
     def _dispatch(self, raw: str | bytes) -> None:
         msg = json.loads(raw)
@@ -208,6 +224,19 @@ class Bridge:
             if not future.done():
                 future.set_exception(BridgeError(DISCONNECTED_KIND, DISCONNECTED))
         self._pending.clear()
+
+
+async def _receive(conn: ServerConnection, kind: str) -> dict[str, Any] | None:
+    """The next handshake message if it is a ``kind`` object, else None."""
+    try:
+        msg = json.loads(await asyncio.wait_for(conn.recv(), HELLO_TIMEOUT_S))
+    except (TimeoutError, ConnectionClosed, ValueError):
+        return None
+    return msg if isinstance(msg, dict) and msg.get("type") == kind else None
+
+
+def _is_nonce(value: Any) -> bool:
+    return isinstance(value, str) and MIN_NONCE_LENGTH <= len(value) <= 256
 
 
 def _check_origin(connection: ServerConnection, request: Request) -> Response | None:

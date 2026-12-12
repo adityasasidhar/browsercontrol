@@ -75,3 +75,9 @@ test("without a query the active tab is the target", () => {
   assert.equal(targetTab("", tabs[0], tabs).id, 1);
   assert.equal(targetTab("?tabUrl=https%3A%2F%2Fnope%2F", tabs[0], tabs), null);
 });
+
+test("a server that isn't the paired one asks for a new code", () => {
+  const v = view({ ...base, state: "needsPairing", error: "unrecognised server", port: 9300 }, tab);
+  assert.equal(v.showCodeInput, true);
+  assert.match(v.message, /port 9300 isn't the BrowserControl this browser paired with/);
+});

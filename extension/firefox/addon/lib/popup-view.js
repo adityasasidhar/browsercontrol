@@ -59,6 +59,9 @@ export function view(status, tab) {
     if (status.state === "badCode") {
       message = "That code didn't work. Codes last 2 minutes; ask your agent for a new one.";
       tone = "error";
+    } else if (status.error === "unrecognised server") {
+      message = `The program on port ${status.port} isn't the BrowserControl this browser paired with. Ask your agent to connect to Firefox for a new code.`;
+      tone = "error";
     } else if (status.error === "unknown secret") {
       message = "BrowserControl no longer knows this browser. Ask your agent to connect again for a new code.";
       tone = "error";

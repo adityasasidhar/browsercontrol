@@ -4,6 +4,9 @@ An in-process ``websockets`` client plays the extension.
 """
 
 import asyncio
+import base64
+import hashlib
+import hmac
 import json
 import socket
 from collections.abc import AsyncIterator, Callable
@@ -17,9 +20,10 @@ from websockets.exceptions import InvalidStatus
 from websockets.typing import Origin
 
 from browsercontrol.firefox.bridge import Bridge, BridgeError, PortInUseError
-from browsercontrol.firefox.pairing import Pairing
+from browsercontrol.firefox.pairing import Pairing, make_proof
 
 EXT_ORIGIN = "moz-extension://4b1d7c2e-0000-4000-8000-000000000000"
+NONCE = "ext-nonce-0123456789abcdef"
 
 
 @pytest.fixture
@@ -40,7 +44,9 @@ async def _open(bridge: Bridge, origin: str = EXT_ORIGIN) -> ClientConnection:
 
 
 async def _hello(ws: ClientConnection, **fields: Any) -> dict[str, Any]:
-    await ws.send(json.dumps({"type": "hello", "protocol": 1, **fields}))
+    """Send hello (with NONCE unless given; a None field is left out) and return the reply."""
+    hello = {"type": "hello", "protocol": 1, "nonce": NONCE, **fields}
+    await ws.send(json.dumps({k: v for k, v in hello.items() if v is not None}))
     reply: dict[str, Any] = json.loads(await ws.recv())
     return reply
 
@@ -79,25 +85,60 @@ async def test_pairs_with_code_and_returns_secret(bridge: Bridge, pairing: Pairi
     ws = await _open(bridge)
     welcome = await _hello(ws, pairingCode=pairing.new_code())
     assert welcome["type"] == "welcome" and welcome["secret"]
-    assert pairing.is_paired and pairing.accept_secret(welcome["secret"])
+    assert pairing.is_paired
+    assert pairing.check_proof("x", "n", make_proof(welcome["secret"], "x", "n"))
     await ws.close()
 
 
+def _proof(secret: str, label: str, nonce: str) -> str:
+    digest = hmac.new(secret.encode(), f"{label}:{nonce}".encode(), hashlib.sha256).digest()
+    return base64.urlsafe_b64encode(digest).rstrip(b"=").decode()
+
+
 @pytest.mark.asyncio
-async def test_connects_with_stored_secret(bridge: Bridge, pairing: Pairing) -> None:
+async def test_connects_by_proving_the_secret_both_ways(bridge: Bridge, pairing: Pairing) -> None:
     secret = pairing.accept_code(pairing.new_code())
+    assert secret
     ws = await _open(bridge)
-    assert await _hello(ws, secret=secret) == {"type": "welcome"}
+    challenge = await _hello(ws, nonce=NONCE)
+    assert challenge["type"] == "challenge"
+    assert challenge["proof"] == _proof(secret, "server", NONCE)
+    assert len(challenge["nonce"]) >= 16 and challenge["nonce"] != NONCE
+    assert secret not in json.dumps(challenge)
+    await ws.send(
+        json.dumps({"type": "auth", "proof": _proof(secret, "extension", challenge["nonce"])})
+    )
+    assert json.loads(await ws.recv()) == {"type": "welcome"}
     assert await bridge.wait_connected(2)
     await ws.close()
 
 
 @pytest.mark.asyncio
-async def test_refuses_wrong_secret(bridge: Bridge, pairing: Pairing) -> None:
+async def test_refuses_an_extension_that_cannot_prove_the_secret(
+    bridge: Bridge, pairing: Pairing
+) -> None:
     pairing.accept_code(pairing.new_code())
     ws = await _open(bridge)
-    assert await _hello(ws, secret="nope") == {"type": "refused", "reason": "unknown secret"}
+    challenge = await _hello(ws, nonce=NONCE)
+    await ws.send(
+        json.dumps({"type": "auth", "proof": _proof("guess", "extension", challenge["nonce"])})
+    )
+    assert json.loads(await ws.recv()) == {"type": "refused", "reason": "unknown secret"}
     assert not bridge.connected
+
+
+@pytest.mark.asyncio
+async def test_unpaired_bridge_refuses_without_a_challenge(bridge: Bridge) -> None:
+    ws = await _open(bridge)
+    assert await _hello(ws, nonce=NONCE) == {"type": "refused", "reason": "unknown secret"}
+
+
+@pytest.mark.asyncio
+async def test_hello_without_a_nonce_is_refused(bridge: Bridge, pairing: Pairing) -> None:
+    secret = pairing.accept_code(pairing.new_code())
+    ws = await _open(bridge)
+    reply = await _hello(ws, nonce=None, secret=secret)
+    assert reply == {"type": "refused", "reason": "unsupported protocol"}
 
 
 @pytest.mark.asyncio

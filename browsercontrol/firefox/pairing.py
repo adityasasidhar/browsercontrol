@@ -2,10 +2,14 @@
 
 The first connection shows a short code in the connect tool's result; the user
 types it into the extension's popup. The server then issues a secret, which the
-extension keeps and presents on every later connection. The secret is stored in
-a private file so it survives server restarts.
+extension keeps. On every later connection each side proves it holds the secret
+(an HMAC of the other side's nonce) without sending it, so neither a program posing
+as the extension nor one listening on the port in BrowserControl's place learns it.
+The secret is stored in a private file so it survives server restarts.
 """
 
+import base64
+import hashlib
 import hmac
 import json
 import os
@@ -16,6 +20,17 @@ from pathlib import Path
 
 # How long a pairing code stays valid, in seconds.
 PAIRING_CODE_TTL_S = 120
+# Wrong codes allowed before the code is discarded and the agent must ask for a new one.
+MAX_CODE_ATTEMPTS = 5
+
+
+def make_proof(secret: str, label: str, nonce: str) -> str:
+    """HMAC-SHA256 of ``label:nonce`` keyed by the secret, base64url without padding.
+
+    Each side of the bridge proves it holds the secret this way, without sending it.
+    """
+    digest = hmac.new(secret.encode(), f"{label}:{nonce}".encode(), hashlib.sha256).digest()
+    return base64.urlsafe_b64encode(digest).rstrip(b"=").decode()
 
 
 def format_code(code: str) -> str:
@@ -31,6 +46,7 @@ class Pairing:
         self._clock = clock
         self._code: str | None = None
         self._code_expires = 0.0
+        self._wrong_tries = 0
 
     @property
     def is_paired(self) -> bool:
@@ -40,23 +56,36 @@ class Pairing:
         """Start pairing: a fresh six-digit code, replacing any earlier one."""
         self._code = f"{secrets.randbelow(10**6):06d}"
         self._code_expires = self._clock() + PAIRING_CODE_TTL_S
+        self._wrong_tries = 0
         return self._code
 
     def accept_code(self, code: str) -> str | None:
-        """Pair with a code: the new secret (now stored), or None for a wrong or expired code."""
+        """Pair with a code: the new secret (now stored), or None for a wrong or expired code.
+
+        After ``MAX_CODE_ATTEMPTS`` wrong codes the code is discarded, so it can't be guessed.
+        """
         expected = self._code
         if expected is None or self._clock() > self._code_expires:
             return None
         if not hmac.compare_digest(code.encode(), expected.encode()):
+            self._wrong_tries += 1
+            if self._wrong_tries >= MAX_CODE_ATTEMPTS:
+                self._code = None
             return None
         self._code = None
         secret = secrets.token_urlsafe(32)
         self._store(secret)
         return secret
 
-    def accept_secret(self, secret: str) -> bool:
+    def proof(self, label: str, nonce: str) -> str | None:
+        """This side's proof for ``nonce``, or None when not paired."""
         stored = self._secret()
-        return stored is not None and hmac.compare_digest(secret.encode(), stored.encode())
+        return None if stored is None else make_proof(stored, label, nonce)
+
+    def check_proof(self, label: str, nonce: str, proof: str) -> bool:
+        """Whether the other side's ``proof`` for ``nonce`` was made with the stored secret."""
+        expected = self.proof(label, nonce)
+        return expected is not None and hmac.compare_digest(proof.encode(), expected.encode())
 
     def forget(self) -> None:
         self._path.unlink(missing_ok=True)

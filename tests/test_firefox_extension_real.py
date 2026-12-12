@@ -334,3 +334,20 @@ async def test_capture_when_tab_not_in_front(ff: Attached) -> None:
     finally:
         await wd(ff.firefox.close_tab)
         await wd(ff.firefox.switch_to, shared)
+
+
+async def test_reconnects_with_the_stored_pairing(ff: Attached) -> None:
+    """Detach, then connect again: the extension proves the pairing, no code needed."""
+    text, _, is_error = await call(ff, "connect", disconnect=True)
+    assert not is_error and "Detached from Firefox" in text, text
+    text, _, is_error = await call(ff, "connect", browser="firefox")
+    assert not is_error, text
+    assert "Pairing code" not in text, text
+    await asyncio.to_thread(
+        wait_for,
+        lambda: ff.manager.firefox and ff.manager.sync_firefox(ff.manager.firefox).has_tab,
+        15,
+        "the extension to reconnect",
+    )
+    text, image, is_error = await call(ff, "screenshot")
+    assert not is_error and image, text

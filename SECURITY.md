@@ -28,11 +28,15 @@ BrowserControl drives a real browser on your machine, including any sites it is 
   shared too, and no other tab is reachable (the extension enforces this itself). The extension
   connects only to `127.0.0.1` on `BROWSER_FIREFOX_PORT` (9233 by default). The server accepts
   one connection at a time, only from a `moz-extension://` origin (web pages cannot send that
-  origin), and only with the secret issued when the user typed the 2-minute pairing code shown
-  to the agent; the secret is stored with owner-only permissions. The server sends only names
-  of a fixed set of operations: the extension runs no code it receives, and `run_javascript`
-  is refused while attached. Another program running as the same user on the same machine is
-  outside this boundary.
+  origin). Pairing uses a 6-digit code shown to the agent, valid for 2 minutes and discarded
+  after 5 wrong tries; it issues a secret, stored by the server with owner-only permissions. On
+  every later connection each side proves it holds the secret with an HMAC of the other side's
+  nonce, and neither sends it, so a program posing as the extension, or listening on the port
+  while BrowserControl isn't, is refused and learns nothing. Pairing itself trusts whatever
+  answers on the port at that moment. The server sends only names of a fixed set of
+  operations: the extension runs no code it receives, and `run_javascript` is refused while
+  attached. Another program running as the same user on the same machine is outside this
+  boundary.
 - **Navigation policy.** `javascript:`, `file:`, `data:`, and `chrome:` URLs are refused by the
   navigation tools unless `BROWSER_ALLOW_UNSAFE_SCHEMES=true`. `BROWSER_ALLOWED_DOMAINS`
   restricts them to listed domains and their subdomains. This is a guardrail on the URLs an

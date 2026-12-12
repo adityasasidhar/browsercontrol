@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { backoffDelay, createConnection } from "../addon/lib/connection.js";
+import { backoffDelay, createConnection, makeProof } from "../addon/lib/connection.js";
 import { FakeWebSocket, tick } from "./fakes.js";
 
 function connection({ secret = "s3cret", shouldReconnect = () => false, onRequest } = {}) {
@@ -14,6 +14,7 @@ function connection({ secret = "s3cret", shouldReconnect = () => false, onReques
     setSecret: async (value) => { store.secret = value; },
     onRequest: onRequest ?? (async (msg) => ({ type: "response", id: msg.id, ok: true, result: {} })),
     shouldReconnect,
+    makeNonce: () => "ext-nonce-0123456789",
     setTimeoutImpl: (fn, ms) => { timers.push(ms); return timers.length; },
     clearTimeoutImpl: () => {},
   });
@@ -25,16 +26,58 @@ test("reconnect backoff doubles to 30 s", () => {
   assert.deepEqual(delays, [1000, 2000, 4000, 8000, 16000, 30000, 30000, 30000]);
 });
 
-test("hello carries the stored secret and welcome connects", async () => {
-  FakeWebSocket.instances = [];
+// The same vectors are checked in tests/test_firefox_pairing.py.
+const SERVER_PROOF = "C11zgKqoJddqD71bYtL2dNOtQFYQgqTw5ux2NsnAuEg";
+const EXTENSION_PROOF = "k-fs0Lhwfc6NFNkOdH31T9Sze0IZ6eDjbZyVCYY2KIw";
+
+test("proofs match the server's HMAC", async () => {
+  assert.equal(await makeProof("s3cret", "server", "ext-nonce-0123456789"), SERVER_PROOF);
+  assert.equal(await makeProof("s3cret", "extension", "srv-nonce-0123456789"), EXTENSION_PROOF);
+});
+
+test("hello carries a nonce, never the secret", async () => {
   const { conn } = connection();
   await conn.connect();
   const ws = FakeWebSocket.instances.at(-1);
   assert.equal(ws.url, "ws://127.0.0.1:9233/");
   ws.open();
-  assert.deepEqual(ws.sent[0], { type: "hello", protocol: 1, secret: "s3cret" });
+  assert.deepEqual(ws.sent[0], { type: "hello", protocol: 1, nonce: "ext-nonce-0123456789" });
+  assert.ok(!JSON.stringify(ws.sent).includes("s3cret"));
+});
+
+test("a server that proves the secret gets the extension's proof, then connects", async () => {
+  const { conn } = connection();
+  await conn.connect();
+  const ws = FakeWebSocket.instances.at(-1);
+  ws.open();
+  await ws.receive({ type: "challenge", nonce: "srv-nonce-0123456789", proof: SERVER_PROOF });
+  assert.deepEqual(ws.sent.at(-1), { type: "auth", proof: EXTENSION_PROOF });
   await ws.receive({ type: "welcome" });
   assert.equal(conn.state, "connected");
+});
+
+test("a server that can't prove the secret gets nothing and no retries", async () => {
+  const { conn, store, timers } = connection({ shouldReconnect: () => true });
+  await conn.connect();
+  const ws = FakeWebSocket.instances.at(-1);
+  ws.open();
+  await ws.receive({ type: "challenge", nonce: "srv-nonce-0123456789", proof: "forged" });
+  assert.equal(ws.sent.length, 1);
+  assert.equal(ws.closed, true);
+  assert.equal(conn.state, "needsPairing");
+  assert.equal(conn.lastError, "unrecognised server");
+  assert.equal(store.secret, "s3cret");
+  assert.deepEqual(timers, []);
+});
+
+test("requests before the handshake finishes are ignored", async () => {
+  let asked = 0;
+  const { conn } = connection({ onRequest: async () => { asked++; return {}; } });
+  await conn.connect();
+  const ws = FakeWebSocket.instances.at(-1);
+  ws.open();
+  await ws.receive({ type: "request", id: 1, op: "capture", args: { tabId: 7 } });
+  assert.equal(asked, 0);
 });
 
 test("pairing stores the secret from welcome", async () => {
@@ -42,7 +85,7 @@ test("pairing stores the secret from welcome", async () => {
   await conn.connect("123456");
   const ws = FakeWebSocket.instances.at(-1);
   ws.open();
-  assert.deepEqual(ws.sent[0], { type: "hello", protocol: 1, pairingCode: "123456" });
+  assert.deepEqual(ws.sent[0], { type: "hello", protocol: 1, nonce: "ext-nonce-0123456789", pairingCode: "123456" });
   await ws.receive({ type: "welcome", secret: "new-secret" });
   assert.equal(store.secret, "new-secret");
   assert.equal(conn.state, "connected");
