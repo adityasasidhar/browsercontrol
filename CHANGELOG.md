@@ -8,15 +8,6 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
-- Firefox as a second browser engine: set `BROWSER_ENGINE=firefox` or pass `--browser firefox`.
-  Chromium stays the default. Firefox keeps its own profile in
-  `~/.browsercontrol/user_data-firefox`, and `--install-browser`, `make browsers`, and the
-  Dockerfile (`--build-arg BROWSER_ENGINE=firefox`) install the selected engine. Attaching over
-  CDP, unpacked extensions, `save_pdf`, and changing the device, timezone, or network speed with
-  `emulate` require Chromium and return an error on Firefox. Devices given to
-  `session(action="create")` work there without the mobile layout viewport. `localhost` skips the
-  system proxy on Firefox, as it already does on Chromium.
-
 - A Firefox extension, listed on addons.mozilla.org, lets the agent work in the Firefox you
   already use: `connect(browser="firefox")` shows a pairing code to type into the extension,
   then the agent works in the tabs you share with **Share this tab** (and tabs opened from
@@ -28,7 +19,25 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
-- **Breaking:** connect_to_chrome is now connect(browser="chrome", cdp_url, disconnect).
+- **Breaking:** `connect_to_chrome` is now `connect(browser="chrome", cdp_url, disconnect)`:
+  `connect_to_chrome(cdp_url)` becomes `connect(cdp_url=…)` and
+  `connect_to_chrome(disconnect=True)` becomes `connect(disconnect=True)`.
+
+## [0.6.0] - 2026-12-11
+
+### Added
+
+- Firefox as a second browser engine: set `BROWSER_ENGINE=firefox` or pass `--browser firefox`.
+  Chromium stays the default. Firefox keeps its own profile in
+  `~/.browsercontrol/user_data-firefox`, and `--install-browser`, `make browsers`, and the
+  Dockerfile (`--build-arg BROWSER_ENGINE=firefox`) install the selected engine. Attaching over
+  CDP, unpacked extensions, `save_pdf`, and changing the device, timezone, or network speed with
+  `emulate` require Chromium and return an error on Firefox. Devices given to
+  `session(action="create")` work there without the mobile layout viewport. `localhost` skips the
+  system proxy on Firefox, as it already does on Chromium.
+
+### Changed
+
 - **Breaking:** the server now has 39 tools instead of 80. Each family of related operations is
   one tool, chosen by its arguments, so agents get a shorter list to read and choose from. Old name
   → new call:
@@ -44,8 +53,7 @@ All notable changes to this project are documented here. The format follows
   | `extract_table(…)`, `extract_links(…)` | `extract(kind="table", …)`, `extract(kind="links", …)`; `extract(schema=…)` is unchanged |
   | `create_tab`, `switch_tab`, `close_tab`, `list_tabs` | `tabs(action="new" \| "switch" \| "close" \| "list", index, url)` |
   | `create_session`, `switch_session`, `list_sessions`, `close_session`, `save_auth_state`, `list_auth_states` | `session(action="create" \| "switch" \| "list" \| "close" \| "save_auth" \| "list_auth", …)` |
-  | `connect_to_chrome(cdp_url)` | `connect(cdp_url=…)` |
-  | `disconnect_chrome()` | `connect(disconnect=True)` |
+  | `disconnect_chrome()` | `connect_to_chrome(disconnect=True)` |
   | `get_page_errors()` | `get_console_logs()` (now includes uncaught errors), or `get_console_logs(errors_only=True)` |
   | `run_in_console(code)` | `run_javascript(script)`, which now returns objects as JSON and reports JavaScript errors as text |
   | `get_cookies`, `set_cookie`, `delete_cookie`, `clear_cookies` | `cookies(action="get" \| "set" \| "delete" \| "clear", …)` |
@@ -243,7 +251,8 @@ All notable changes to this project are documented here. The format follows
 - Form tool semantics, viewport validation and element labels.
 - Upgraded Pillow to 12.3.0 for security advisories.
 
-[Unreleased]: https://github.com/adityasasidhar/browsercontrol/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/adityasasidhar/browsercontrol/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/adityasasidhar/browsercontrol/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/adityasasidhar/browsercontrol/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/adityasasidhar/browsercontrol/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/adityasasidhar/browsercontrol/compare/v0.3.1...v0.4.0

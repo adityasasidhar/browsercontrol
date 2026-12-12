@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { withBase } from 'vitepress'
-import MarksDemo from './MarksDemo.vue'
 import FeatureGrid from './FeatureGrid.vue'
 import AgentSection from './AgentSection.vue'
 import InstallBox from '../InstallBox.vue'
@@ -27,10 +26,6 @@ const ticks = Array.from({ length: 61 }, (_, i) => i)
     <!-- Hero -->
     <section class="hero">
       <div class="hero-copy">
-        <a class="pill" :href="withBase('/project/changelog')" v-reveal>
-          <span class="pill-tag">New</span> Attach to your own Chrome, export tests, and more
-          <span aria-hidden="true">→</span>
-        </a>
         <h1 class="hero-title" v-reveal="60">
           Your agent
           <span class="hero-mark">
@@ -51,7 +46,13 @@ const ticks = Array.from({ length: 61 }, (_, i) => i)
         </div>
       </div>
       <div class="hero-demo" v-reveal="150">
-        <MarksDemo />
+        <img
+          class="hero-demo-img"
+          :src="withBase('/images/demo.webp')"
+          width="731"
+          height="675"
+          alt="Real recording on nationalrail.co.uk, with the BrowserControl tool calls in a transcript under the browser: the agent rejects the cookie banner, opens the journey planner, types Kings Cross and Edinburgh into numbered fields and picks each station from the suggestions, unticks a Booking.com box, and gets times and prices"
+        />
       </div>
     </section>
 
@@ -165,39 +166,25 @@ const ticks = Array.from({ length: 61 }, (_, i) => i)
 /* Hero */
 .hero {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
-  gap: clamp(32px, 5vw, 72px);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  gap: clamp(32px, 3.5vw, 48px);
   align-items: center;
   padding: clamp(40px, 7vw, 96px) 0 48px;
 }
+.hero-demo {
+  align-self: start;
+}
+.hero-demo-img {
+  display: block;
+  width: 100%;
+  height: auto;
+  filter: drop-shadow(0 24px 40px color-mix(in srgb, var(--bc-mark) 18%, transparent));
+}
+
 .hero > *,
 .hero-install,
 .cta-install {
   min-width: 0;
-}
-.pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 12px 4px 4px;
-  border: 1px solid var(--bc-line);
-  border-radius: 99px;
-  font-size: 13px;
-  color: var(--vp-c-text-2);
-  background: var(--vp-c-bg);
-  transition: border-color 0.2s, color 0.2s;
-}
-.pill:hover {
-  border-color: var(--bc-mark);
-  color: var(--vp-c-text-1);
-}
-.pill-tag {
-  padding: 1px 8px;
-  border-radius: 99px;
-  font-size: 11.5px;
-  font-weight: 650;
-  color: var(--vp-c-bg);
-  background: var(--bc-mark);
 }
 .hero-title {
   margin: 22px 0 18px;
@@ -707,10 +694,6 @@ const ticks = Array.from({ length: 61 }, (_, i) => i)
   }
   .hero-title {
     font-size: 2.6rem;
-  }
-  .pill {
-    font-size: 12px;
-    max-width: 100%;
   }
 }
 </style>

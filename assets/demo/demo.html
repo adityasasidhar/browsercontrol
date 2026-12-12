@@ -9,23 +9,19 @@
 <meta charset="utf-8">
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body { width: 1240px; height: 614px; overflow: hidden; }
+  html, body { width: 860px; height: 794px; overflow: hidden; background: transparent; }
   body {
     position: relative; color: #e9e6ff;
     font-family: "Inter", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
-    background:
-      radial-gradient(ellipse 900px 260px at 50% 115%, rgba(255, 59, 107, 0.35), transparent 70%),
-      radial-gradient(ellipse 700px 500px at 30% 30%, rgba(124, 92, 255, 0.14), transparent 70%),
-      #07050f;
+
   }
   .grid { position: absolute; inset: 0;
     background-image: linear-gradient(rgba(255,60,120,0.07) 1px, transparent 1px), linear-gradient(90deg, rgba(255,60,120,0.07) 1px, transparent 1px);
     background-size: 32px 32px; }
   .mono { font-family: "JetBrains Mono", "DejaVu Sans Mono", monospace; }
 
-  .win { position: absolute; left: 20px; top: 20px; width: 862px; height: 575px; border-radius: 12px; overflow: hidden;
-    background: #fff; border: 1px solid rgba(255,255,255,0.14);
-    box-shadow: 0 0 0 1px rgba(255,59,107,0.18), 0 30px 80px rgba(0,0,0,0.7), 0 0 70px rgba(255,59,107,0.14); }
+  .win { position: absolute; left: 0; top: 0; width: 860px; height: 574px; overflow: hidden; background: #fff; border-radius: 12px;
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,0.14); }
   .chrome { height: 36px; display: flex; align-items: center; gap: 7px; padding: 0 12px; background: #161127; }
   .chrome i { width: 10px; height: 10px; border-radius: 50%; }
   .url { margin-left: 10px; flex: 1; height: 22px; border-radius: 11px; background: #0b0816; color: #b9b3dc; font-size: 11.5px; line-height: 22px; padding-left: 12px; white-space: nowrap; overflow: hidden; }
@@ -38,29 +34,27 @@
   .cursor { position: absolute; width: 22px; height: 22px; filter: drop-shadow(0 3px 5px rgba(0,0,0,0.5)); }
   .blank { position: absolute; inset: 0; background: #0f0c1c; display: flex; align-items: center; justify-content: center; color: #5d5880; font-size: 13px; }
 
-  .term { position: absolute; left: 898px; top: 20px; width: 322px; height: 575px; border-radius: 12px; overflow: hidden;
-    background: rgba(13,9,26,0.94); border: 1px solid rgba(255,255,255,0.10); box-shadow: 0 30px 80px rgba(0,0,0,0.7); }
-  .term .head { height: 36px; display: flex; align-items: center; gap: 8px; padding: 0 12px; background: #161127; font-size: 11.5px; color: #9d96c0; }
+  .term { position: absolute; left: 150px; top: 602px; width: 560px; height: 192px; overflow: hidden; background: #0d091a; border-radius: 12px;
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,0.10); }
+  .term .head { height: 36px; display: flex; align-items: center; gap: 8px; padding: 0 12px; background: #161127; font-size: 13px; color: #9d96c0; }
   .term .head img { width: 22px; height: 22px; }
   .term .head .rec { margin-left: auto; display: flex; align-items: center; gap: 6px; color: #ff8fb1; }
   .term .head .rec i { width: 8px; height: 8px; border-radius: 50%; background: #ff3b6b; box-shadow: 0 0 8px #ff3b6b; }
-  .lines { padding: 12px 14px; font-size: 12px; line-height: 1.45; }
+  .lines { padding: 10px 16px; font-size: 14px; line-height: 1.38; }
   .ln { white-space: pre; overflow: hidden; }
   .ln.call { margin-top: 9px; color: #fff; }
   .ln.call.first { margin-top: 0; }
   .ln.call .ar { color: #ff3b6b; }
   .ln.call .fn { color: #ff8fb1; }
   .ln.call .s { color: #ffd166; }
-  .ln.res { color: #8a83ad; padding-left: 14px; }
+  .ln.res { color: #8a83ad; padding-left: 18px; }
   .ln.res .ok { color: #6ee7b7; }
   .ln.meta { color: #5d5880; }
   .tcaret { display: inline-block; width: 7px; height: 14px; background: #ff3b6b; vertical-align: -2px; }
-  .fadeout { position: absolute; inset: 0; background: #07050f; pointer-events: none; }
-  .scan { position: absolute; inset: 0; background: repeating-linear-gradient(0deg, rgba(0,0,0,0.06) 0 1px, transparent 1px 3px); pointer-events: none; }
+  .win::after, .term::after { content: ''; position: absolute; inset: 0; border-radius: 12px; background: repeating-linear-gradient(0deg, rgba(0,0,0,0.06) 0 1px, transparent 1px 3px); pointer-events: none; }
 </style>
 </head>
 <body>
-<div class="grid"></div>
 <div class="win">
   <div class="chrome">
     <i style="background:#ff5f7e"></i><i style="background:#ffd166"></i><i style="background:#6ee7b7"></i>
@@ -80,8 +74,6 @@
   <div class="head mono"><img src="../../docs/public/mascot.png" alt="">agent · browsercontrol<span class="rec"><i></i>REC</span></div>
   <div class="lines mono" id="lines"></div>
 </div>
-<div class="scan"></div>
-<div class="fadeout" id="fade"></div>
 
 <script>
 const S = 860 / 1280;  // page pixels -> viewport pixels
@@ -202,17 +194,17 @@ async function render(t) {
 
   // Transcript
   let html = '';
-  for (let j = 0; j <= k; j++) {
+  for (let j = Math.max(0, k - 2); j <= k; j++) {
     const x = G[j];
     const n = Math.floor((t - x.t0 - 140) / 16);
     const done = n >= x.callPlain.length;
-    html += `<div class="ln call${j === 0 ? ' first' : ''}"><span class="ar">→</span> ${typed(x.callHtml, Math.max(0, n))}${!done ? '<span class="tcaret"></span>' : ''}</div>`;
+    html += `<div class="ln call${j === Math.max(0, k - 2) ? ' first' : ''}"><span class="ar">→</span> ${typed(x.callHtml, Math.max(0, n))}${!done ? '<span class="tcaret"></span>' : ''}</div>`;
     if (t >= x.tScan) html += `<div class="ln res">${x.resultHtml}</div>`;
   }
   if (t >= g.tScan && Math.floor(t / 450) % 2 === 0) html += '<div class="ln call"><span class="tcaret"></span></div>';
   $('lines').innerHTML = html;
 
-  $('fade').style.opacity = Math.max(1 - clamp(t / 400), clamp((t - (PLAN.end - 450)) / 450));
+  document.body.style.opacity = 1 - Math.max(1 - clamp(t / 400), clamp((t - (PLAN.end - 450)) / 450));
   await Promise.all(loads);
   return true;
 }

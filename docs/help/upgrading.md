@@ -9,6 +9,10 @@ BrowserControl 0.6 has 39 tools instead of 80. Each family of related operations
 
 Nothing was removed: every 0.5 tool has a replacement, listed [below](#old-to-new).
 
+::: tip Since 0.6.0
+`connect_to_chrome` is now [`connect`](/reference/sessions#connect): `connect(cdp_url=…)` attaches to Chrome, `connect(disconnect=True)` detaches, and `connect(browser="firefox")` [attaches to your Firefox](/recipes/your-firefox). The tables below show the 0.6.0 names.
+:::
+
 ## Who needs to change anything
 
 - **You only talk to an agent.** Nothing to do. The agent reads the new tool list when it connects.
@@ -82,8 +86,7 @@ Indexes are still 0-based.
 | `close_session(name)` | `session("close", name=…)` |
 | `save_auth_state(name)` | `session("save_auth", name=…)` |
 | `list_auth_states()` | `session("list_auth")` |
-| `connect_to_chrome(cdp_url)` | [`connect(cdp_url=…)`](/reference/sessions#connect) |
-| `disconnect_chrome()` | `connect(disconnect=True)` |
+| `disconnect_chrome()` | [`connect_to_chrome(disconnect=True)`](/reference/sessions#connect) |
 
 ### DevTools
 
@@ -130,9 +133,9 @@ These now combine in one call, such as `emulate(device="iPhone 13", color_scheme
 
 ### Tools that kept their names
 
-These 30 tools have the same name and their 0.5 calls still work. Some gained arguments, shown in bold:
+These 31 tools have the same name and their 0.5 calls still work. Some gained arguments, shown in bold:
 
-`act`, `check_checkbox`, **`click`** (`button`, `count`, `x`, `y`), `drag`, `export_har`, `export_test`, **`extract`** (`kind`, plus the table and link arguments), `find`, **`get_console_logs`** (`errors_only`), `get_network_requests`, **`get_page_content`** (`format`, `element_id`, `depth`), `get_page_performance`, `get_request_details`, `handle_dialog`, `hover`, `inspect_element`, `list_devices`, `list_downloads`, **`mock_route`** (`remove`), `press_key`, `run_javascript`, `save_pdf`, `screenshot`, **`scroll`** (`element_id`), `select_option`, `set_response_mode`, `type_text`, `upload_file`, **`wait_for`** (`seconds`), `wait_for_response`.
+`act`, `check_checkbox`, **`click`** (`button`, `count`, `x`, `y`), **`connect_to_chrome`** (`disconnect`), `drag`, `export_har`, `export_test`, **`extract`** (`kind`, plus the table and link arguments), `find`, **`get_console_logs`** (`errors_only`), `get_network_requests`, **`get_page_content`** (`format`, `element_id`, `depth`), `get_page_performance`, `get_request_details`, `handle_dialog`, `hover`, `inspect_element`, `list_devices`, `list_downloads`, **`mock_route`** (`remove`), `press_key`, `run_javascript`, `save_pdf`, `screenshot`, **`scroll`** (`element_id`), `select_option`, `set_response_mode`, `type_text`, `upload_file`, **`wait_for`** (`seconds`), `wait_for_response`.
 
 ## Behavior changes {#behavior-changes}
 

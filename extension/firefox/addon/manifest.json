@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "BrowserControl",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "description": "Lets an AI agent using the BrowserControl MCP server see and act in the Firefox tabs you share with it.",
   "homepage_url": "https://github.com/adityasasidhar/browsercontrol",
   "browser_specific_settings": {
