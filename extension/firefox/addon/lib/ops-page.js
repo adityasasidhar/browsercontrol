@@ -45,6 +45,20 @@ export function createPageOps({ browserApi, pageCall }) {
     return tab;
   }
 
+  // A click on a link that opens a new tab: Firefox's popup blocker stops simulated
+  // clicks from opening tabs, so actions.js cancels the attempt and the extension
+  // opens the link itself, from the agent tab so the new tab joins the agent's tabs.
+  async function openLinkTab(tabId, result) {
+    if (!result?.openTab) return result;
+    const { openTab: url, background, ...rest } = result;
+    try {
+      await browserApi.tabs.create({ url, openerTabId: tabId, active: !background });
+    } catch (error) {
+      throw new OpError("failed", `Firefox did not open the link (${url}): ${error?.message ?? error}`);
+    }
+    return { ...rest, mutations: Math.max(1, rest.mutations ?? 0) };
+  }
+
   const act = async (tabId, frameId, name, args) =>
     unwrap(await pageCall(tabId, frameId, "__bcActions", name, args));
 
@@ -131,12 +145,13 @@ export function createPageOps({ browserApi, pageCall }) {
     },
 
     async click({ tabId, target, button = "left", count = 1 }) {
-      return onTarget(tabId, target, "click", [button, count]);
+      return openLinkTab(tabId, await onTarget(tabId, target, "click", [button, count]));
     },
 
     async clickAt({ tabId, x, y, button = "left", count = 1 }) {
       await checkTab(tabId);
-      return descend(tabId, "clickAt", [x, y, button, count], (r, args) => [r.x, r.y, ...args.slice(2)]);
+      const result = await descend(tabId, "clickAt", [x, y, button, count], (r, args) => [r.x, r.y, ...args.slice(2)]);
+      return openLinkTab(tabId, result);
     },
 
     async fill({ tabId, target, text }) {

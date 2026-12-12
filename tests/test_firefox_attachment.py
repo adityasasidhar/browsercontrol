@@ -211,3 +211,21 @@ async def test_settle_ignores_restricted_pages() -> None:
     att = _attached({"settle": BridgeError("restricted", "about:blank")})
     await att.settle(500)
     assert _fake(att).calls[-1] == ("settle", {"tabId": 7, "timeoutMs": 500})
+
+
+@pytest.mark.asyncio
+async def test_list_tabs_shows_current_titles_and_urls() -> None:
+    fresh = [
+        {"tabId": 9, "title": "Other", "url": "https://p/other", "active": False},
+        {"tabId": 7, "title": "Inbox", "url": "https://a/inbox", "active": True},
+        {"tabId": 44, "title": "Not shared", "url": "https://x/", "active": False},
+    ]
+    att = _attached({"tabs.list": {"tabs": fresh}})
+    _fake(att).emit({"event": "tabCreated", "tabId": 9, "openerTabId": 7, "url": "about:blank"})
+    att.apply_events(Session("default"))
+    tabs = await att.list_tabs()
+    assert [(t["tabId"], t["title"], t["url"]) for t in tabs] == [
+        (7, "Inbox", "https://a/inbox"),
+        (9, "Other", "https://p/other"),
+    ]
+    assert _fake(att).calls[-1] == ("tabs.list", {})

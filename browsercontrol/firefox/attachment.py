@@ -95,6 +95,13 @@ class FirefoxAttachment:
         return keys
 
     async def list_tabs(self) -> list[dict[str, Any]]:
+        """The agent tabs in order, with the titles and URLs Firefox shows now."""
+        result = await self._call("tabs.list", {}, tab=False)
+        for fresh in result.get("tabs", []):
+            tab = self._tabs.get(fresh.get("tabId"))
+            if tab is not None:
+                tab.url = str(fresh.get("url") or tab.url)
+                tab.title = str(fresh.get("title") or tab.title)
         return [
             {
                 "index": i,

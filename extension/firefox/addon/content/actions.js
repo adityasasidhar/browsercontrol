@@ -220,10 +220,51 @@
     if (button === "left" && count === 2) el.dispatchEvent(new MouseEvent("dblclick", { ...base, detail: 2 }));
   }
 
+  const SAME_TAB_TARGETS = ["", "_self", "_parent", "_top"];
+
+  // The link a click would open in a new tab: a middle click on any link, or a left
+  // click on one whose target names another window (target="_blank").
+  function newTabLink(el, button) {
+    let link = null;
+    for (let n = el; n && !link; n = n.parentNode instanceof ShadowRoot ? n.parentNode.host : n.parentNode) {
+      if (n.nodeType === 1 && n.matches("a[href], area[href]")) link = n;
+    }
+    if (!link || !/^(https?|ftp):/i.test(link.href)) return null;
+    if (button === "middle") return link;
+    const targetName = (link.getAttribute("target") || "").trim().toLowerCase();
+    return button === "left" && !SAME_TAB_TARGETS.includes(targetName) ? link : null;
+  }
+
+  // Watch the click reach the window, after the page's own handlers: unless the page
+  // cancelled it, cancel the browser's (blocked) attempt and report the link instead.
+  function interceptNewTab(link, button, onOpen) {
+    const type = button === "middle" ? "auxclick" : "click";
+    const listener = (event) => {
+      if (!event.composedPath().includes(link)) return;
+      removeEventListener(type, listener);
+      if (!event.defaultPrevented) onOpen(link.href);
+      event.preventDefault();
+    };
+    addEventListener(type, listener);
+    return () => removeEventListener(type, listener);
+  }
+
   function clickElement(el, button, count) {
     scrollIfNeeded(el);
     const [x, y] = center(el);
     dispatchClicks(el, x, y, button, count);
+  }
+
+  async function clickWatchingLinks(el, button, click) {
+    const link = newTabLink(el, button);
+    let opened = null;
+    const stop = link ? interceptNewTab(link, button, (url) => { opened = url; }) : () => {};
+    try {
+      const result = await tracked(click);
+      return opened ? { ...result, openTab: opened, background: button === "middle" } : result;
+    } finally {
+      stop();
+    }
   }
 
   function nativeSetter(el) {
@@ -385,7 +426,7 @@
     async click(target, button, count) {
       const el = await locate(target);
       if (isDisabled(el)) fail("disabled", "the element is disabled");
-      return tracked(() => clickElement(el, button, count));
+      return clickWatchingLinks(el, button, () => clickElement(el, button, count));
     },
 
     async clickAt(x, y, button, count) {
@@ -406,7 +447,7 @@
           return { descend: childId, x: x - ox, y: y - oy };
         }
       }
-      return tracked(() => dispatchClicks(el, x, y, button, count));
+      return clickWatchingLinks(el, button, () => dispatchClicks(el, x, y, button, count));
     },
 
     async fill(target, text) {
