@@ -40,6 +40,14 @@ export function createAgentTabs(browserApi, emit) {
       await badge(tabId, false);
       emit({ event: "tabUnshared", tabId });
     },
+    // Disconnect: every tab leaves at once, before any await, so a tab opened from
+    // one while the badges clear finds no agent tab to join.
+    async clear() {
+      const ids = [...tabs];
+      tabs.clear();
+      for (const tabId of ids) emit({ event: "tabUnshared", tabId });
+      await Promise.all(ids.map((tabId) => badge(tabId, false)));
+    },
     has(tabId) {
       return tabs.has(tabId);
     },

@@ -1,12 +1,14 @@
 // Tab-level ops of the bridge protocol: tabs.*, navigate, history, capture, settle.
 
 import { OpError } from "./dispatch.js";
+import { NOT_SHARED } from "./page-call.js";
 import { isRestricted } from "./restricted.js";
 
 const NAV_START_MS = 1000;
 const NAV_LOAD_MS = 20000;
 const QUIET_MS = 200;
 const POLL_MS = 50;
+const NOTHING_SHARED = "No tab is shared with the agent.";
 
 const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -72,11 +74,18 @@ export function createTabOps({ browserApi, agentTabs, pageCall, network, sleep =
       return { tabs };
     },
 
+    // The agent opens tabs only while the user shares at least one: stopping sharing
+    // everywhere ends its access, even with the connection still open.
     async "tabs.create"({ url }) {
+      if (agentTabs.size === 0) throw new OpError("no_tab", NOTHING_SHARED);
       let tabId = null;
       const create = async () => {
         const tab = await browserApi.tabs.create({ url: url || "about:blank", active: true });
         tabId = tab.id;
+        if (agentTabs.size === 0) {
+          await browserApi.tabs.remove(tab.id).catch(() => {});
+          throw new OpError("no_tab", NOTHING_SHARED);
+        }
         await agentTabs.adopt(tab.id);
       };
       if (url) await navigateAndWait(() => tabId, create);
@@ -117,6 +126,7 @@ export function createTabOps({ browserApi, agentTabs, pageCall, network, sleep =
         func: () => window.devicePixelRatio,
       });
       const ratio = Number(injection?.result) > 0 ? Number(injection.result) : 1;
+      if (!agentTabs.has(tabId)) throw new OpError("no_tab", NOT_SHARED);
       // CSS pixels, like the element boxes and click(x=, y=).
       const dataUrl = await browserApi.tabs.captureTab(tabId, { format: "png", scale: 1 / ratio });
       return { png: dataUrl.slice(dataUrl.indexOf(",") + 1) };

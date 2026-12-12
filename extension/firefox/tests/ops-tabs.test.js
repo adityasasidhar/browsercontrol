@@ -14,7 +14,7 @@ function event() {
   };
 }
 
-function setup({ url = "https://example.com/", ratio = 2, busyUntil = 0 } = {}) {
+function setup({ url = "https://example.com/", ratio = 2, busyUntil = 0, shared = [7], onCreate = () => {} } = {}) {
   let clock = 0;
   const nav = {
     onBeforeNavigate: event(), onCommitted: event(), onDOMContentLoaded: event(),
@@ -30,22 +30,29 @@ function setup({ url = "https://example.com/", ratio = 2, busyUntil = 0 } = {}) 
         nav.onBeforeNavigate.fire({ tabId, frameId: 0 });
         setTimeout(() => nav.onDOMContentLoaded.fire({ tabId, frameId: 0 }), 0);
       },
-      async create(props) { calls.push(["create", props]); return { id: 42 }; },
+      async create(props) { calls.push(["create", props]); onCreate(shared); return { id: 42 }; },
+      async remove(tabId) { calls.push(["remove", tabId]); },
       async goBack(tabId) { calls.push(["goBack", tabId]); },
       async captureTab(tabId, options) { calls.push(["captureTab", tabId, options]); return "data:image/png;base64,iVBOR"; },
     },
     scripting: { async executeScript() { return [{ frameId: 0, result: ratio }]; } },
   };
   const pageCalls = [];
+  const adopted = [];
   const ops = createTabOps({
     browserApi,
-    agentTabs: { list: () => [7], adopt: async () => {} },
+    agentTabs: {
+      list: () => [...shared],
+      has: (tabId) => shared.includes(tabId),
+      get size() { return shared.length; },
+      adopt: async (tabId) => { adopted.push(tabId); },
+    },
     pageCall: async (...args) => { pageCalls.push(args); return true; },
     network: { busy: () => clock < busyUntil },
     sleep: async (ms) => { clock += ms; await new Promise((r) => setImmediate(r)); },
     now: () => clock,
   });
-  return { ops, calls, nav, pageCalls, clock: () => clock };
+  return { ops, calls, nav, pageCalls, adopted, clock: () => clock };
 }
 
 test("navigate waits for the top frame and removes its listeners", async () => {
@@ -94,4 +101,23 @@ test("a new tab with a url waits for it to load", async () => {
   nav.onDOMContentLoaded.fire({ tabId: 42, frameId: 0 });
   assert.deepEqual(await pending, { tabId: 42 });
   assert.deepEqual(calls[0], ["create", { url: "https://n/", active: true }]);
+});
+
+test("no new tab opens while no tab is shared", async () => {
+  const { ops, calls } = setup({ shared: [] });
+  await assert.rejects(ops["tabs.create"]({ url: "https://n/" }), (e) => e instanceof OpError && e.kind === "no_tab");
+  assert.deepEqual(calls, []);
+});
+
+test("a tab that opens as sharing ends is closed, not adopted", async () => {
+  const { ops, calls, adopted } = setup({ onCreate: (shared) => shared.splice(0) });
+  await assert.rejects(ops["tabs.create"]({}), (e) => e instanceof OpError && e.kind === "no_tab");
+  assert.deepEqual(adopted, []);
+  assert.deepEqual(calls.at(-1), ["remove", 42]);
+});
+
+test("no screenshot of a tab that is no longer shared", async () => {
+  const { ops, calls } = setup({ shared: [] });
+  await assert.rejects(ops.capture({ tabId: 7 }), (e) => e instanceof OpError && e.kind === "no_tab");
+  assert.equal(calls.some(([name]) => name === "captureTab"), false);
 });

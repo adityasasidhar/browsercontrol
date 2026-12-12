@@ -6,7 +6,10 @@ import { handleRequest, OpError } from "../addon/lib/dispatch.js";
 import { fakeBrowser } from "./fakes.js";
 
 function setup() {
-  const api = fakeBrowser({ 7: { title: "Mail", url: "https://mail.example/" } });
+  const api = fakeBrowser({
+    7: { title: "Mail", url: "https://mail.example/" },
+    8: { title: "Docs", url: "https://docs.example/" },
+  });
   const events = [];
   const agentTabs = createAgentTabs(api, (event) => events.push(event));
   return { api, events, agentTabs };
@@ -122,4 +125,19 @@ test("missing host permission answers restricted with the page url", async () =>
     { ops, agentTabs, tabUrl: async () => "https://addons.mozilla.org/x" },
   );
   assert.deepEqual([reply.kind, reply.error], ["restricted", "https://addons.mozilla.org/x"]);
+});
+
+test("clearing unshares every tab at once, so none opened meanwhile joins", async () => {
+  const { api, events, agentTabs } = setup();
+  await agentTabs.share(7);
+  await agentTabs.share(8);
+  events.length = 0;
+  const clearing = agentTabs.clear();
+  assert.equal(agentTabs.size, 0);
+  await agentTabs.onCreated({ id: 9, openerTabId: 8 });
+  await clearing;
+  assert.equal(agentTabs.has(9), false);
+  assert.deepEqual(events, [{ event: "tabUnshared", tabId: 7 }, { event: "tabUnshared", tabId: 8 }]);
+  assert.equal(api.badges.get(7), "");
+  assert.equal(api.badges.get(8), "");
 });

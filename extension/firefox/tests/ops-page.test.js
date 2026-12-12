@@ -48,3 +48,23 @@ test("a link Firefox will not open answers failed", async () => {
     (e) => e instanceof OpError && e.kind === "failed" && /did not open the link/.test(e.message),
   );
 });
+
+test("a scan stops when the tab stops being shared partway", async () => {
+  const browserApi = {
+    tabs: { async get(tabId) { return { id: tabId, url: "https://example.com/" }; } },
+    webNavigation: {
+      async getAllFrames() {
+        return [{ frameId: 0, parentFrameId: -1 }, { frameId: 5, parentFrameId: 0 }];
+      },
+    },
+  };
+  const read = [];
+  const pageCall = async (tabId, frameId) => {
+    if (frameId !== 0) throw new OpError("no_tab", "The tab is no longer shared with the agent.");
+    read.push(frameId);
+    return { doc: "d", elements: [] };
+  };
+  const ops = createPageOps({ browserApi, pageCall });
+  await assert.rejects(ops.collect({ tabId: 7, generation: 1 }), (e) => e instanceof OpError && e.kind === "no_tab");
+  await assert.rejects(ops.findAll({ tabId: 7, query: "x" }), (e) => e instanceof OpError && e.kind === "no_tab");
+});

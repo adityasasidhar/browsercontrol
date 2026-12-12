@@ -46,7 +46,7 @@ async function setSecret(secret) {
 
 const agentTabs = createAgentTabs(api, (event) => connection.send({ type: "event", ...event }));
 const network = createNetworkTracker(api, (tabId) => agentTabs.has(tabId));
-const pageCall = createPageCall(api, PAGE_SCRIPTS);
+const pageCall = createPageCall(api, PAGE_SCRIPTS, (tabId) => agentTabs.has(tabId));
 const ops = {
   ...createTabOps({ browserApi: api, agentTabs, pageCall, network }),
   ...createPageOps({ browserApi: api, pageCall }),
@@ -121,10 +121,12 @@ async function onPopupMessage(msg) {
       await agentTabs.unshare(tabId);
       updateKeepalive();
       break;
-    case "disconnect":
-      for (const id of agentTabs.list()) await agentTabs.unshare(id);
+    case "disconnect": {
+      const clearing = agentTabs.clear();
       connection.disconnect();
+      await clearing;
       break;
+    }
     case "setPort": {
       const port = Number(msg.port);
       if (!Number.isInteger(port) || port <= 0 || port >= 65536) throw new Error("Invalid port");

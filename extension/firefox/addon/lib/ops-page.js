@@ -31,6 +31,11 @@ export async function composeBoxes({ frameId, boxes, frames, hit }) {
 }
 
 // Results of actions.js carry failures as data; turn them back into errors.
+// A frame that can't be read is skipped, but a tab that stopped being shared ends the op.
+function stopIfUnshared(error) {
+  if (error instanceof OpError && error.kind === "no_tab") throw error;
+}
+
 function unwrap(result) {
   if (result && typeof result === "object" && result.__bcError) {
     throw new OpError(result.__bcError.kind, result.__bcError.message);
@@ -104,7 +109,8 @@ export function createPageOps({ browserApi, pageCall }) {
       const hit = async (parentId, childId, boxes) => {
         try {
           return await act(tabId, parentId, "frameHit", [childId, boxes]);
-        } catch {
+        } catch (error) {
+          stopIfUnshared(error);
           return null;
         }
       };
@@ -116,7 +122,8 @@ export function createPageOps({ browserApi, pageCall }) {
         let result;
         try {
           result = await pageCall(tabId, frame.frameId, "__bc", "collect", [`g${generation}f${frame.frameId}`]);
-        } catch {
+        } catch (error) {
+          stopIfUnshared(error);
           continue;
         }
         if (!result) continue;
@@ -200,7 +207,8 @@ export function createPageOps({ browserApi, pageCall }) {
             { query: String(query ?? ""), role: String(role ?? ""), attr: FIND_ATTR, prefix: `f${frame.frameId}-`, limit },
           ]);
           for (const match of found ?? []) matches.push({ ...match, frameId: frame.frameId });
-        } catch {
+        } catch (error) {
+          stopIfUnshared(error);
           // A frame the extension cannot enter.
         }
       }
