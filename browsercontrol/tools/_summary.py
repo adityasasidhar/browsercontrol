@@ -98,7 +98,7 @@ async def get_screenshot_with_summary(
     else:
         mode = manager.response_mode
         summary = _text_summary(
-            mode if isinstance(mode, str) else "text", manager.page.url, previous, elem_map
+            mode if isinstance(mode, str) else "text", manager.current_url, previous, elem_map
         )
         holder = _omit_image.get()
         if holder is not None:

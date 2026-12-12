@@ -6,6 +6,23 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- A Firefox extension lets the agent work in the Firefox you already use (until it's listed on
+  addons.mozilla.org, load it from the repository): `connect(browser="firefox")` shows a
+  pairing code to type into the extension, then the agent works in the tabs you share with
+  **Share this tab** (and tabs opened from them), and nowhere else. Navigating, scrolling, `find`, clicking, typing, keys, dropdowns,
+  checkboxes, reading the page, screenshots, and tabs work there, with numbered screenshots and
+  stable IDs across frames and shadow roots; other tools return an error listing these.
+  Input is simulated, so some sites ignore it. `BROWSER_FIREFOX_PORT` (default 9233) sets the
+  local port. See [Use your own Firefox](https://adityasasidhar.github.io/browsercontrol/recipes/your-firefox).
+
+### Changed
+
+- **Breaking:** `connect_to_chrome` is now `connect(browser="chrome", cdp_url, disconnect)`:
+  `connect_to_chrome(cdp_url)` becomes `connect(cdp_url=…)` and
+  `connect_to_chrome(disconnect=True)` becomes `connect(disconnect=True)`.
+
 ## [0.6.0] - 2026-12-11
 
 ### Added

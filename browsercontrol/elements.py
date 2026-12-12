@@ -11,7 +11,7 @@ to sit at its old screen position.
 import asyncio
 import logging
 import re
-from collections.abc import Sequence
+from collections.abc import Hashable, Sequence
 from typing import Any
 
 from playwright.async_api import Error as PlaywrightError
@@ -346,7 +346,7 @@ async def _to_main_viewport(
 
 
 def _place(
-    raw: dict[str, Any], box: list[float], frame: Frame, doc: str | None = None
+    raw: dict[str, Any], box: list[float], frame: Hashable, doc: str | None = None
 ) -> dict[str, Any]:
     """Build a map entry from a frame-local element and its main-viewport box."""
     elem = {k: v for k, v in raw.items() if k not in ("ref", "fp", "key", "path")}

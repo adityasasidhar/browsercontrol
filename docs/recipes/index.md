@@ -16,15 +16,16 @@ Each recipe starts with a prompt you could give your agent, shows the tool calls
   <Card icon="04" title="Extract data" link="/recipes/extract-data">Tables, links, and fields as JSON.</Card>
   <Card icon="05" title="Work across tabs" link="/recipes/tabs">Open, compare, and switch between pages.</Card>
   <Card icon="06" title="Use your own Chrome" link="/recipes/your-chrome">Work in sites you're already signed in to.</Card>
+  <Card icon="07" title="Use your own Firefox" link="/recipes/your-firefox">Share a Firefox tab with the agent.</Card>
 </CardGrid>
 
 ## Build and test web apps
 
 <CardGrid>
-  <Card icon="07" title="Debug a web app" link="/recipes/debug">Console, errors, and network, step by step.</Card>
-  <Card icon="08" title="Test edge states" link="/recipes/edge-states">Mock failures, empty data, slow networks.</Card>
-  <Card icon="09" title="Mobile & dark mode" link="/recipes/responsive">Check layouts on devices, themes, and locales.</Card>
-  <Card icon="10" title="Record & export tests" link="/recipes/record-tests">Traces for bug reports, Playwright tests for CI.</Card>
+  <Card icon="08" title="Debug a web app" link="/recipes/debug">Console, errors, and network, step by step.</Card>
+  <Card icon="09" title="Test edge states" link="/recipes/edge-states">Mock failures, empty data, slow networks.</Card>
+  <Card icon="10" title="Mobile & dark mode" link="/recipes/responsive">Check layouts on devices, themes, and locales.</Card>
+  <Card icon="11" title="Record & export tests" link="/recipes/record-tests">Traces for bug reports, Playwright tests for CI.</Card>
 </CardGrid>
 
 ::: tip Reading the transcripts

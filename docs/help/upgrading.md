@@ -9,6 +9,10 @@ BrowserControl 0.6 has 39 tools instead of 80. Each family of related operations
 
 Nothing was removed: every 0.5 tool has a replacement, listed [below](#old-to-new).
 
+::: tip Since 0.6.0
+`connect_to_chrome` is now [`connect`](/reference/sessions#connect): `connect(cdp_url=…)` attaches to Chrome, `connect(disconnect=True)` detaches, and `connect(browser="firefox")` [attaches to your Firefox](/recipes/your-firefox). The tables below show the 0.6.0 names.
+:::
+
 ## Who needs to change anything
 
 - **You only talk to an agent.** Nothing to do. The agent reads the new tool list when it connects.
@@ -82,7 +86,7 @@ Indexes are still 0-based.
 | `close_session(name)` | `session("close", name=…)` |
 | `save_auth_state(name)` | `session("save_auth", name=…)` |
 | `list_auth_states()` | `session("list_auth")` |
-| `disconnect_chrome()` | [`connect_to_chrome(disconnect=True)`](/reference/sessions#connect_to_chrome) |
+| `disconnect_chrome()` | [`connect_to_chrome(disconnect=True)`](/reference/sessions#connect) |
 
 ### DevTools
 

@@ -25,6 +25,7 @@ from browsercontrol.tools import (
     register_tab_tools,
     register_waiting_tools,
 )
+from browsercontrol.tools._firefox_mode import FirefoxModeMiddleware
 from browsercontrol.tools._summary import ImageOmissionMiddleware
 
 # Configure logging
@@ -150,8 +151,8 @@ Features:
   overrides and network speed throttling require Chromium.
 - Extraction: Tables, links, and schema-driven JSON.
 - Session Recording: Traces, snapshots, and export of the session as a Playwright test.
-- Sessions: Persistent logged-in profile, isolated sessions, or your own Chrome over CDP
-  with the Chromium engine.
+- Sessions: Persistent logged-in profile, isolated sessions, your own Chrome over CDP
+  (Chromium engine), or your own Firefox through the BrowserControl extension.
 - JS dialogs and downloads are handled automatically and reported in the next result.
 - Response modes: set_response_mode("text" | "diff" | "none") drops screenshots from
   results to save tokens; screenshot() always returns one.
@@ -204,7 +205,7 @@ Tab Management:
 
 Sessions:
 - session(action, name, device, url, auth_state) - action "list", "create", "switch", "close", "save_auth", or "list_auth"
-- connect_to_chrome(cdp_url, disconnect)
+- connect(browser, cdp_url, disconnect) - browser "chrome" (your Chrome over CDP) or "firefox" (the BrowserControl extension)
 
 Developer Tools:
 - get_console_logs(clear, errors_only) - includes uncaught page errors
@@ -235,6 +236,8 @@ browser://downloads, browser://actions, browser://sessions."""
 # Create the MCP server; the instructions are filtered once the toolsets are registered.
 mcp = FastMCP("BrowserControl", instructions=INSTRUCTIONS, lifespan=lifespan)
 
+# While attached to Firefox, only the Firefox-capable tools run.
+mcp.add_middleware(FirefoxModeMiddleware())
 # Each tool call and resource read runs in the calling client's session.
 mcp.add_middleware(SessionBindingMiddleware())
 # Results whose response mode skipped the screenshot leave out the image.

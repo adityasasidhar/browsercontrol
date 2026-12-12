@@ -1,4 +1,4 @@
-"""Isolated sessions and attaching to the user's own Chrome over CDP."""
+"""Isolated sessions, and attaching to the user's own Chrome (over CDP) or Firefox."""
 
 import json
 import logging
@@ -12,6 +12,8 @@ from fastmcp.utilities.types import Image
 
 from browsercontrol.browser import browser
 from browsercontrol.config import config, redact_url
+from browsercontrol.firefox.messages import PAIRING_INSTRUCTIONS, WAITING_FOR_TAB
+from browsercontrol.firefox.pairing import format_code
 from browsercontrol.navigation_policy import check_navigation_allowed
 from browsercontrol.tools._summary import get_screenshot_with_summary
 
@@ -23,6 +25,8 @@ CDP_HELP = (
     "(Chrome 136+ ignores the flag on the default profile, so use a dedicated "
     "--user-data-dir and sign in there once.)"
 )
+
+DEFAULT_CDP_URL = "http://localhost:9222"
 
 _AUTH_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 
@@ -185,7 +189,7 @@ def register_session_tools(mcp: FastMCP) -> None:
                 lines.append(f"  {name} (unreadable)")
         return "\n".join(lines)
 
-    async def _connect_to_chrome(cdp_url: str = "http://localhost:9222") -> tuple[str, Image]:
+    async def _connect_to_chrome(cdp_url: str = DEFAULT_CDP_URL) -> tuple[str, Image]:
         """
         Attach to your own running Chrome so the agent uses its logged-in sessions.
 
@@ -205,6 +209,26 @@ def register_session_tools(mcp: FastMCP) -> None:
             ) from None
         image, summary = await get_screenshot_with_summary(browser)
         return f"Attached to Chrome at {redact_url(cdp_url)}\n\n{summary}", image
+
+    async def _connect_firefox() -> str | tuple[str, Image]:
+        """Attach to the user's Firefox through the BrowserControl extension."""
+        status = await browser.connect_firefox()
+        if status.pairing_code is not None:
+            return PAIRING_INSTRUCTIONS.format(code=format_code(status.pairing_code))
+        if not status.tab_shared:
+            return WAITING_FOR_TAB
+        image, summary = await get_screenshot_with_summary(browser)
+        return f"Attached to Firefox tab '{status.title}'\n\n{summary}", image
+
+    async def _disconnect() -> str | tuple[str, Image]:
+        """Detach from whichever browser is attached and go back to the managed browser."""
+        if browser.firefox is not None:
+            await browser.disconnect_firefox()
+            return (
+                "Detached from Firefox (it is still open); BrowserControl's own browser "
+                "starts on the next tool call."
+            )
+        return await _disconnect_chrome()
 
     async def _disconnect_chrome() -> tuple[str, Image]:
         """Detach from an attached Chrome (leaving it open) and go back to the managed browser."""
@@ -267,24 +291,37 @@ def register_session_tools(mcp: FastMCP) -> None:
         return await _save_auth_state(name)
 
     @mcp.tool()
-    async def connect_to_chrome(
-        cdp_url: str = "http://localhost:9222", disconnect: bool = False
-    ) -> tuple[str, Image]:
+    async def connect(
+        browser: Literal["chrome", "firefox"] = "chrome",
+        cdp_url: str = DEFAULT_CDP_URL,
+        disconnect: bool = False,
+    ) -> str | tuple[str, Image]:
         """
-        Attach to your own running Chrome so the agent uses its logged-in sessions.
+        Attach to the user's own browser, so the agent works with their logged-in sessions.
 
-        Requires BrowserControl to run with the Chromium engine.
-        The agent works in a new tab of that Chrome; tabs() reaches the others.
-        Disconnecting never closes your Chrome. Isolated sessions created afterwards
-        open as incognito-like contexts in it.
+        browser="chrome": attach to a Chrome started with remote debugging (needs the
+        Chromium engine). The agent works in a new tab; tabs() reaches the others.
+        browser="firefox": attach to the user's Firefox through the BrowserControl
+        extension. The first time, the result shows a pairing code for the user to type
+        into the extension. The agent then works in the tab the user shares; only
+        navigate, scroll, find, click, type_text, press_key, select_option,
+        check_checkbox, get_page_content, screenshot, tabs and set_response_mode work
+        there, and clicks and typing are simulated, so some sites ignore them.
+        Disconnecting never closes the user's browser.
 
         Args:
-            cdp_url: Chrome's remote debugging endpoint (default http://localhost:9222)
-            disconnect: Detach from the attached Chrome (leaving it open) and go back
-                to the managed browser instead
+            browser: "chrome" (over CDP) or "firefox" (through the extension)
+            cdp_url: Chrome's remote debugging endpoint (default http://localhost:9222);
+                only for browser="chrome"
+            disconnect: Detach from whichever browser is attached (leaving it open) and
+                go back to BrowserControl's own browser
         """
         if disconnect:
-            return await _disconnect_chrome()
+            return await _disconnect()
+        if browser == "firefox":
+            if cdp_url != DEFAULT_CDP_URL:
+                raise ValueError('cdp_url applies only to browser="chrome"')
+            return await _connect_firefox()
         return await _connect_to_chrome(cdp_url)
 
     logger.debug("Registered session tools")

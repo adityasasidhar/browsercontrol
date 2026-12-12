@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>BrowserControl</title>
+    <link rel="stylesheet" href="popup.css">
+    <script type="module" src="popup.js"></script>
+  </head>
+  <body>
+    <header>
+      <img src="../icons/icon-32.png" alt="" width="20" height="20">
+      <h1 id="title">BrowserControl</h1>
+    </header>
+    <p id="message" role="status"></p>
+    <form id="pair-form" hidden>
+      <label for="code" id="code-label"></label>
+      <input id="code" name="code" inputmode="numeric" autocomplete="off" maxlength="7" placeholder="123456">
+    </form>
+    <div id="buttons"></div>
+    <details id="settings">
+      <summary>Settings</summary>
+      <form id="port-form">
+        <label for="port">Port</label>
+        <input id="port" name="port" type="number" min="1" max="65535">
+        <button type="submit">Save</button>
+      </form>
+    </details>
+  </body>
+</html>

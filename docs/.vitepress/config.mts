@@ -71,6 +71,7 @@ const sidebar: DefaultTheme.Sidebar = [
       { text: 'Test edge states', link: '/recipes/edge-states' },
       { text: 'Mobile & dark mode', link: '/recipes/responsive' },
       { text: 'Use your own Chrome', link: '/recipes/your-chrome' },
+      { text: 'Use your own Firefox', link: '/recipes/your-firefox' },
       { text: 'Record & export tests', link: '/recipes/record-tests' },
     ],
   },

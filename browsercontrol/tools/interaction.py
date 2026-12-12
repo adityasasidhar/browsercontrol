@@ -1,13 +1,16 @@
 import json
 import logging
-from typing import Literal
+from typing import Any, Literal
 
 from fastmcp import FastMCP
 from fastmcp.utilities.types import Image
 
 from browsercontrol.browser import browser
 from browsercontrol.elements import ACTION_TIMEOUT_MS, ElementError
+from browsercontrol.firefox.attachment import ActResult, ElementDisabledError, FirefoxAttachment
+from browsercontrol.firefox.messages import KEY_NOT_EMULATED, NO_REACTION
 from browsercontrol.pointer import track_pointer
+from browsercontrol.tools._firefox_mode import FIREFOX_NOTICES, firefox_call
 from browsercontrol.tools._summary import (
     disabled_result,
     element_error_result,
@@ -59,8 +62,106 @@ el => {
 """
 
 
+def _not_a_text_field(element_id: int, elem: dict[str, Any]) -> ValueError:
+    return ValueError(
+        f"Element {element_id} ({elem.get('tag', 'element')}"
+        f"[{elem.get('type', '')}]) is not a text field. Use click, "
+        "check_checkbox, select_option, or upload_file for it instead."
+    )
+
+
+def _reaction_note(result: ActResult) -> str:
+    """In Firefox, say so when a simulated action left the page unchanged."""
+    return f"\n\n{NO_REACTION}" if result.mutations == 0 and not result.url_changed else ""
+
+
+def _image_scale(scale: Any) -> float:
+    return float(scale) if isinstance(scale, (int, float)) and scale > 0 else 1.0
+
+
 def register_interaction_tools(mcp: FastMCP) -> None:
     """Register interaction tools with the MCP server."""
+
+    async def _ff_click(
+        firefox: FirefoxAttachment, element_id: int, button: str, count: int, verb: str
+    ) -> tuple[str, Image]:
+        try:
+            try:
+                ref = await browser.resolve_ref(element_id)
+                elem = browser.get_element_map().get(element_id, {})
+                text = (elem.get("text") or "no text")[:30]
+                logger.info(f"Clicking element {element_id} in Firefox: {elem.get('tag')}")
+                result = await firefox.click(ref, button, count)
+            except ElementError as e:
+                return await element_error_result(browser, e)
+            except ElementDisabledError:
+                return await disabled_result(browser, element_id, verb)
+            await browser.settle()
+            image, summary = await get_screenshot_with_summary(browser)
+            if button == "left" and count == 1:
+                done = f"Clicked element {element_id} ({elem.get('tag', 'element')}: {text})"
+            else:
+                done = f"{verb.capitalize()} element {element_id}"
+            return f"{done}\n\n{summary}{_reaction_note(result)}", image
+        except FIREFOX_NOTICES:
+            raise
+        except Exception as e:
+            logger.error(f"Click failed: {e}")
+            image, summary = await get_screenshot_with_summary(browser)
+            return f"Error clicking element {element_id}: {e}\n\n{summary}", image
+
+    async def _ff_click_at(
+        firefox: FirefoxAttachment, x: int, y: int, button: str, count: int
+    ) -> tuple[str, Image]:
+        try:
+            logger.info(f"Clicking at ({x}, {y}) in Firefox")
+            scale = _image_scale(browser.image_scale)
+            result = await firefox.click_at(x / scale, y / scale, button, count)
+            await browser.settle()
+            image, summary = await get_screenshot_with_summary(browser)
+            return f"Clicked at ({x}, {y})\n\n{summary}{_reaction_note(result)}", image
+        except FIREFOX_NOTICES:
+            raise
+        except Exception as e:
+            logger.error(f"Click at coordinates failed: {e}")
+            raise RuntimeError(f"Click at ({x}, {y}) failed: {e}") from None
+
+    async def _ff_type_text(
+        firefox: FirefoxAttachment, element_id: int, text: str
+    ) -> tuple[str, Image]:
+        try:
+            try:
+                ref = await browser.resolve_ref(element_id)
+                logger.info(f"Typing into element {element_id}")
+                kind = await firefox.fill(ref, text)
+            except ElementError as e:
+                return await element_error_result(browser, e)
+            except ElementDisabledError:
+                return await disabled_result(browser, element_id, "typed into")
+            if kind == "none":
+                raise _not_a_text_field(element_id, browser.get_element_map().get(element_id, {}))
+            await browser.settle()
+            image, summary = await get_screenshot_with_summary(browser)
+            return f"Typed '{text}' into element {element_id}\n\n{summary}", image
+        except FIREFOX_NOTICES:
+            raise
+        except Exception as e:
+            logger.error(f"Type text failed: {e}")
+            raise RuntimeError(f"Type text failed: {e}") from None
+
+    async def _ff_press_key(firefox: FirefoxAttachment, key: str) -> tuple[str, Image]:
+        try:
+            logger.info(f"Pressing key in Firefox: {key}")
+            emulated = await firefox.press(key)
+            await browser.settle()
+            image, summary = await get_screenshot_with_summary(browser)
+            note = "" if emulated else f"\n\n{KEY_NOT_EMULATED.format(key=key)}"
+            return f"Pressed key '{key}'\n\n{summary}{note}", image
+        except FIREFOX_NOTICES:
+            raise
+        except Exception as e:
+            logger.error(f"Press key failed: {e}")
+            raise RuntimeError(f"Press key '{key}' failed: {e}") from None
 
     async def _click(element_id: int) -> tuple[str, Image]:
         try:
@@ -101,8 +202,7 @@ def register_interaction_tools(mcp: FastMCP) -> None:
             await browser.ensure_started()
             logger.info(f"Clicking at ({x}, {y})")
             page = browser.page
-            scale = browser.image_scale
-            scale = scale if isinstance(scale, (int, float)) and scale > 0 else 1.0
+            scale = _image_scale(browser.image_scale)
             async with track_pointer(page):
                 if button == "left" and click_count == 1:
                     await page.mouse.click(x / scale, y / scale)
@@ -121,7 +221,7 @@ def register_interaction_tools(mcp: FastMCP) -> None:
             raise RuntimeError(f"Click at ({x}, {y}) failed: {e}")
 
     @mcp.tool()
-    async def type_text(element_id: int, text: str) -> tuple[str, Image]:
+    async def type_text(element_id: int, text: str) -> str | tuple[str, Image]:
         """
         Type text into a text field by its ID number, replacing what it holds.
 
@@ -133,6 +233,8 @@ def register_interaction_tools(mcp: FastMCP) -> None:
             element_id: The number label shown on the element
             text: Text to type
         """
+        if (firefox := browser.firefox) is not None:
+            return await firefox_call(browser, _ff_type_text(firefox, element_id, text))
         try:
             await browser.ensure_started()
             try:
@@ -161,12 +263,7 @@ def register_interaction_tools(mcp: FastMCP) -> None:
                 await browser.page.keyboard.press("ControlOrMeta+a")
                 await browser.page.keyboard.type(text)
             else:
-                elem = browser.get_element_map().get(element_id, {})
-                raise ValueError(
-                    f"Element {element_id} ({elem.get('tag', 'element')}"
-                    f"[{elem.get('type', '')}]) is not a text field. Use click, "
-                    "check_checkbox, select_option, or upload_file for it instead."
-                )
+                raise _not_a_text_field(element_id, browser.get_element_map().get(element_id, {}))
 
             browser.log_action("fill", target, text=text)
             image, summary = await get_screenshot_with_summary(browser)
@@ -177,7 +274,7 @@ def register_interaction_tools(mcp: FastMCP) -> None:
             raise RuntimeError(f"Type text failed: {e}")
 
     @mcp.tool()
-    async def press_key(key: str) -> tuple[str, Image]:
+    async def press_key(key: str) -> str | tuple[str, Image]:
         """
         Press a keyboard key or key combination on the focused element.
 
@@ -186,6 +283,8 @@ def register_interaction_tools(mcp: FastMCP) -> None:
                  or a combination joined with "+" (e.g., "Control+A", "Shift+Tab",
                  "ControlOrMeta+C" for copy on any OS, "Control+Shift+T")
         """
+        if (firefox := browser.firefox) is not None:
+            return await firefox_call(browser, _ff_press_key(firefox, key))
         try:
             await browser.ensure_started()
             logger.info(f"Pressing key: {key}")
@@ -291,7 +390,7 @@ def register_interaction_tools(mcp: FastMCP) -> None:
         count: Literal[1, 2, 3] = 1,
         x: int | None = None,
         y: int | None = None,
-    ) -> tuple[str, Image]:
+    ) -> str | tuple[str, Image]:
         """
         Click an element by the number shown in the screenshot, or click at x,y.
 
@@ -310,16 +409,21 @@ def register_interaction_tools(mcp: FastMCP) -> None:
         if element_id is None:
             if x is None or y is None:
                 raise ValueError("click needs either element_id, or both x and y")
+            if (firefox := browser.firefox) is not None:
+                return await firefox_call(browser, _ff_click_at(firefox, x, y, button, count))
             return await _click_at(x, y, button, count)
         if x is not None or y is not None:
             raise ValueError("click needs either element_id, or both x and y")
-        if button == "left" and count == 1:
-            return await _click(element_id)
         verb = {
+            (1, "left"): "clicked",
             (1, "right"): "right-clicked",
             (1, "middle"): "middle-clicked",
             (2, "left"): "double-clicked",
         }.get((count, button), f"{button}-clicked x{count}")
+        if (firefox := browser.firefox) is not None:
+            return await firefox_call(browser, _ff_click(firefox, element_id, button, count, verb))
+        if button == "left" and count == 1:
+            return await _click(element_id)
         try:
             return await _click_variant(element_id, verb, button, count)
         except Exception as e:

@@ -591,7 +591,7 @@ async def test_http_transport_serves_tools(tmp_path: Path) -> None:
                 if proc.poll() is not None:
                     raise AssertionError(proc.stderr.read().decode() if proc.stderr else "")
                 await asyncio.sleep(0.5)
-        assert {"find", "act", "connect_to_chrome", "export_test"} <= names
+        assert {"find", "act", "connect", "export_test"} <= names
     finally:
         proc.terminate()
         proc.wait(timeout=30)

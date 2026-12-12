@@ -52,7 +52,7 @@ types (`input[checkbox]`). It lists the first 30 elements; higher IDs still work
 | Wait for slow content | `wait_for(text=...)`, or `wait_for_response(url_pattern)` right after the action that fires the request |
 | Read a table, links, or repeated cards | `extract(kind="table")`, `extract(kind="links")`, `extract(schema=...)` |
 | Read prose | `get_page_content()` (Markdown), or `get_page_content(format="text", element_id=id)` for one element |
-| Use sites the user is already signed in to | `connect_to_chrome()` (see recipe below) |
+| Use sites the user is already signed in to | `connect()` for Chrome, `connect(browser="firefox")` for Firefox (see recipe below) |
 | A second user, or a clean signed-out state | `session("create", name)`, then `session("switch", "default")` to come back |
 | A faithful phone (pixel ratio, mobile layout) | `session("create", name, device="iPhone 13")` |
 | A quick size, user agent, or touch check | `emulate(device="Pixel 7")`; dark mode: `emulate(color_scheme="dark")` |
@@ -115,8 +115,8 @@ one), and to sign in there once:
 google-chrome --remote-debugging-port=9222 --user-data-dir="$HOME/.chrome-agent"
 ```
 
-Then `connect_to_chrome()`. You get a tab of your own; leave the user's other
-tabs as they are unless asked. `connect_to_chrome(disconnect=True)` detaches
+Then `connect()`. You get a tab of your own; leave the user's other
+tabs as they are unless asked. `connect(disconnect=True)` detaches
 without closing anything.
 
 **Debug a broken page.** `get_console_logs(clear=True)` first, so what follows

@@ -12,14 +12,18 @@ from playwright.async_api import Error as PlaywrightError
 from browsercontrol.browser import browser
 from browsercontrol.config import RESPONSE_MODES, config
 from browsercontrol.elements import ElementError, strip_marks
+from browsercontrol.firefox.attachment import FirefoxAttachment
+from browsercontrol.firefox.messages import ARIA_UNAVAILABLE, FULL_PAGE_UNAVAILABLE
 from browsercontrol.pointer import HIDE_POINTER_STYLE
 from browsercontrol.session import _unique_path
+from browsercontrol.tools._firefox_mode import FIREFOX_NOTICES, firefox_call
 from browsercontrol.tools._summary import get_screenshot_with_summary
 
 logger = logging.getLogger(__name__)
 
 MAX_TEXT_CHARS = 10_000
 MAX_TREE_CHARS = 20_000
+MAX_MARKDOWN_CHARS = 30_000
 
 # Form fields report their value; everything else its rendered text.
 READ_TEXT_JS = """
@@ -79,6 +83,22 @@ def _format_js_value(value: Any) -> str:
     return str(value)
 
 
+def _markdown(html: str) -> str:
+    """The page's HTML as markdown, without SoM tags, cut at MAX_MARKDOWN_CHARS."""
+    from markdownify import markdownify
+
+    markdown = markdownify(strip_marks(html), heading_style="ATX", strip=["script", "style"])
+    if len(markdown) > MAX_MARKDOWN_CHARS:
+        markdown = markdown[:MAX_MARKDOWN_CHARS] + "\n\n... [content truncated]"
+    return markdown
+
+
+def _element_text(element_id: int, text: str) -> str:
+    if len(text) > MAX_TEXT_CHARS:
+        text = text[:MAX_TEXT_CHARS] + "\n... [text truncated]"
+    return f"Element {element_id} text: {text}"
+
+
 def register_content_tools(mcp: FastMCP) -> None:
     """Register content extraction tools with the MCP server."""
 
@@ -86,14 +106,7 @@ def register_content_tools(mcp: FastMCP) -> None:
         """Get the page content as markdown text."""
         try:
             await browser.ensure_started()
-            from markdownify import markdownify
-
-            html = strip_marks(await browser.page.content())
-            markdown = markdownify(html, heading_style="ATX", strip=["script", "style"])
-
-            if len(markdown) > 30000:
-                markdown = markdown[:30000] + "\n\n... [content truncated]"
-
+            markdown = _markdown(await browser.page.content())
             image, summary = await get_screenshot_with_summary(browser)
             return f"{markdown}\n\n---\n{summary}", image
 
@@ -118,10 +131,7 @@ def register_content_tools(mcp: FastMCP) -> None:
             except ElementError as e:
                 return f"Error: {e}"
 
-            text = await locator.evaluate(READ_TEXT_JS)
-            if len(text) > MAX_TEXT_CHARS:
-                text = text[:MAX_TEXT_CHARS] + "\n... [text truncated]"
-            return f"Element {element_id} text: {text}"
+            return _element_text(element_id, await locator.evaluate(READ_TEXT_JS))
 
         except Exception as e:
             logger.error(f"Get text failed: {e}")
@@ -178,6 +188,46 @@ def register_content_tools(mcp: FastMCP) -> None:
             logger.error(f"Get page info failed: {e}")
             raise RuntimeError(f"Get page info failed: {e}")
 
+    async def _ff_page_content(
+        firefox: FirefoxAttachment, format: str, element_id: int | None
+    ) -> str | tuple[str, Image]:
+        try:
+            if format == "text":
+                if element_id is None:
+                    return 'Error: get_page_content(format="text") needs element_id.'
+                try:
+                    ref = await browser.resolve_ref(element_id)
+                    return _element_text(element_id, await firefox.read_text(ref))
+                except ElementError as e:
+                    return f"Error: {e}"
+            if format == "aria":
+                return ARIA_UNAVAILABLE
+            html, title, url = await firefox.page_html()
+            if format == "info":
+                return f"Title: {title}\nURL: {url}"
+            image, summary = await get_screenshot_with_summary(browser)
+            return f"{_markdown(html)}\n\n---\n{summary}", image
+        except FIREFOX_NOTICES:
+            raise
+        except Exception as e:
+            logger.error(f"Get page content failed: {e}")
+            raise RuntimeError(f"Get page content failed: {e}") from None
+
+    async def _ff_screenshot(annotate: bool, full_page: bool) -> str | tuple[str, Image]:
+        if full_page:
+            return FULL_PAGE_UNAVAILABLE
+        try:
+            if annotate:
+                image, summary = await get_screenshot_with_summary(browser, force_image=True)
+                return f"Screenshot captured (annotated)\n\n{summary}", image
+            data = browser.encode_screenshot(await browser.tab.capture())
+            return "Screenshot captured (clean)", Image(data=data, format=config.image_format)
+        except FIREFOX_NOTICES:
+            raise
+        except Exception as e:
+            logger.error(f"Screenshot failed: {e}")
+            raise RuntimeError(f"Screenshot failed: {e}") from None
+
     @mcp.tool()
     async def get_page_content(
         format: Literal["markdown", "text", "aria", "info"] = "markdown",
@@ -201,6 +251,8 @@ def register_content_tools(mcp: FastMCP) -> None:
             element_id: The element to read, for "text" (required) and "aria"
             depth: For "aria": maximum nesting depth to include; omit for the full tree
         """
+        if (firefox := browser.firefox) is not None:
+            return await firefox_call(browser, _ff_page_content(firefox, format, element_id))
         if format == "text":
             if element_id is None:
                 return 'Error: get_page_content(format="text") needs element_id.'
@@ -241,7 +293,7 @@ def register_content_tools(mcp: FastMCP) -> None:
             raise RuntimeError(f"Run JavaScript failed: {e}")
 
     @mcp.tool()
-    async def screenshot(annotate: bool = True, full_page: bool = False) -> tuple[str, Image]:
+    async def screenshot(annotate: bool = True, full_page: bool = False) -> str | tuple[str, Image]:
         """
         Take a screenshot of the page.
 
@@ -249,6 +301,8 @@ def register_content_tools(mcp: FastMCP) -> None:
             annotate: If True, overlay numbered element markers (default). If False, clean screenshot.
             full_page: If True, capture the full scrollable page.
         """
+        if browser.firefox is not None:
+            return await firefox_call(browser, _ff_screenshot(annotate, full_page))
         try:
             await browser.ensure_started()
 

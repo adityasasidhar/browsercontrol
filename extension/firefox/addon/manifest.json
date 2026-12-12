@@ -1,0 +1,40 @@
+{
+  "manifest_version": 3,
+  "name": "BrowserControl",
+  "version": "0.6.0",
+  "description": "Lets an AI agent using the BrowserControl MCP server see and act in the Firefox tabs you share with it.",
+  "homepage_url": "https://github.com/adityasasidhar/browsercontrol",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "browsercontrol@adityasasidhar.github.io",
+      "strict_min_version": "140.0",
+      "data_collection_permissions": {
+        "required": ["websiteContent", "browsingActivity"]
+      }
+    }
+  },
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "96": "icons/icon-96.png",
+    "128": "icons/icon-128.png"
+  },
+  "permissions": ["scripting", "tabs", "storage", "webRequest", "webNavigation"],
+  "host_permissions": ["<all_urls>"],
+  "action": {
+    "default_title": "BrowserControl",
+    "default_popup": "popup/popup.html",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png"
+    }
+  },
+  "background": {
+    "scripts": ["background.js"],
+    "type": "module"
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self';"
+  }
+}

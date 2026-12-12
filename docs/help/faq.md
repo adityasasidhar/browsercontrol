@@ -19,11 +19,15 @@ Any model your client supports can use the text element list, but BrowserControl
 
 ## Can it use Firefox or Safari?
 
-No, it drives Chromium or Chrome. It can [emulate phones and tablets](/recipes/responsive) in Chromium, but it can't run Firefox's or Safari's engines.
+Firefox, yes, two ways. BrowserControl can launch its own Firefox (set [`BROWSER_ENGINE=firefox`](/reference/configuration#browser_engine)), or work in the Firefox you already use through its extension: see [Use your own Firefox](/recipes/your-firefox). Safari, no. It can [emulate phones and tablets](/recipes/responsive) in Chromium, but not Safari's engine.
+
+## Why does a site ignore the agent's clicks in my Firefox?
+
+Firefox gives extensions no way to send real mouse and keyboard input, so in [your own Firefox](/recipes/your-firefox) BrowserControl simulates it with page events. A page can tell those apart from yours, and a few ignore them on purpose: payment fields, some sign-in forms, rich text editors, and games. When an action changes nothing, the result says so. Do that step yourself in the shared tab, or use BrowserControl's own browser, which sends real input.
 
 ## Can it see my everyday Chrome tabs?
 
-Only if you start Chrome with remote debugging and attach with `connect_to_chrome`. Even then it opens its own tab and doesn't touch yours unless asked. By default it uses a separate browser with its own profile.
+Only if you start Chrome with remote debugging and attach with `connect`. Even then it opens its own tab and doesn't touch yours unless asked. By default it uses a separate browser with its own profile. In Firefox, it sees only the tabs you share through its extension.
 
 ## Why do numbers change after every action?
 

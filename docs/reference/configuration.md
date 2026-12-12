@@ -21,6 +21,7 @@ BrowserControl reads its settings from environment variables once, at startup. C
 | [`BROWSER_EXECUTABLE_PATH`](#browser_executable_path) | — | A specific binary for the selected engine. |
 | [`BROWSER_EXTENSION_PATH`](#browser_extension_path) | — | An unpacked extension to load. |
 | [`BROWSER_CDP_URL`](#browser_cdp_url) | — | Attach to a running Chrome instead of launching one. |
+| [`BROWSER_FIREFOX_PORT`](#browser_firefox_port) | `9233` | Local port the Firefox extension connects to. |
 | [`BROWSER_RECORDINGS_DIR`](#paths) | beside the profile | Traces and HAR files. |
 | [`BROWSER_SNAPSHOTS_DIR`](#paths) | beside the profile | Snapshots. |
 | [`BROWSER_DOWNLOADS_DIR`](#paths) | beside the profile | Downloads. |
@@ -108,7 +109,7 @@ The starting viewport, `1280` × `720` by default. Agents can change it while ru
 
 ### `BROWSER_TIMEOUT` {#browser_timeout}
 
-How long a navigation may take before it fails, in milliseconds. Default `30000`.
+How long a navigation may take before it fails, in milliseconds. Default `30000`. While attached to [your own Firefox](/recipes/your-firefox), it is also how long BrowserControl waits for the extension to answer, for example while a dialog blocks the tab.
 
 ### `BROWSER_SETTLE_TIMEOUT` {#browser_settle_timeout}
 
@@ -140,6 +141,14 @@ Attach to a Chrome already running with remote debugging, so the agent uses that
 
 ```bash
 BROWSER_CDP_URL=http://localhost:9222 browsercontrol
+```
+
+### `BROWSER_FIREFOX_PORT` {#browser_firefox_port}
+
+The port on `127.0.0.1` where BrowserControl waits for its Firefox extension after [`connect(browser="firefox")`](/reference/sessions#connect). Change it when another program uses 9233, or to run two BrowserControl servers attached to two Firefox profiles, and set the same number under **Settings → Port** in the extension's popup. See [Use your own Firefox](/recipes/your-firefox).
+
+```bash
+BROWSER_FIREFOX_PORT=9300 browsercontrol
 ```
 
 ## Results and tokens
@@ -240,7 +249,7 @@ BROWSER_ALLOWED_DOMAINS=example.com,localhost browsercontrol
 By default `javascript:`, `file:`, `data:`, and `chrome:` URLs (plus every `chrome-*:` and `moz-*:` scheme such as `chrome-extension:` and `moz-extension:`, Firefox's `jar:` (which reads files inside a local archive), `resource:`, `page-icon:`, `cached-favicon:`, `devtools:`, `view-source:`, `blob:`, `filesystem:`, and `about:` pages other than `about:blank`) are refused, whatever the allowlist. Set `true` to allow them. With `BROWSER_ALLOWED_DOMAINS` set, they are still refused unless they name an allowed host.
 
 ::: warning A guardrail, not a sandbox
-The policy checks the URLs the agent passes to navigation tools. It does not stop links the agent clicks, redirects a page performs, or JavaScript the agent runs from navigating elsewhere. `connect_to_chrome` takes a debugging address, not a page URL, and is not covered.
+The policy checks the URLs the agent passes to navigation tools. It does not stop links the agent clicks, redirects a page performs, or JavaScript the agent runs from navigating elsewhere. `connect` takes a debugging address, not a page URL, and is not covered.
 :::
 
 ### `BROWSER_ISOLATE_CLIENTS` {#browser_isolate_clients}

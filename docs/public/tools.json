@@ -9,7 +9,7 @@
       "page": "navigation",
       "url": "/reference/navigation#find",
       "signature": "find(query: str, role: str | None = None, nth: int = 1)",
-      "returns": "text + screenshot",
+      "returns": "text, or text + screenshot",
       "summary": "Search the whole page, including content scrolled out of view, and scroll to a match.",
       "details": "Matches visible text, form labels, ARIA labels, placeholders, titles, alt text, and non-password field values. Exact matches appear before partial matches. With role (e.g. \"button\", \"link\", \"textbox\", \"heading\", \"checkbox\"), query may be empty to list elements of that role. Lists up to 15 of the first 50 matches, including the chosen match, with IDs where available.",
       "params": [
@@ -42,7 +42,7 @@
       "page": "navigation",
       "url": "/reference/navigation#navigate",
       "signature": "navigate(url: str)",
-      "returns": "text + screenshot",
+      "returns": "text, or text + screenshot",
       "summary": "Open a URL, or move through history. Returns the annotated screenshot.",
       "details": "",
       "params": [
@@ -61,7 +61,7 @@
       "page": "navigation",
       "url": "/reference/navigation#scroll",
       "signature": "scroll(direction: Literal['up', 'down', 'left', 'right'] = 'down', amount: str = 'medium', element_id: int | None = None)",
-      "returns": "text + screenshot",
+      "returns": "text, or text + screenshot",
       "summary": "Scroll the page, or bring one element into view.",
       "details": "",
       "params": [
@@ -120,7 +120,7 @@
       "page": "interaction",
       "url": "/reference/interaction#click",
       "signature": "click(element_id: int | None = None, button: Literal['left', 'right', 'middle'] = 'left', count: Literal[1, 2, 3] = 1, x: int | None = None, y: int | None = None)",
-      "returns": "text + screenshot",
+      "returns": "text, or text + screenshot",
       "summary": "Click an element by the number shown in the screenshot, or click at x,y.",
       "details": "Use button=\"right\" for a context menu and count=2 to double-click. Pass x and y instead of element_id only when nothing usable is numbered (canvas, maps): they are measured on the latest viewport screenshot (not a full-page one), and mapped back to the page if screenshots are downscaled.",
       "params": [
@@ -212,7 +212,7 @@
       "page": "interaction",
       "url": "/reference/interaction#press_key",
       "signature": "press_key(key: str)",
-      "returns": "text + screenshot",
+      "returns": "text, or text + screenshot",
       "summary": "Press a keyboard key or key combination on the focused element.",
       "details": "",
       "params": [
@@ -231,7 +231,7 @@
       "page": "interaction",
       "url": "/reference/interaction#type_text",
       "signature": "type_text(element_id: int, text: str)",
-      "returns": "text + screenshot",
+      "returns": "text, or text + screenshot",
       "summary": "Type text into a text field by its ID number, replacing what it holds.",
       "details": "Works on text inputs, textareas, contenteditable regions, and widgets with role=textbox/searchbox/combobox. Checkboxes, buttons, dropdowns and file inputs are refused; use check_checkbox, click, select_option or upload_file.",
       "params": [
@@ -395,7 +395,7 @@
       "page": "forms",
       "url": "/reference/forms#check_checkbox",
       "signature": "check_checkbox(element_id: int, check: bool = True)",
-      "returns": "text + screenshot",
+      "returns": "text, or text + screenshot",
       "summary": "Check or uncheck a checkbox (or select a radio button) by element ID.",
       "details": "Idempotent: it sets the state rather than toggling. Works on inputs hidden under a styled replacement, but refuses one covered by a dialog or banner.",
       "params": [
@@ -421,7 +421,7 @@
       "page": "forms",
       "url": "/reference/forms#select_option",
       "signature": "select_option(element_id: int, option: str)",
-      "returns": "text + screenshot",
+      "returns": "text, or text + screenshot",
       "summary": "Select an option from a dropdown by element ID.",
       "details": "",
       "params": [
@@ -558,7 +558,7 @@
       "page": "content",
       "url": "/reference/content#screenshot",
       "signature": "screenshot(annotate: bool = True, full_page: bool = False)",
-      "returns": "text + screenshot",
+      "returns": "text, or text + screenshot",
       "summary": "Take a screenshot of the page.",
       "details": "",
       "params": [
@@ -692,28 +692,35 @@
       ]
     },
     {
-      "name": "connect_to_chrome",
+      "name": "connect",
       "category": "Sessions",
       "page": "sessions",
-      "url": "/reference/sessions#connect_to_chrome",
-      "signature": "connect_to_chrome(cdp_url: str = 'http://localhost:9222', disconnect: bool = False)",
-      "returns": "text + screenshot",
-      "summary": "Attach to your own running Chrome so the agent uses its logged-in sessions.",
-      "details": "Requires BrowserControl to run with the Chromium engine. The agent works in a new tab of that Chrome; tabs() reaches the others. Disconnecting never closes your Chrome. Isolated sessions created afterwards open as incognito-like contexts in it.",
+      "url": "/reference/sessions#connect",
+      "signature": "connect(browser: Literal['chrome', 'firefox'] = 'chrome', cdp_url: str = 'http://localhost:9222', disconnect: bool = False)",
+      "returns": "text, or text + screenshot",
+      "summary": "Attach to the user's own browser, so the agent works with their logged-in sessions.",
+      "details": "browser=\"chrome\": attach to a Chrome started with remote debugging (needs the Chromium engine). The agent works in a new tab; tabs() reaches the others. browser=\"firefox\": attach to the user's Firefox through the BrowserControl extension. The first time, the result shows a pairing code for the user to type into the extension. The agent then works in the tab the user shares; only navigate, scroll, find, click, type_text, press_key, select_option, check_checkbox, get_page_content, screenshot, tabs and set_response_mode work there, and clicks and typing are simulated, so some sites ignore them. Disconnecting never closes the user's browser.",
       "params": [
+        {
+          "name": "browser",
+          "type": "Literal['chrome', 'firefox']",
+          "required": false,
+          "default": "chrome",
+          "description": "\"chrome\" (over CDP) or \"firefox\" (through the extension)"
+        },
         {
           "name": "cdp_url",
           "type": "str",
           "required": false,
           "default": "http://localhost:9222",
-          "description": "Chrome's remote debugging endpoint (default http://localhost:9222)"
+          "description": "Chrome's remote debugging endpoint (default http://localhost:9222);\nonly for browser=\"chrome\""
         },
         {
           "name": "disconnect",
           "type": "bool",
           "required": false,
           "default": false,
-          "description": "Detach from the attached Chrome (leaving it open) and go back\nto the managed browser instead"
+          "description": "Detach from whichever browser is attached (leaving it open) and\ngo back to BrowserControl's own browser"
         }
       ]
     },
