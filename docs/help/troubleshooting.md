@@ -8,6 +8,7 @@ description: Fixes for BrowserControl problems with connecting, launching Chromi
 | Symptom | Go to |
 | --- | --- |
 | The client doesn't list BrowserControl's tools | [The client can't find BrowserControl](#the-client-cant-find-browsercontrol) |
+| "Connection timed out" when the client starts | [Connecting times out](#connecting-times-out) |
 | Chromium fails to start | [Chromium won't launch](#chromium-won-t-launch) |
 | "Element 7 is stale" or "not found" | [Element numbers stop working](#element-numbers-stop-working) |
 | A visible button has no number | [Something on screen has no number](#something-on-screen-has-no-number) |
@@ -24,6 +25,24 @@ description: Fixes for BrowserControl problems with connecting, launching Chromi
 2. **Check the command exists.** Desktop apps often have a shorter `PATH` than your terminal. Run `which uvx` (or `which browsercontrol`) and put that full path in the config.
 3. **Check the JSON.** A trailing comma or a missing brace makes most clients skip the whole file.
 4. **Reload.** Most clients read MCP config only at startup.
+
+### Connecting times out {#connecting-times-out}
+
+Clients give an MCP server a fixed time to start (30 seconds in Claude Code). BrowserControl
+answers as soon as it is running and starts the browser on the first tool call, so what
+usually runs out the clock is `uvx` installing packages first: on the first run, after a
+BrowserControl update, or when a dependency such as Playwright has a new release. The
+client's MCP log then shows `Downloading playwright` before the timeout.
+
+Run the same command once in a terminal so the packages are cached, then reconnect (in
+Claude Code, `/mcp`):
+
+```bash
+uvx browsercontrol --help
+```
+
+On a slow connection, raise the client's limit instead. In Claude Code, start it with
+`MCP_TIMEOUT=60000 claude` (milliseconds).
 
 ### The profile is already in use
 

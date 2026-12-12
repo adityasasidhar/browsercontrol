@@ -145,7 +145,8 @@ by the iframe border for elements inside cross-origin frames.
   `session.emulation` and re-applied to new tabs.
 
 **`server.py` — composition root.** Creates the `FastMCP` instance, attaches a
-`lifespan` context manager that starts/stops the browser, adds
+`lifespan` context manager that only stops the browser (it starts on the first
+tool call, so the MCP handshake never waits on a launch or download), adds
 `SessionBindingMiddleware`, calls each `register_*_tools(mcp)`, and registers the
 `browser://` resources (`resources.py`; they read the caller's session and never
 start the browser). `__main__.py` picks the transport (`--transport`/
@@ -168,8 +169,8 @@ Conventions every tool follows:
 
 - Signature returns `tuple[str, Image]`: a human-readable status string plus the
   annotated screenshot.
-- Starts with `await browser.ensure_started()` (lazily boots the browser if the
-  lifespan hasn't, e.g. in some test paths).
+- Starts with `await browser.ensure_started()`, which boots the browser on first
+  use (one launch at a time, under `_start_lock`).
 - Data-only tools (extraction, network details, listings) return `str` with no
   screenshot.
 - **One tool per family, chosen by arguments.** Related operations share one tool

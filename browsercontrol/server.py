@@ -39,14 +39,15 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastMCP) -> AsyncGenerator[None, None]:
-    """Manage browser lifecycle with the MCP server."""
-    logger.info("Starting Browser Control MCP server")
+    """Stop the browser when the server stops.
+
+    The browser is not started here: the server must answer the MCP handshake within
+    the client's connect timeout (30 s in Claude Code), and a launch can mean
+    downloading a browser. Each tool starts it on first use (``ensure_started``).
+    """
+    logger.info("Starting Browser Control MCP server; the browser starts on the first tool call")
     try:
-        await browser.start()
         yield
-    except Exception as e:
-        logger.error(f"Failed to start browser: {e}")
-        raise
     finally:
         logger.info("Shutting down Browser Control MCP server")
         await browser.stop()

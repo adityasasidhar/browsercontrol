@@ -23,6 +23,14 @@ All notable changes to this project are documented here. The format follows
   `connect_to_chrome(cdp_url)` becomes `connect(cdp_url=…)` and
   `connect_to_chrome(disconnect=True)` becomes `connect(disconnect=True)`.
 
+### Fixed
+
+- The server no longer starts the browser before answering the MCP handshake, so a slow
+  launch (a Chromium download after a Playwright upgrade, or a profile another server holds)
+  no longer makes clients time out while connecting (Claude Code allows 30 s) and leave
+  BrowserControl unavailable for the session. The browser starts on the first tool call,
+  and parallel first calls share one launch.
+
 ## [0.6.0] - 2026-12-11
 
 ### Added

@@ -100,6 +100,8 @@ class BrowserManager(FirefoxMode):
         self._bindings: dict[str, str] = {}
         # One new client's session at a time, so a client calling twice at once gets one session.
         self._client_session_lock = asyncio.Lock()
+        # One launch at a time, so parallel first tool calls don't both open the profile.
+        self._start_lock = asyncio.Lock()
         # Session names claimed by a create_session that has not finished opening its context.
         self._pending_names: set[str] = set()
         self._tasks: set[asyncio.Task[Any]] = set()
@@ -490,10 +492,13 @@ class BrowserManager(FirefoxMode):
         self._som.clear()
 
     async def ensure_started(self) -> None:
-        """Ensure browser is started, restart if needed. Attached to Firefox, there is none."""
-        if not self.is_started and self.firefox is None:
-            logger.info("Browser not started, starting now")
-            await self.start()
+        """Start the browser on first use or after it stopped; none while attached to Firefox."""
+        if self.is_started or self.firefox is not None:
+            return
+        async with self._start_lock:
+            if not self.is_started and self.firefox is None:  # a parallel call may have started it
+                logger.info("Browser not started, starting now")
+                await self.start()
 
     async def connect_over_cdp(self, cdp_url: str | None) -> None:
         """Restart attached to the Chrome at ``cdp_url``, or launch our own when None."""
