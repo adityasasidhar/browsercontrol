@@ -126,6 +126,10 @@ class TestBumpManifests:
         for name in wr.MANIFESTS:
             assert not stale.search((tmp_path / name).read_text(encoding="utf-8")), name
 
+    def test_the_firefox_extension_manifest_is_bumped(self) -> None:
+        # tests/test_version.py checks it against pyproject.toml, so every release bumps it.
+        assert "extension/firefox/addon/manifest.json" in wr.MANIFESTS
+
     def test_a_manifest_without_the_old_version_fails(self, tmp_path: Path) -> None:
         for name in wr.MANIFESTS:
             target = tmp_path / name
