@@ -71,6 +71,26 @@ FIREFOX_PAGE = """<!doctype html><html><body style="margin:0;font:16px sans-seri
 </script>
 </body></html>"""
 
+# A form whose default button carries a value, a read-only field, and a text box
+# widget that can't take focus next to a real field.
+FORMS_PAGE = """<!doctype html><html><body style="margin:0;font:16px sans-serif">
+<div id="log">ready</div>
+<form id="f">
+  <input id="q" placeholder="query field">
+  <button name="intent" value="save">Save</button>
+</form>
+<input id="ro" readonly value="fixed" placeholder="readonly field">
+<input id="other" placeholder="other field">
+<div id="fake" role="textbox" style="width:200px;border:1px solid #999">fake box</div>
+<script>
+  document.getElementById('f').addEventListener('submit', e => {
+    e.preventDefault();
+    document.getElementById('log').textContent =
+      'submitter:' + (e.submitter ? e.submitter.value : 'none');
+  });
+</script>
+</body></html>"""
+
 
 @pytest.fixture(scope="module")
 def site() -> Iterator[str]:
@@ -97,6 +117,7 @@ def site() -> Iterator[str]:
             "/stable": STABLE_PAGE,
             "/other": OTHER_PAGE,
             "/firefox": FIREFOX_PAGE,
+            "/forms": FORMS_PAGE,
         }
     )
     thread = threading.Thread(target=httpd.serve_forever, daemon=True)
@@ -257,6 +278,39 @@ async def test_select_and_checkbox(ff: Attached) -> None:
     assert not is_error, text
     assert await wd(ff.firefox.execute, "return document.getElementById('agree').checked")
     assert await wd(ff.firefox.text, "#log") == "agree:true"
+
+
+async def test_enter_submits_through_the_default_button(ff: Attached) -> None:
+    await open_page(ff, "/forms")
+    text, _, is_error = await call(
+        ff, "type_text", element_id=element_id(ff, "query field"), text="cats"
+    )
+    assert not is_error, text
+    text, _, is_error = await call(ff, "press_key", key="Enter")
+    assert not is_error, text
+    assert await wd(ff.firefox.text, "#log") == "submitter:save"
+
+
+async def test_readonly_field_is_not_typed_into(ff: Attached) -> None:
+    await open_page(ff, "/forms")
+    text, _, is_error = await call(
+        ff, "type_text", element_id=element_id(ff, "readonly field"), text="changed"
+    )
+    assert is_error and "read-only" in text, text
+    assert await wd(ff.firefox.execute, "return document.getElementById('ro').value") == "fixed"
+
+
+async def test_typing_never_lands_in_another_field(ff: Attached) -> None:
+    await open_page(ff, "/forms")
+    text, _, is_error = await call(
+        ff, "type_text", element_id=element_id(ff, "other field"), text="keep"
+    )
+    assert not is_error, text
+    text, _, is_error = await call(
+        ff, "type_text", element_id=element_id(ff, "fake box"), text="lost"
+    )
+    assert is_error and "did not focus a text field" in text, text
+    assert await wd(ff.firefox.execute, "return document.getElementById('other').value") == "keep"
 
 
 async def test_cross_origin_iframe_click(ff: Attached) -> None:

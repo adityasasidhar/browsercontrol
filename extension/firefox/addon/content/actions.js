@@ -110,23 +110,68 @@
     if (found.length === 0) fail("stale", "it is no longer on the page");
     if (found.length > 1) fail("stale", "the page copied it, so the ID is ambiguous");
     const el = found[0];
-    const live = bc().locate(el);
-    if (live.rect[2] < 1 || live.rect[3] < 1) fail("stale", "it is no longer visible");
-    if (target.fp !== null && target.fp !== undefined && live.fp !== target.fp) {
-      fail("stale", "its content changed");
-    }
-    if (moved(target.local, live.rect)) {
+    // Present, visible and unchanged: checked again after every wait below, so an
+    // element removed or replaced while it moves is not mistaken for an animation.
+    const check = () => {
+      if (!el.isConnected) fail("stale", "it is no longer on the page");
+      const live = bc().locate(el);
+      if (live.rect[2] < 1 || live.rect[3] < 1) fail("stale", "it is no longer visible");
+      if (target.fp !== null && target.fp !== undefined && live.fp !== target.fp) {
+        fail("stale", "its content changed");
+      }
+      return live.rect;
+    };
+    let last = check();
+    if (moved(target.local, last)) {
       // Still in motion is an animation, not a layout change: act on it.
-      let last = live.rect;
       for (const delay of [bc().settleDelayMs, bc().confirmDelayMs]) {
         await sleep(delay);
-        const again = bc().locate(el).rect;
+        const again = check();
         if (moved(last, again) || !moved(target.local, again)) return el;
         last = again;
       }
       fail("stale", "it moved");
     }
     return el;
+  }
+
+  const isReadOnly = (el) => el?.readOnly === true || el?.getAttribute?.("aria-readonly") === "true";
+
+  // `node` is `el` or inside it, across shadow roots.
+  function within(el, node) {
+    for (let n = node; n; n = n.parentNode ?? n.host) if (n === el) return true;
+    return false;
+  }
+
+  // The editor a text widget's click focused belongs to it: inside it, named by its
+  // aria-controls or aria-owns, or newly focused by the click.
+  function belongsTo(el, editor, before) {
+    if (!editor) return false;
+    if (within(el, editor) || editor !== before) return true;
+    const ids = `${el.getAttribute("aria-controls") ?? ""} ${el.getAttribute("aria-owns") ?? ""}`.split(/\s+/);
+    return Boolean(editor.id) && ids.includes(editor.id);
+  }
+
+  // Implicit submission (HTML): Enter clicks the form's default button, the first
+  // submit button in tree order, and does nothing when that button is disabled.
+  // Without one, the form submits unless it has several fields that block it.
+  const BLOCKS_IMPLICIT_SUBMIT = [
+    "text", "search", "url", "tel", "email", "password", "date", "month", "week", "time",
+    "datetime-local", "number",
+  ];
+  function submitImplicitly(form) {
+    const fields = [...form.elements];
+    const button = fields.find((f) =>
+      (f.tagName === "BUTTON" && f.type === "submit") ||
+      (f.tagName === "INPUT" && ["submit", "image"].includes(f.type)));
+    if (button) {
+      if (!isDisabled(button)) button.click();
+      return;
+    }
+    const blocking = fields.filter((f) => f.tagName === "INPUT" && BLOCKS_IMPLICIT_SUBMIT.includes(f.type));
+    if (blocking.length > 1) return;
+    if (typeof form.requestSubmit === "function") form.requestSubmit();
+    else form.submit();
   }
 
   const isDisabled = (el) =>
@@ -367,12 +412,9 @@
 
   function runKeyAction(action, el) {
     switch (action) {
-      case "submit": {
-        const form = el.form;
-        if (typeof form.requestSubmit === "function") form.requestSubmit();
-        else form.submit();
+      case "submit":
+        submitImplicitly(el.form);
         break;
-      }
       case "activate":
         el.click();
         break;
@@ -455,17 +497,24 @@
       if (isDisabled(el)) fail("disabled", "the element is disabled");
       const kind = bc().editKind(el);
       if (kind === "none") return { kind, mutations: 0 };
+      const readOnly = () => fail("failed", "The element is read-only, so nothing was typed.");
+      if (kind === "fill" && isReadOnly(el)) readOnly();
       const { mutations } = await tracked(() => {
         if (kind === "fill") {
           setText(el, text);
           return;
         }
         // A widget that only declares a text role: focus it by clicking, then type.
+        // Simulated clicks move no focus by themselves, so a field focused before
+        // the click doesn't count unless it belongs to the widget.
+        const before = deepActiveElement(el.ownerDocument);
         clickElement(el, "left", 1);
-        if (!bc().focusIsEditable(el)) {
+        const editor = deepActiveElement(el.ownerDocument);
+        if (!bc().focusIsEditable(el) || !belongsTo(el, editor, before)) {
           fail("failed", "Clicking the element did not focus a text field, so nothing was typed.");
         }
-        setText(deepActiveElement(el.ownerDocument), text);
+        if (isReadOnly(editor)) readOnly();
+        setText(editor, text);
       });
       return { kind, mutations };
     },
