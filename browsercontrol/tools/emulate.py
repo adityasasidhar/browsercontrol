@@ -157,7 +157,8 @@ def register_emulation_tools(mcp: FastMCP) -> None:
                 await emulation.apply_device(page, None)
                 await emulation.apply_timezone(page, None)
                 await emulation.apply_network(page, None)
-            await page.emulate_media(color_scheme=None)
+            # "null" removes the override; None would leave the color scheme as it is.
+            await page.emulate_media(color_scheme="null")
 
         await _each_tab(apply)
         await browser.page.reload()
