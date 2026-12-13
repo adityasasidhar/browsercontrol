@@ -57,6 +57,14 @@ FORM_PAGE = """<!doctype html><html><body style="margin:0;font:16px sans-serif">
 <div id="src" tabindex="0" draggable="true" style="width:80px;height:30px;background:#9cf">drag me</div>
 <div id="dst" tabindex="0" style="width:120px;height:40px;background:#fc9">drop here</div>
 <button id="hov" style="margin-top:40px">Hover me</button>
+<button id="where">Where am I</button>
+<button id="narrow">Narrow only</button>
+<button id="dark">Dark only</button>
+<style>
+  #narrow, #dark { display: none; }
+  @media (max-width: 600px) { #narrow { display: inline-block; } }
+  @media (prefers-color-scheme: dark) { #dark { display: inline-block; } }
+</style>
 <script>
   const $ = id => document.getElementById(id);
   const add = s => { const log = $('log'); log.textContent += (log.textContent ? ', ' : '') + s; };
@@ -76,6 +84,10 @@ FORM_PAGE = """<!doctype html><html><body style="margin:0;font:16px sans-serif">
   $('dst').addEventListener('dragover', e => e.preventDefault());
   $('dst').addEventListener('drop', e => { e.preventDefault(); add('dropped'); });
   $('hov').onmouseenter = () => add('hovered');
+  $('where').onclick = () => navigator.geolocation.getCurrentPosition(
+    p => add('lat ' + p.coords.latitude), () => add('no location'));
+  $('narrow').onclick = () => add('narrow');
+  $('dark').onclick = () => add('dark');
 </script>
 </body></html>"""
 
@@ -125,7 +137,7 @@ async def replay(path: Path, test_name: str, engine: str, tmp_path: Path) -> str
         "            b = pw.chromium.launch(channel='chromium')\n"
         "        except Exception:\n"
         "            b = pw.chromium.launch(channel='chrome')\n"
-        "    page = b.new_page()\n"
+        "    page = b.new_context().new_page()\n"
         "    getattr(mod, sys.argv[3])(page)\n"
         "    print('LOG=' + page.locator('#log').inner_text())\n"
         "    b.close()\n"
@@ -228,3 +240,68 @@ async def test_every_step_kind_replays_in_playwright(
 
     # A fresh browser against the same server reproduces the same event sequence.
     assert f"LOG={agent_log}\n" in await replay(path, "test_every_step", manager.engine, tmp_path)
+
+
+def text_of(result: Any) -> str:
+    """The text of a tool result that also carries a screenshot."""
+    return str(result[0])
+
+
+async def test_tabs_emulation_and_mock_removal_replay_in_playwright(
+    tools: FastMCP, manager: BrowserManager, server: int, tmp_path: Path
+) -> None:
+    await call(tools, "navigate", url=f"http://127.0.0.1:{server}/form")
+    await call(tools, "emulate", color_scheme="dark")
+    await call(tools, "emulate", reset=True)  # reloads, so the log starts empty
+    assert (await call(tools, "verify", text="Dark only", present=False)).startswith("PASS")
+
+    await call(tools, "emulate", width=500, height=700)
+    summary = text_of(await call(tools, "emulate", color_scheme="dark"))
+    await call(tools, "click", element_id=element_id(summary, "Narrow only"))
+    await call(tools, "click", element_id=element_id(summary, "Dark only"))
+    await call(tools, "emulate", latitude=48.85, longitude=2.35)
+    await call(tools, "click", element_id=element_id(summary, "Where am I"))
+    await call(tools, "wait_for", text="lat 48.85")
+
+    await call(tools, "mock_route", url_pattern="*/api/data", body='{"value": 7}')
+    await call(tools, "click", element_id=element_id(summary, "Load"))
+    await call(tools, "wait_for", text="value 7 null")
+    await call(tools, "mock_route", url_pattern="*/api/data", remove=True)
+    await call(tools, "click", element_id=element_id(summary, "Load"))
+    await call(tools, "wait_for", text="value 42 null")
+    await call(tools, "emulate", network="offline")
+    await call(tools, "click", element_id=element_id(summary, "Load"))
+    await call(tools, "wait_for", text="load failed")
+    await call(tools, "emulate", network="none")
+
+    # A click at screenshot coordinates, on the Save button's center.
+    box = await manager.page.get_by_test_id("save-btn").bounding_box()
+    assert box is not None
+    scale = manager.image_scale or 1.0
+    x, y = (box["x"] + box["width"] / 2) * scale, (box["y"] + box["height"] / 2) * scale
+    await call(tools, "click", x=round(x), y=round(y))
+
+    # A second tab gets the same emulation; only its own log changes.
+    url = f"http://127.0.0.1:{server}/form"
+    summary = text_of(await call(tools, "tabs", action="new", url=url))
+    await call(tools, "click", element_id=element_id(summary, "Narrow only"))
+    await call(tools, "click", element_id=element_id(summary, "Twice"), count=2)
+    assert (await call(tools, "verify", text="narrow, double")).startswith("PASS")
+    summary = text_of(await call(tools, "tabs", action="switch", index=0))
+    await call(tools, "click", element_id=element_id(summary, "Twice"), count=2)
+    await call(tools, "tabs", action="close", index=1)
+    await call(tools, "tabs", action="new")
+    summary = text_of(await call(tools, "tabs", action="close", index=1))
+    await call(tools, "click", element_id=element_id(summary, "Menu"), button="right")
+
+    agent_log = await log_text(manager)
+    assert agent_log == (
+        "narrow, dark, lat 48.85, value 7 null, value 42 null, load failed, saved, double, menu"
+    )
+    await call(tools, "export_test", name="tabs and emulation")
+    path = tmp_path / "gen" / "test_tabs_and_emulation.py"
+    code = path.read_text()
+    assert "not replayable" not in code and "not supported" not in code
+    # The replay prints the first tab's log, which the steps in the second tab leave alone.
+    stdout = await replay(path, "test_tabs_and_emulation", manager.engine, tmp_path)
+    assert f"LOG={agent_log}\n" in stdout

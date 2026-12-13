@@ -207,6 +207,7 @@ def register_network_tools(mcp: FastMCP) -> None:
                 return "No matching mocks are active."
             for route in targets:
                 await _remove_route(session, route)
+            browser.log_action("unmock", pattern=url_pattern)
             return f"Removed {len(targets)} mock(s)."
         except Exception as e:
             logger.error(f"Clear mocks failed: {e}")

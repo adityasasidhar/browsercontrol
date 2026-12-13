@@ -16,6 +16,18 @@ All notable changes to this project are documented here. The format follows
   [HTTP transport](https://adityasasidhar.github.io/browsercontrol/guide/http).
 - Locked Playwright 1.66 (Chromium 160, Firefox 162) and websockets 17.4. The first tool call
   after upgrading may download the new browser build.
+- `export_test` now records the actions it used to leave out without a word, so the generated
+  test does what the agent did:
+  - `click(x=, y=)` becomes `page.mouse.click()` at the page position that was clicked (after
+    scaling from the screenshot).
+  - `mock_route(remove=True)` becomes `unroute()` with the same URL matcher, or `unroute_all()`.
+    Mocks are now registered on the context, as the server does, so they reach every tab.
+  - `tabs` opens, switches, and closes tabs by reassigning `page`; a new tab gets the screen size
+    and color scheme set before it, as the agent's tabs do.
+  - `emulate` sets the viewport, color scheme, geolocation, offline mode, and a device's screen
+    size, and `reset` clears them. A timezone, network throttling, and a device's user agent and
+    touch input can only be set when a context is created, so the test says so in a comment.
+
 ### Added
 
 - `wait_for` and `act` work in [your own Firefox](https://adityasasidhar.github.io/browsercontrol/recipes/your-firefox).
@@ -23,6 +35,7 @@ All notable changes to this project are documented here. The format follows
   `state`), for the network to go idle, for the page to settle, or for a plain pause; the
   extension polls the tab itself, so a wait is one request. `act` runs its steps in the shared
   tab and returns one screenshot; `hover` and `drag` steps fail there with a message saying so.
+
 ### Fixed
 
 - `emulate(reset=True)` now clears an emulated dark or light color scheme. It passed `None` to

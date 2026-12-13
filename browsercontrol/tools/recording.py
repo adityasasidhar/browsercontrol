@@ -199,10 +199,12 @@ def register_recording_tools(mcp: FastMCP) -> None:
         """
         Turn the actions taken so far into a replayable Playwright test file.
 
-        Covers navigation, clicks, typing, keys, selects, checkboxes, uploads, drags,
-        scrolls, waits for text, dialog answers, and request mocks, since the
-        session started or since recording(action="start"). Elements are located by test
-        id, role and name, label, placeholder, text, or CSS, never by SoM IDs.
+        Covers navigation, clicks (also at x, y), typing, keys, selects, checkboxes,
+        uploads, drags, scrolls, waits for text, dialog answers, request mocks and
+        their removal, tabs, and emulation, since the session started or since
+        recording(action="start"). Elements are located by test id, role and name,
+        label, placeholder, text, or CSS, never by SoM IDs. Timezone, throttling, and
+        a device's user agent are left as comments: Playwright sets them per context.
         Typed passwords become environment variables. Review before committing.
 
         Args:

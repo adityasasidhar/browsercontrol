@@ -203,16 +203,20 @@ def register_interaction_tools(mcp: FastMCP) -> None:
             logger.info(f"Clicking at ({x}, {y})")
             page = browser.page
             scale = _image_scale(browser.image_scale)
+            page_x, page_y = x / scale, y / scale
             async with track_pointer(page):
                 if button == "left" and click_count == 1:
-                    await page.mouse.click(x / scale, y / scale)
+                    await page.mouse.click(page_x, page_y)
                 else:
                     await page.mouse.click(
-                        x / scale,
-                        y / scale,
+                        page_x,
+                        page_y,
                         button=button,  # type: ignore[arg-type]
                         click_count=click_count,
                     )
+            browser.log_action(
+                "click_at", x=page_x, y=page_y, button=button, click_count=click_count
+            )
             await browser.settle()
             image, summary = await get_screenshot_with_summary(browser)
             return f"Clicked at ({x}, {y})\n\n{summary}", image

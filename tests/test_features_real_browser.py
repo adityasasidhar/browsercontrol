@@ -40,6 +40,7 @@ from browsercontrol.tools import (
     register_recording_tools,
     register_search_tools,
     register_session_tools,
+    register_tab_tools,
     register_waiting_tools,
 )
 from tests.test_som_real_browser import _browser_available
@@ -61,6 +62,7 @@ TOOL_MODULES = (
     "recording",
     "search",
     "sessions",
+    "tabs",
     "waiting",
 )
 
@@ -157,6 +159,7 @@ async def tools(manager: BrowserManager, tmp_path: Path) -> AsyncIterator[FastMC
         register_recording_tools,
         register_search_tools,
         register_session_tools,
+        register_tab_tools,
         register_waiting_tools,
     ):
         register(mcp)

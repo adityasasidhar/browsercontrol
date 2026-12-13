@@ -22,6 +22,11 @@ logger = logging.getLogger(__name__)
 NETWORK_CHOICES = (*emulation.NETWORK_PROFILES, "offline", "none")
 
 
+def _desktop_size() -> dict[str, int]:
+    """The configured viewport, which clearing the device or resetting restores."""
+    return {"width": config.viewport_width, "height": config.viewport_height}
+
+
 async def _each_tab(apply: Callable[[Page], Awaitable[None]]) -> None:
     """Apply a setting to every open tab of the caller's session."""
     context = browser.page.context
@@ -63,6 +68,8 @@ def register_emulation_tools(mcp: FastMCP) -> None:
         await _each_tab(apply)
         await browser.page.reload()
         await browser.settle()
+        size = descriptor["viewport"] if descriptor else _desktop_size()
+        browser.log_action("emulate_device", device=name if descriptor else None, viewport=size)
         what = f"Emulating {name}" if descriptor else "Device emulation cleared"
         return f"{what} (page reloaded)"
 
@@ -80,6 +87,7 @@ def register_emulation_tools(mcp: FastMCP) -> None:
             await page.set_viewport_size(size)  # type: ignore[arg-type]
 
         await _each_tab(apply)
+        browser.log_action("emulate_viewport", width=width, height=height)
         return f"Viewport set to {width}x{height}"
 
     async def _geolocation(latitude: float, longitude: float, accuracy: float) -> str:
@@ -89,6 +97,9 @@ def register_emulation_tools(mcp: FastMCP) -> None:
             {"latitude": latitude, "longitude": longitude, "accuracy": accuracy}
         )
         browser.session.emulation["geolocation"] = (latitude, longitude, accuracy)
+        browser.log_action(
+            "emulate_geolocation", latitude=latitude, longitude=longitude, accuracy=accuracy
+        )
         return f"Geolocation set to {latitude}, {longitude} (±{accuracy}m)"
 
     async def _timezone(timezone_id: str) -> str:
@@ -101,6 +112,7 @@ def register_emulation_tools(mcp: FastMCP) -> None:
             await emulation.apply_timezone(page, timezone_id or None)
 
         await _each_tab(apply)
+        browser.log_action("emulate_timezone", timezone=timezone_id)
         return f"Timezone set to {timezone_id}" if timezone_id else "Timezone reset"
 
     async def _color_scheme(scheme: str) -> str:
@@ -113,6 +125,7 @@ def register_emulation_tools(mcp: FastMCP) -> None:
 
         await _each_tab(apply)
         await browser.settle(1000)
+        browser.log_action("emulate_color_scheme", scheme=scheme)
         return f"Color scheme set to {scheme}"
 
     async def _network(profile: str) -> str:
@@ -132,15 +145,18 @@ def register_emulation_tools(mcp: FastMCP) -> None:
 
         # Offline is Playwright's; a CDP "no throttling" call would turn it back on.
         if profile == "offline":
-            return 'Network is offline; emulate(network="none") restores it'
-        if browser.engine == "firefox":
-            return "Network restored"
+            message = 'Network is offline; emulate(network="none") restores it'
+        elif browser.engine == "firefox":
+            message = "Network restored"
+        else:
 
-        async def apply(page: Page) -> None:
-            await emulation.apply_network(page, speed)
+            async def apply(page: Page) -> None:
+                await emulation.apply_network(page, speed)
 
-        await _each_tab(apply)
-        return f"Network throttled to {speed}" if speed else "Network throttling removed"
+            await _each_tab(apply)
+            message = f"Network throttled to {speed}" if speed else "Network throttling removed"
+        browser.log_action("emulate_network", profile=profile)
+        return message
 
     async def _reset() -> str:
         context = browser.page.context
@@ -150,9 +166,7 @@ def register_emulation_tools(mcp: FastMCP) -> None:
 
         async def apply(page: Page) -> None:
             if browser.engine == "firefox":
-                await page.set_viewport_size(
-                    {"width": config.viewport_width, "height": config.viewport_height}
-                )
+                await page.set_viewport_size(_desktop_size())  # type: ignore[arg-type]
             else:
                 await emulation.apply_device(page, None)
                 await emulation.apply_timezone(page, None)
@@ -163,6 +177,7 @@ def register_emulation_tools(mcp: FastMCP) -> None:
         await _each_tab(apply)
         await browser.page.reload()
         await browser.settle()
+        browser.log_action("emulate_reset", viewport=_desktop_size())
         return "Emulation reset (page reloaded)"
 
     def _current() -> str:

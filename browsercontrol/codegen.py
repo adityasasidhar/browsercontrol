@@ -279,7 +279,154 @@ def _assert_url(pattern: str, py: bool) -> str:
     return f"expect(page).to_have_url({arg})" if py else f"await expect(page).toHaveURL({arg});"
 
 
-def _step(action: dict[str, Any], lang: str, secrets: list[str]) -> list[str]:
+def _num(value: Any) -> str:
+    """A number as a literal Python and JS both read: 10 for 10.0, else its shortest form."""
+    number = float(value)
+    return str(int(number)) if number.is_integer() else repr(number)
+
+
+def _set_viewport(size: dict[str, Any], py: bool) -> str:
+    width, height = int(size["width"]), int(size["height"])
+    if py:
+        return f'page.set_viewport_size({{"width": {width}, "height": {height}}})'
+    return f"await page.setViewportSize({{ width: {width}, height: {height} }});"
+
+
+def _emulate_step(action: dict[str, Any], py: bool, setup: dict[str, str]) -> list[str]:
+    """Lines for one emulate() setting. ``setup`` collects what every new tab gets again.
+
+    Playwright only sets the timezone, user agent, touch, and throttling when it
+    creates a context, so those become comments that say so.
+    """
+    kind = action["action"].removeprefix("emulate_")
+    end, aw, note = ("", "", "#") if py else (";", "await ", "//")
+    ctx = "page.context" if py else "page.context()"
+    reload = f"{aw}page.reload(){end}"
+    if kind == "viewport":
+        setup["viewport"] = _set_viewport(action, py)
+        return [setup["viewport"]]
+    if kind == "device":
+        name, size = action.get("device"), _set_viewport(action["viewport"], py)
+        if not name:  # back to the desktop: new tabs get no override
+            setup.pop("viewport", None)
+            return [size, reload]
+        setup["viewport"] = size
+        return [
+            f"{note} emulate(device={_q(name)}) replays the screen size only: the user agent "
+            "and touch input need a new context",
+            size,
+            reload,
+        ]
+    if kind == "color_scheme":
+        scheme = _q(action["scheme"])
+        setup["color_scheme"] = (
+            f"page.emulate_media(color_scheme={scheme})"
+            if py
+            else f"await page.emulateMedia({{ colorScheme: {scheme} }});"
+        )
+        return [setup["color_scheme"]]
+    if kind == "geolocation":
+        coords = [(key, _num(action[key])) for key in ("latitude", "longitude", "accuracy")]
+        if py:
+            where = "{" + ", ".join(f'"{key}": {value}' for key, value in coords) + "}"
+            return [
+                f'{ctx}.grant_permissions(["geolocation"])',
+                f"{ctx}.set_geolocation({where})",
+            ]
+        where = "{ " + ", ".join(f"{key}: {value}" for key, value in coords) + " }"
+        return [
+            f'await {ctx}.grantPermissions(["geolocation"]);',
+            f"await {ctx}.setGeolocation({where});",
+        ]
+    set_offline = f"{aw}{ctx}.{'set_offline' if py else 'setOffline'}"
+    online = "False" if py else "false"
+    if kind == "network":
+        profile = action["profile"]
+        offline = ("True" if py else "true") if profile == "offline" else online
+        lines = [f"{set_offline}({offline}){end}"]
+        if profile not in ("offline", "none"):
+            lines.append(
+                f"{note} emulate(network={_q(profile)}) is not replayed: throttling needs a "
+                "Chromium CDP session"
+            )
+        return lines
+    if kind == "timezone":
+        option = "timezone_id" if py else "timezoneId"
+        return [
+            f"{note} emulate(timezone={_q(action['timezone'])}) is not replayed: set {option} "
+            "when creating the context"
+        ]
+    if kind == "reset":
+        setup.clear()
+        media = (
+            'page.emulate_media(color_scheme="null")'
+            if py
+            else "await page.emulateMedia({ colorScheme: null });"
+        )
+        clear = "clear_permissions" if py else "clearPermissions"
+        return [
+            f"{aw}{ctx}.{clear}(){end}",
+            f"{set_offline}({online}){end}",
+            _set_viewport(action["viewport"], py),
+            media,
+            reload,
+        ]
+    return [f"{note} {action['action']}: not supported by the generator"]
+
+
+def _page_step(action: dict[str, Any], py: bool, setup: dict[str, str]) -> list[str] | None:
+    """Lines for an action on the page, its tabs, or its context; None for other kinds.
+
+    ``page`` is the active tab: opening, switching, or closing tabs reassigns it.
+    """
+    kind = action["action"]
+    end, aw = ("", "") if py else (";", "await ")
+    ctx = "page.context" if py else "page.context()"
+    pages = "page.context.pages" if py else "page.context().pages()"
+    if kind.startswith("emulate_"):
+        return _emulate_step(action, py, setup)
+    if kind == "click_at":
+        x, y = (_num(round(float(action[axis]), 2)) for axis in ("x", "y"))
+        button, count = action.get("button", "left"), int(action.get("click_count", 1))
+        opts = [("button", _q(button))] if button != "left" else []
+        if count != 1:
+            opts.append(("click_count" if py else "clickCount", str(count)))
+        if not opts:
+            extra = ""
+        elif py:
+            extra = ", " + ", ".join(f"{key}={value}" for key, value in opts)
+        else:
+            extra = ", { " + ", ".join(f"{key}: {value}" for key, value in opts) + " }"
+        return [f"{aw}page.mouse.click({x}, {y}{extra}){end}"]
+    if kind == "unmock":
+        pattern = action.get("pattern")
+        if pattern is None:
+            return [f"{aw}{ctx}.{'unroute_all' if py else 'unrouteAll'}(){end}"]
+        return [f"{aw}{ctx}.unroute({_url_matcher(pattern, py)}){end}"]
+    if kind == "tab_new":
+        new_page = f"{aw}{ctx}.{'new_page' if py else 'newPage'}()"
+        lines = [f"page = {new_page}{end}", *setup.values()]
+        if action.get("url"):
+            lines.append(f"{aw}page.goto({_q(action['url'])}){end}")
+        return lines
+    if kind == "tab_switch":
+        front = "bring_to_front" if py else "bringToFront"
+        return [f"page = {pages}[{int(action['index'])}]{end}", f"{aw}page.{front}(){end}"]
+    if kind == "tab_close":
+        if not action.get("active"):
+            return [f"{aw}{pages}[{int(action['index'])}].close(){end}"]
+        # Like the server: the last tab becomes active, or a new one if none is left.
+        if py:
+            fallback = f"{pages}[-1] if {pages} else {ctx}.new_page()"
+        else:
+            fallback = f"{pages}.at(-1) ?? (await {ctx}.newPage())"
+        return [f"{aw}page.close(){end}", f"page = {fallback}{end}"]
+    return None
+
+
+def _step(
+    action: dict[str, Any], lang: str, secrets: list[str], setup: dict[str, str]
+) -> list[str]:
     """Lines for one logged action in Python ("py") or TypeScript ("ts")."""
     py = lang == "py"
     kind = action["action"]
@@ -288,6 +435,9 @@ def _step(action: dict[str, Any], lang: str, secrets: list[str]) -> list[str]:
     end = "" if py else ";"
     aw = "" if py else "await "
 
+    page_lines = _page_step(action, py, setup)
+    if page_lines is not None:
+        return page_lines
     if kind == "navigate":
         return [f"{aw}page.goto({_q(action['url'])}){end}"]
     if kind in ("back", "forward", "reload"):
@@ -320,10 +470,12 @@ def _step(action: dict[str, Any], lang: str, secrets: list[str]) -> list[str]:
             return [f'page.once("dialog", lambda dialog: dialog.{answer})']
         return [f'page.once("dialog", (dialog) => dialog.{answer});']
     if kind == "mock":
+        # Context-wide, like the server's mocks, so they reach every tab.
+        ctx = "page.context" if py else "page.context()"
         pattern = _url_matcher(action["pattern"], py)
         if action.get("abort"):
             return [
-                f"{aw}page.route({pattern}, {'lambda route: route.abort()' if py else '(route) => route.abort()'}){end}"
+                f"{aw}{ctx}.route({pattern}, {'lambda route: route.abort()' if py else '(route) => route.abort()'}){end}"
             ]
         status, body, ctype = (
             action.get("status", 200),
@@ -334,11 +486,11 @@ def _step(action: dict[str, Any], lang: str, secrets: list[str]) -> list[str]:
         if py:
             extra = f", headers={_q(headers)}" if headers else ""
             return [
-                f"page.route({pattern}, lambda route: route.fulfill(status={status}, body={body}, content_type={ctype}{extra}))"
+                f"{ctx}.route({pattern}, lambda route: route.fulfill(status={status}, body={body}, content_type={ctype}{extra}))"
             ]
         extra = f", headers: {_q(headers)}" if headers else ""
         return [
-            f"await page.route({pattern}, (route) => route.fulfill({{ status: {status}, body: {body}, contentType: {ctype}{extra} }}));"
+            f"await {ctx}.route({pattern}, (route) => route.fulfill({{ status: {status}, body: {body}, contentType: {ctype}{extra} }}));"
         ]
 
     if kind == "assert_url":
@@ -427,8 +579,9 @@ def render_test(actions: list[dict[str, Any]], name: str, language: str = "pytho
     """Render logged actions as a pytest-playwright (python) or @playwright/test (typescript) test."""
     slug = _test_name(name)
     secrets: list[str] = []
+    setup: dict[str, str] = {}
     if language == "typescript":
-        body = [line for action in actions for line in _step(action, "ts", secrets)]
+        body = [line for action in actions for line in _step(action, "ts", secrets, setup)]
         header = ["import { test, expect } from '@playwright/test';", ""]
         if secrets:
             header.append(f"// Set these environment variables first: {', '.join(secrets)}")
@@ -439,7 +592,7 @@ def render_test(actions: list[dict[str, Any]], name: str, language: str = "pytho
     if language != "python":
         raise ValueError(f"Unsupported language {language!r}: use 'python' or 'typescript'")
 
-    body = [line for action in actions for line in _step(action, "py", secrets)]
+    body = [line for action in actions for line in _step(action, "py", secrets, setup)]
     lines = ['"""Generated by BrowserControl from a recorded agent session."""', ""]
     stdlib = [
         m for m, used in (("os", secrets), ("re", any("re.compile" in b for b in body))) if used
