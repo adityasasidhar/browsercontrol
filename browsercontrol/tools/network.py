@@ -182,6 +182,7 @@ def register_network_tools(mcp: FastMCP) -> None:
                 status=status,
                 body=body,
                 content_type=content_type,
+                headers=headers,
                 abort=abort,
             )
             outcome = "blocked" if abort else f"answered with {status} ({content_type})"
