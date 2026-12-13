@@ -305,8 +305,9 @@ def register_session_tools(mcp: FastMCP) -> None:
         extension. The first time, the result shows a pairing code for the user to type
         into the extension. The agent then works in the tab the user shares; only
         navigate, scroll, find, click, type_text, press_key, select_option,
-        check_checkbox, get_page_content, screenshot, tabs and set_response_mode work
-        there, and clicks and typing are simulated, so some sites ignore them.
+        check_checkbox, get_page_content, screenshot, tabs, wait_for, act and
+        set_response_mode work there, and clicks and typing are simulated, so some
+        sites ignore them.
         Disconnecting never closes the user's browser.
 
         Args:

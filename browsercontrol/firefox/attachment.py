@@ -35,8 +35,10 @@ __all__ = [
 
 logger = logging.getLogger(__name__)
 
-# Extra time a settle request gets beyond the settle budget itself.
+# Extra time a settle or wait request gets beyond its own budget.
 SETTLE_GRACE_S = 5.0
+# The network counts as idle after this long with no request in flight (as in Playwright mode).
+NETWORK_IDLE_MS = 500
 
 
 @dataclass
@@ -170,6 +172,31 @@ class FirefoxAttachment:
                 raise translate(e) from None
             logger.debug(f"Settle skipped: {e}")
 
+    async def wait_for(
+        self,
+        *,
+        text: str | None = None,
+        selector: str | None = None,
+        state: str = "visible",
+        network_idle: bool = False,
+        timeout_ms: int,
+    ) -> list[str]:
+        """Wait until the conditions hold; the ones still unmet at the timeout.
+
+        The extension polls the tab itself, so a wait is one request. Unmet
+        conditions are named "text", "selector" and "network".
+        """
+        args = {
+            "text": text,
+            "selector": selector,
+            "state": state,
+            "networkIdle": network_idle,
+            "quietMs": NETWORK_IDLE_MS,
+            "timeoutMs": timeout_ms,
+        }
+        result = await self._call("waitFor", args, timeout_s=timeout_ms / 1000 + SETTLE_GRACE_S)
+        return [str(p) for p in result.get("pending", [])]
+
     # ----- actions --------------------------------------------------------
 
     async def click(self, target: ElementRef, button: str, count: int) -> ActResult:
@@ -229,13 +256,18 @@ class FirefoxAttachment:
     # ----- internals ------------------------------------------------------
 
     async def _call(
-        self, op: str, args: dict[str, Any], element_id: int | None = None, tab: bool = True
+        self,
+        op: str,
+        args: dict[str, Any],
+        element_id: int | None = None,
+        tab: bool = True,
+        timeout_s: float | None = None,
     ) -> dict[str, Any]:
         tab_id = self.active_tab().tab_id if tab else None
         if tab_id is not None:
             args = {"tabId": tab_id, **args}
         try:
-            return await self.bridge.request(op, args)
+            return await self.bridge.request(op, args, timeout_s=timeout_s)
         except BridgeError as e:
             if e.kind == "no_tab" and tab_id is not None:
                 self._drop(tab_id)

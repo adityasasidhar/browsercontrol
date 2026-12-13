@@ -1,5 +1,6 @@
 """Waiting for page conditions, answering JS dialogs, and listing downloads."""
 
+import asyncio
 import logging
 from typing import Literal
 
@@ -8,6 +9,8 @@ from fastmcp.utilities.types import Image
 from playwright.async_api import TimeoutError as PlaywrightTimeoutError
 
 from browsercontrol.browser import browser
+from browsercontrol.firefox.attachment import FirefoxAttachment
+from browsercontrol.tools._firefox_mode import FIREFOX_NOTICES, firefox_call
 from browsercontrol.tools._summary import get_screenshot_with_summary
 
 logger = logging.getLogger(__name__)
@@ -15,8 +18,74 @@ logger = logging.getLogger(__name__)
 WAIT_STATES = ("visible", "hidden", "attached", "detached")
 
 
+def _check_wait_args(
+    text: str | None, selector: str | None, state: str, network_idle: bool, seconds: float | None
+) -> None:
+    if seconds is not None:
+        if text or selector or network_idle:
+            raise ValueError("seconds is a plain pause; don't combine it with a condition")
+    elif state not in WAIT_STATES:
+        raise ValueError(f"state must be one of {', '.join(WAIT_STATES)}")
+
+
+def _wait_status(waited: list[str], timed_out: list[str], timeout_seconds: float) -> str:
+    if timed_out:
+        return f"Timed out after {timeout_seconds}s waiting for {', '.join(timed_out)}"
+    return f"Done waiting for {', '.join(waited)}"
+
+
 def register_waiting_tools(mcp: FastMCP) -> None:
     """Register wait, dialog, and download tools with the MCP server."""
+
+    async def _ff_wait_for(
+        firefox: FirefoxAttachment,
+        text: str | None,
+        selector: str | None,
+        state: str,
+        network_idle: bool,
+        timeout_seconds: float,
+        seconds: float | None,
+    ) -> tuple[str, Image]:
+        try:
+            _check_wait_args(text, selector, state, network_idle, seconds)
+            if seconds is not None:
+                await asyncio.sleep(seconds)
+                image, summary = await get_screenshot_with_summary(browser)
+                return f"Waited {seconds}s\n\n{summary}", image
+            timeout_ms = int(timeout_seconds * 1000)
+            labels = {
+                "text": f"text {text!r}",
+                "selector": f"selector {selector!r}",
+                "network": "network idle",
+            }
+            waited = [
+                f"{labels[k]} to be {state}"
+                for k, v in (("text", text), ("selector", selector))
+                if v
+            ]
+            if network_idle:
+                waited.append(labels["network"])
+            timed_out: list[str] = []
+            if waited:
+                # The extension polls the page itself: one request for the whole wait.
+                pending = await firefox.wait_for(
+                    text=text or None,
+                    selector=selector or None,
+                    state=state,
+                    network_idle=network_idle,
+                    timeout_ms=timeout_ms,
+                )
+                timed_out = [labels[p] for p in pending if p in labels]
+            else:
+                waited.append("the page to settle")
+                await browser.settle(timeout_ms)
+            image, summary = await get_screenshot_with_summary(browser)
+            return f"{_wait_status(waited, timed_out, timeout_seconds)}\n\n{summary}", image
+        except FIREFOX_NOTICES:
+            raise
+        except Exception as e:
+            logger.error(f"Wait for failed: {e}")
+            raise RuntimeError(f"Wait for failed: {e}") from None
 
     @mcp.tool()
     async def wait_for(
@@ -26,7 +95,7 @@ def register_waiting_tools(mcp: FastMCP) -> None:
         network_idle: bool = False,
         timeout_seconds: float = 10.0,
         seconds: float | None = None,
-    ) -> tuple[str, Image]:
+    ) -> str | tuple[str, Image]:
         """
         Wait until a condition holds, or for a fixed time.
 
@@ -43,18 +112,22 @@ def register_waiting_tools(mcp: FastMCP) -> None:
             timeout_seconds: Give up after this long (default 10)
             seconds: Just pause this long, then return the screenshot (no condition)
         """
+        if (firefox := browser.firefox) is not None:
+            return await firefox_call(
+                browser,
+                _ff_wait_for(
+                    firefox, text, selector, state, network_idle, timeout_seconds, seconds
+                ),
+            )
         try:
             await browser.ensure_started()
+            _check_wait_args(text, selector, state, network_idle, seconds)
             if seconds is not None:
-                if text or selector or network_idle:
-                    raise ValueError("seconds is a plain pause; don't combine it with a condition")
                 ms = int(seconds * 1000)
                 await browser.page.wait_for_timeout(ms)
                 browser.log_action("wait", ms=ms)
                 image, summary = await get_screenshot_with_summary(browser)
                 return f"Waited {seconds}s\n\n{summary}", image
-            if state not in WAIT_STATES:
-                raise ValueError(f"state must be one of {', '.join(WAIT_STATES)}")
             timeout_ms = int(timeout_seconds * 1000)
             page = browser.page
             waited: list[str] = []
@@ -85,11 +158,7 @@ def register_waiting_tools(mcp: FastMCP) -> None:
                 browser.log_action("wait_for_text", text=text)
 
             image, summary = await get_screenshot_with_summary(browser)
-            if timed_out:
-                status = f"Timed out after {timeout_seconds}s waiting for {', '.join(timed_out)}"
-            else:
-                status = f"Done waiting for {', '.join(waited)}"
-            return f"{status}\n\n{summary}", image
+            return f"{_wait_status(waited, timed_out, timeout_seconds)}\n\n{summary}", image
         except Exception as e:
             logger.error(f"Wait for failed: {e}")
             raise RuntimeError(f"Wait for failed: {e}")

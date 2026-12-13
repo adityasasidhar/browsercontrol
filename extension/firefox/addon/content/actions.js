@@ -439,6 +439,63 @@
     }
   }
 
+  // ----- waiting -------------------------------------------------------------
+
+  // Text that is never shown, so it cannot satisfy a wait for text.
+  const NO_TEXT = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "HEAD", "TITLE"]);
+  const normalize = (s) => String(s ?? "").replace(/\s+/g, " ").trim().toLowerCase();
+
+  function textOf(node) {
+    let out = "";
+    for (const child of node.childNodes) {
+      if (child.nodeType === Node.TEXT_NODE) out += child.data;
+      else if (child.nodeType === Node.ELEMENT_NODE && !NO_TEXT.has(child.tagName)) out += textOf(child);
+    }
+    return out;
+  }
+
+  // The innermost elements whose text contains `query`, matched like Playwright's
+  // get_by_text: case-insensitive, whitespace collapsed. Searches the document and its
+  // open shadow roots; text split between a shadow root and the page is not matched.
+  function textMatches(query) {
+    const q = normalize(query);
+    const found = [];
+    const has = (node) => normalize(textOf(node)).includes(q);
+    const descend = (node) => {
+      let inner = false;
+      for (const child of node.children) {
+        if (!NO_TEXT.has(child.tagName) && has(child)) {
+          inner = true;
+          descend(child);
+        }
+      }
+      if (!inner) found.push(node instanceof ShadowRoot ? node.host : node);
+    };
+    const roots = [document.body ?? document.documentElement];
+    for (const el of deepQueryAll("*")) if (el.shadowRoot) roots.push(el.shadowRoot);
+    for (const root of roots) {
+      // textContent is a fast superset check; most polls end here.
+      if (root && normalize(root.textContent).includes(q) && has(root)) descend(root);
+    }
+    return found;
+  }
+
+  function selectorMatches(selector) {
+    try {
+      return deepQueryAll(selector);
+    } catch {
+      return fail("failed", `${JSON.stringify(selector)} is not a valid CSS selector.`);
+    }
+  }
+
+  // Visible as Playwright means it: a non-empty box, and not visibility: hidden.
+  function shown(el) {
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility === "visible";
+  }
+
+  const stateOf = (els) => (els.length === 0 ? "detached" : els.some(shown) ? "visible" : "hidden");
+
   const frameIdOf = (el) => {
     try {
       return globalThis.browser.runtime.getFrameId(el);
@@ -618,6 +675,16 @@
       if (!el) fail("not_found", "the match is no longer on the page");
       if (scroll) scrollIfNeeded(el);
       return bc().ref(el);
+    },
+
+    // wait_for's probe of this frame. For the text and the selector: "visible" when a
+    // match is shown, "hidden" when there are matches but none is shown, "detached"
+    // when there is none; null when not asked.
+    waitProbe({ text = null, selector = null }) {
+      return {
+        text: text === null ? null : stateOf(textMatches(text)),
+        selector: selector === null ? null : stateOf(selectorMatches(String(selector))),
+      };
     },
   };
 

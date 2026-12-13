@@ -19,6 +19,7 @@ Attaching to Firefox works whatever `BROWSER_ENGINE` is set to. While attached, 
 → navigate("https://shop.example.com/orders")
 → find("Order #", role="link")
 → click(14)
+→ wait_for(text="Tracking number")
 → get_page_content()
 → connect(disconnect=True)
 ```
@@ -62,9 +63,11 @@ A tab opened from a shared tab, by a link that opens a new tab, is shared too, a
 
 These tools work in Firefox, with numbered screenshots as usual:
 
-`navigate`, `scroll`, `find`, `click`, `type_text`, `press_key`, `select_option`, `check_checkbox`, `get_page_content`, `screenshot`, `tabs`, `set_response_mode`, and `connect`.
+`navigate`, `scroll`, `find`, `click`, `type_text`, `press_key`, `select_option`, `check_checkbox`, `get_page_content`, `screenshot`, `tabs`, `wait_for`, `act`, `set_response_mode`, and `connect`.
 
-Any other tool returns an error that lists these. `screenshot(full_page=True)` and `get_page_content(format="aria")` aren't available in Firefox.
+Any other tool returns an error that lists these. `screenshot(full_page=True)` and `get_page_content(format="aria")` aren't available in Firefox, and an `act` step that hovers or drags fails with a message saying so; the other steps still run, as `stop_on_error` decides.
+
+`wait_for` checks the page from inside Firefox, so a wait is a single request however long it takes. It looks for text and selectors in every frame and open shadow root of the tab. `network_idle` waits until the shared tab has had no request in flight for half a second.
 
 ### Stop sharing or detach
 

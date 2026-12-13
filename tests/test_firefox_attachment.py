@@ -214,6 +214,34 @@ async def test_settle_ignores_restricted_pages() -> None:
 
 
 @pytest.mark.asyncio
+async def test_wait_for_is_one_request_with_its_own_timeout() -> None:
+    att = _attached({"waitFor": {"met": False, "pending": ["selector"]}})
+    pending = await att.wait_for(text="Saved", selector="#done", state="hidden", timeout_ms=30000)
+    assert pending == ["selector"]
+    assert _fake(att).calls[-1] == (
+        "waitFor",
+        {
+            "tabId": 7,
+            "text": "Saved",
+            "selector": "#done",
+            "state": "hidden",
+            "networkIdle": False,
+            "quietMs": 500,
+            "timeoutMs": 30000,
+        },
+    )
+    # Longer than the wait itself, so the bridge never cuts a wait short.
+    assert (_fake(att).timeouts[-1] or 0) > 30
+
+
+@pytest.mark.asyncio
+async def test_wait_for_on_a_restricted_page() -> None:
+    att = _attached({"waitFor": BridgeError("restricted", "about:reader?url=x")})
+    with pytest.raises(FirefoxRestrictedError, match="about:reader"):
+        await att.wait_for(network_idle=True, timeout_ms=1000)
+
+
+@pytest.mark.asyncio
 async def test_list_tabs_shows_current_titles_and_urls() -> None:
     fresh = [
         {"tabId": 9, "title": "Other", "url": "https://p/other", "active": False},

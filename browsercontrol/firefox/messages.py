@@ -38,3 +38,7 @@ PORT_IN_USE = (
 )
 FULL_PAGE_UNAVAILABLE = "full_page screenshots are not available while attached to Firefox."
 ARIA_UNAVAILABLE = 'get_page_content(format="aria") is not available while attached to Firefox.'
+STEP_UNAVAILABLE = (
+    "'{action}' steps are not available while attached to Firefox. Steps that work there: "
+    "{available}."
+)
