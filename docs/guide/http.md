@@ -103,6 +103,12 @@ The token is read from the environment only. There is deliberately no `--auth-to
 A bearer token sent over plain HTTP can be read by anyone on the network path. Off loopback, terminate TLS in front of BrowserControl (a reverse proxy) or use an SSH tunnel (`ssh -L 8000:127.0.0.1:8000 host`).
 :::
 
+A server bound to a loopback host (the default `127.0.0.1`) answers only requests whose `Host` is `127.0.0.1`, `localhost` or `::1`, and whose `Origin`, if sent, is a loopback address too. Anything else gets `421 Misdirected Request` or `403`, which stops other websites from reaching it through DNS rebinding. A reverse proxy that forwards its public hostname as `Host` (Caddy does by default) is refused the same way, so list that hostname as a JSON array in `FASTMCP_HTTP_ALLOWED_HOSTS`:
+
+```bash
+FASTMCP_HTTP_ALLOWED_HOSTS='["mcp.example.com"]' uvx browsercontrol --transport http
+```
+
 ### Limit where the agent can browse
 
 Shared servers should also restrict navigation with [`BROWSER_ALLOWED_DOMAINS`](/reference/configuration#navigation-policy).

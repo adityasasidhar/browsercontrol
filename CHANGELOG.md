@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- With fastmcp 4.2.9, an `http` or `sse` server bound to a loopback host refuses requests whose
+  `Host` header is not `127.0.0.1`, `localhost` or `::1` (with `421`) or whose `Origin` names
+  another host (with `403`). Local clients, SSH tunnels and the Docker image (bound to
+  `0.0.0.0`) are unaffected. A reverse proxy that forwards its public hostname needs it listed in
+  `FASTMCP_HTTP_ALLOWED_HOSTS`, for example `'["mcp.example.com"]'`. See
+  [HTTP transport](https://adityasasidhar.github.io/browsercontrol/guide/http).
+- Locked Playwright 1.66 (Chromium 160, Firefox 162) and websockets 17.4. The first tool call
+  after upgrading may download the new browser build.
+
 ## [0.7.0] - 2026-12-12
 
 ### Added
