@@ -36,7 +36,7 @@ uv run fastmcp dev inspector browsercontrol/server.py
 | Security | `uv run bandit -c pyproject.toml -r . --exclude ./tests,./.venv` |
 | Every hook | `uv run pre-commit run --all-files` |
 
-Most tests mock Playwright and run in seconds. Two files drive a real headless browser against local pages: `tests/test_som_real_browser.py` (run it after touching element detection) and `tests/test_features_real_browser.py` (sessions, emulation, codegen, and the tools that use them). They're skipped when no browser is available.
+Most tests mock Playwright and run in seconds. Three files drive a real headless browser against local pages: `tests/test_som_real_browser.py` (run it after touching element detection), `tests/test_features_real_browser.py` (sessions, emulation, and the tools that use them), and `tests/test_codegen_real_browser.py` (replays exported tests; run it after touching codegen). They're skipped when no browser is available.
 
 CI runs lint first, then tests on Python 3.11 and 3.14 on Linux, Windows, and macOS (and 3.12 and 3.13 on Linux), plus bandit and mypy.
 
