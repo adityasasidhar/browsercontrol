@@ -2,23 +2,28 @@
 
 The generated test fails quietly when a line is wrong: the user only finds out
 when they run it. So every action kind that a tool logs gets a rendered line
-checked here in both languages.
+checked here in both languages, and the URL matchers are checked against
+``url_matches``, which decided what matched in the agent's own session.
 """
 
 import ast
+import json
 import re
 import shutil
 import subprocess
 from pathlib import Path
 from typing import Any, ClassVar
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from fastmcp import FastMCP
 
 import browsercontrol
 from browsercontrol.browser import BrowserManager
 from browsercontrol.codegen import _pick, describe_target, render_test
+from browsercontrol.session import url_matches
 from browsercontrol.tools.navigation import HISTORY_ACTIONS
+from browsercontrol.tools.network import register_network_tools
 
 ROLE: dict[str, Any] = {"kind": "role", "role": "button", "name": "Go", "frames": []}
 LABEL: dict[str, Any] = {"kind": "label", "value": "Country", "frames": []}
@@ -245,6 +250,26 @@ class TestSteps:
             'await page.route(new RegExp("track"), (route) => route.abort());'
         ]
 
+    def test_mock_keeps_extra_headers(self) -> None:
+        action = {
+            "action": "mock",
+            "pattern": "re:api",
+            "status": 200,
+            "body": "[]",
+            "content_type": "application/json",
+            "headers": {"Access-Control-Allow-Origin": "*"},
+            "abort": False,
+        }
+        assert rendered(action) == [
+            'page.route(re.compile("api"), lambda route: route.fulfill(status=200, body="[]", '
+            'content_type="application/json", headers={"Access-Control-Allow-Origin": "*"}))'
+        ]
+        assert rendered(action, "typescript") == [
+            'await page.route(new RegExp("api"), (route) => route.fulfill({ status: 200, '
+            'body: "[]", contentType: "application/json", '
+            'headers: {"Access-Control-Allow-Origin": "*"} }));'
+        ]
+
     def test_check_true(self) -> None:
         action = {"action": "check", "target": LABEL, "checked": True}
         assert rendered(action) == ['page.get_by_label("Country", exact=True).set_checked(True)']
@@ -330,6 +355,14 @@ class TestLocators:
                 '"internal:role=region[name=\\"Pay\\"s]"',
             ),
             ({"kind": "text", "value": "Pay"}, '"iframe"'),
+            # Quotes in a value must not end the attribute selector early.
+            ({"kind": "testid", "value": 'a"b'}, '"[data-testid=\\"a\\\\\\"b\\"]"'),
+            (
+                {"kind": "role", "role": "region", "name": 'say "pay"'},
+                '"internal:role=region[name=\\"say \\\\\\"pay\\\\\\"\\"s]"',
+            ),
+            # Non-ASCII stays as it is inside the selector: CSS has no \\u escape.
+            ({"kind": "testid", "value": "café"}, '"[data-testid=\\"caf\\u00e9\\"]"'),
         ],
     )
     def test_frame_selectors(self, frame: dict[str, Any], selector: str) -> None:
@@ -347,6 +380,103 @@ class TestLocators:
             'page.frame_locator("#outer").frame_locator("#inner")'
             '.get_by_role("button", name="Go", exact=True).hover()'
         ]
+
+
+# (pattern, URL): the generated matcher must agree with url_matches on each.
+URL_CASES = [
+    ("*/api/data", "http://127.0.0.1:8000/api/data"),
+    ("*/api/data", "http://127.0.0.1:8000/v1/api/data"),
+    ("*/api/data", "http://127.0.0.1:8000/api/data?x=1"),
+    ("**/api/*", "https://x.com/api/users/1"),
+    ("*.png", "https://cdn.x.com/img/a.png"),
+    ("https://x.com/a?c", "https://x.com/abc"),
+    ("https://x.com/a?c", "https://x.com/a/c/d"),
+    ("**/item[0-9]", "https://x.com/item7"),
+    ("**/item[0-9]", "https://x.com/itemx"),
+    ("**/item[!0-9]", "https://x.com/itemx"),
+    ("**/item[!0-9]", "https://x.com/item7"),
+    ("**/a[]]b", "https://x.com/a]b"),
+    ("**/a[^]b", "https://x.com/a^b"),
+    ("**/a[b*", "https://x.com/a[bcd"),
+    ("**/{a,b}", "https://x.com/{a,b}"),
+    ("**/{a,b}", "https://x.com/a"),
+    ("/api/", "https://x.com/api/users/1"),
+    ("/api/", "https://x.com/web"),
+    ("api/users", "https://x.com/v1/api/users/42"),
+    ("x.com/a.b", "https://x.com/a.b/c"),
+    ("x.com/a.b", "https://x.com/aXb/c"),
+    ("re:users/\\d+$", "https://x.com/users/12"),
+    ("re:users/\\d+$", "https://x.com/users/me"),
+]
+
+
+def _python_matcher(node: ast.expr) -> Any:
+    """Evaluate a generated matcher: a string literal, or re.compile/re.escape around one."""
+    if isinstance(node, ast.Constant):
+        return node.value
+    assert isinstance(node, ast.Call), ast.unparse(node)
+    func = ast.unparse(node.func)
+    inner = _python_matcher(node.args[0])
+    if func == "re.escape":
+        return re.escape(inner)
+    assert func == "re.compile", func
+    return re.compile(inner)
+
+
+def _python_url_matcher(action: dict[str, Any]) -> Any:
+    (line,) = rendered(action)
+    call = ast.parse(line, mode="eval").body
+    assert isinstance(call, ast.Call)
+    return _python_matcher(call.args[0])
+
+
+def _typescript_url_regex(action: dict[str, Any]) -> str:
+    (line,) = rendered(action, "typescript")
+    found = re.search(r'(?:route|toHaveURL)\(new RegExp\(("(?:[^"\\]|\\.)*")\)', line)
+    assert found, f"not a RegExp matcher: {line}"
+    return str(json.loads(found.group(1)))
+
+
+def _url_actions(pattern: str) -> list[dict[str, Any]]:
+    return [
+        {"action": "assert_url", "pattern": pattern},
+        {"action": "mock", "pattern": pattern, "abort": True},
+    ]
+
+
+class TestUrlMatchers:
+    """A string matcher would mean something else to Playwright: to_have_url compares
+    the whole URL exactly, and route() reads its own glob syntax, where ``*`` stops at
+    ``/``. So every matcher is a regex that accepts what url_matches accepted."""
+
+    @pytest.mark.parametrize(("pattern", "url"), URL_CASES)
+    def test_python_matcher_agrees_with_url_matches(self, pattern: str, url: str) -> None:
+        for action in _url_actions(pattern):
+            matcher = _python_url_matcher(action)
+            assert isinstance(matcher, re.Pattern), f"{action['action']}: {matcher!r}"
+            assert (matcher.search(url) is not None) is url_matches(pattern, url), action
+
+    @pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+    def test_typescript_matcher_agrees_with_url_matches(self) -> None:
+        cases = [
+            {"regex": _typescript_url_regex(action), "url": url, "want": url_matches(pattern, url)}
+            for pattern, url in URL_CASES
+            for action in _url_actions(pattern)
+        ]
+        script = (
+            "const cases = JSON.parse(require('fs').readFileSync(0, 'utf8'));"
+            "const bad = cases.filter(c => new RegExp(c.regex).test(c.url) !== c.want);"
+            "process.stdout.write(JSON.stringify(bad));"
+        )
+        result = subprocess.run(
+            ["node", "-e", script],
+            input=json.dumps(cases),
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        assert result.returncode == 0, result.stderr
+        assert json.loads(result.stdout) == []
 
 
 class FakeLocator:
@@ -439,3 +569,27 @@ class TestDescribeTarget:
         locator = MagicMock()
         locator.element_handle = AsyncMock(side_effect=TimeoutError("detached"))
         assert await BrowserManager().codegen_target(locator) is None
+
+
+class TestLoggedByTools:
+    async def test_mock_route_headers_reach_the_generated_test(
+        self, mock_browser_manager: MagicMock, mock_page: MagicMock
+    ) -> None:
+        actions: list[dict[str, Any]] = []
+        mock_browser_manager.log_action.side_effect = lambda kind, target=None, **data: (
+            actions.append({"action": kind, "target": target, **data})
+        )
+        mock_page.context.route = AsyncMock()
+        mcp = FastMCP("test")
+        register_network_tools(mcp)
+        tool = await mcp.get_tool("mock_route")
+        assert tool is not None
+        with patch("browsercontrol.tools.network.browser", mock_browser_manager):
+            await tool.fn(url_pattern="/api/", headers={"Access-Control-Allow-Origin": "*"})
+        assert (
+            render_test(actions, "t")
+            .rstrip()
+            .endswith(
+                'content_type="application/json", headers={"Access-Control-Allow-Origin": "*"}))'
+            )
+        )

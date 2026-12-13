@@ -157,10 +157,12 @@ class TestRenderAssertions:
         ]
         py = render_test(actions, "t")
         assert "import re" in py
-        assert 'expect(page).to_have_url("/cart?x")' in py
+        # A glob becomes an anchored regex: to_have_url() compares a string exactly.
+        assert 'expect(page).to_have_url(re.compile("^/cart.x$"))' in py
         assert 'expect(page).to_have_url(re.compile("/done$"))' in py
         assert 'to_have_url(re.compile(re.escape("example.com/a.b")))' in py
         ts = render_test(actions, "t", "typescript")
+        assert 'await expect(page).toHaveURL(new RegExp("^/cart.x$"));' in ts
         assert 'await expect(page).toHaveURL(new RegExp("/done$"));' in ts
         assert 'toHaveURL(new RegExp("example\\\\.com/a\\\\.b"));' in ts
 
