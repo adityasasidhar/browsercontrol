@@ -251,9 +251,19 @@ async def test_tabs_emulation_and_mock_removal_replay_in_playwright(
     tools: FastMCP, manager: BrowserManager, server: int, tmp_path: Path
 ) -> None:
     await call(tools, "navigate", url=f"http://127.0.0.1:{server}/form")
+    await call(tools, "tabs", action="new", url=f"http://127.0.0.1:{server}/other")
+    await call(tools, "emulate", width=500, height=700)
     await call(tools, "emulate", color_scheme="dark")
-    await call(tools, "emulate", reset=True)  # reloads, so the log starts empty
+    assert (await call(tools, "verify", url="/other")).startswith("PASS")
+    await call(tools, "tabs", action="switch", index=0)
+    assert (await call(tools, "verify", text="Narrow only")).startswith("PASS")
+    assert (await call(tools, "verify", text="Dark only")).startswith("PASS")
+    await call(tools, "tabs", action="switch", index=1)
+    await call(tools, "emulate", reset=True)
+    await call(tools, "tabs", action="switch", index=0)
+    assert (await call(tools, "verify", text="Narrow only", present=False)).startswith("PASS")
     assert (await call(tools, "verify", text="Dark only", present=False)).startswith("PASS")
+    await call(tools, "tabs", action="close", index=1)
 
     await call(tools, "emulate", width=500, height=700)
     summary = text_of(await call(tools, "emulate", color_scheme="dark"))

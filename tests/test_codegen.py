@@ -169,13 +169,24 @@ STEPS: dict[str, tuple[dict[str, Any], list[str], list[str]]] = {
     ),
     "emulate_viewport": (
         {"action": "emulate_viewport", "width": 390, "height": 664},
-        ['page.set_viewport_size({"width": 390, "height": 664})'],
-        ["await page.setViewportSize({ width: 390, height: 664 });"],
+        [
+            "for tab in page.context.pages:",
+            '    tab.set_viewport_size({"width": 390, "height": 664})',
+        ],
+        [
+            "for (const tab of page.context().pages()) {",
+            "  await tab.setViewportSize({ width: 390, height: 664 });",
+            "}",
+        ],
     ),
     "emulate_color_scheme": (
         {"action": "emulate_color_scheme", "scheme": "dark"},
-        ['page.emulate_media(color_scheme="dark")'],
-        ['await page.emulateMedia({ colorScheme: "dark" });'],
+        ["for tab in page.context.pages:", '    tab.emulate_media(color_scheme="dark")'],
+        [
+            "for (const tab of page.context().pages()) {",
+            '  await tab.emulateMedia({ colorScheme: "dark" });',
+            "}",
+        ],
     ),
     "emulate_geolocation": (
         {"action": "emulate_geolocation", "latitude": 48.85, "longitude": 2.35, "accuracy": 10.0},
@@ -211,13 +222,16 @@ STEPS: dict[str, tuple[dict[str, Any], list[str], list[str]]] = {
         [
             '# emulate(device="iPhone 13") replays the screen size only: the user agent and touch '
             "input need a new context",
-            'page.set_viewport_size({"width": 390, "height": 664})',
+            "for tab in page.context.pages:",
+            '    tab.set_viewport_size({"width": 390, "height": 664})',
             "page.reload()",
         ],
         [
             '// emulate(device="iPhone 13") replays the screen size only: the user agent and touch '
             "input need a new context",
-            "await page.setViewportSize({ width: 390, height: 664 });",
+            "for (const tab of page.context().pages()) {",
+            "  await tab.setViewportSize({ width: 390, height: 664 });",
+            "}",
             "await page.reload();",
         ],
     ),
@@ -226,15 +240,18 @@ STEPS: dict[str, tuple[dict[str, Any], list[str], list[str]]] = {
         [
             "page.context.clear_permissions()",
             "page.context.set_offline(False)",
-            'page.set_viewport_size({"width": 1280, "height": 720})',
-            'page.emulate_media(color_scheme="null")',
+            "for tab in page.context.pages:",
+            '    tab.set_viewport_size({"width": 1280, "height": 720})',
+            '    tab.emulate_media(color_scheme="null")',
             "page.reload()",
         ],
         [
             "await page.context().clearPermissions();",
             "await page.context().setOffline(false);",
-            "await page.setViewportSize({ width: 1280, height: 720 });",
-            "await page.emulateMedia({ colorScheme: null });",
+            "for (const tab of page.context().pages()) {",
+            "  await tab.setViewportSize({ width: 1280, height: 720 });",
+            "  await tab.emulateMedia({ colorScheme: null });",
+            "}",
             "await page.reload();",
         ],
     ),
@@ -463,6 +480,33 @@ class TestPageSteps:
             '    page.goto("https://x.com")',
         ]
 
+    def test_closing_the_active_tab_applies_setup_only_to_a_replacement(self) -> None:
+        actions = [
+            {"action": "emulate_viewport", "width": 500, "height": 600},
+            {"action": "emulate_color_scheme", "scheme": "dark"},
+            {"action": "tab_close", "index": 0, "active": True},
+        ]
+        assert render_test(actions, "t").splitlines()[-7:] == [
+            "    page.close()",
+            "    if page.context.pages:",
+            "        page = page.context.pages[-1]",
+            "    else:",
+            "        page = page.context.new_page()",
+            '        page.set_viewport_size({"width": 500, "height": 600})',
+            '        page.emulate_media(color_scheme="dark")',
+        ]
+        assert render_test(actions, "t", "typescript").splitlines()[-9:] == [
+            "  await page.close();",
+            "  if (page.context().pages().length) {",
+            "    page = page.context().pages()[page.context().pages().length - 1];",
+            "  } else {",
+            "    page = await page.context().newPage();",
+            "    await page.setViewportSize({ width: 500, height: 600 });",
+            '    await page.emulateMedia({ colorScheme: "dark" });',
+            "  }",
+            "});",
+        ]
+
     def test_new_tabs_after_a_reset_get_nothing(self) -> None:
         actions = [
             {"action": "emulate_color_scheme", "scheme": "dark"},
@@ -506,7 +550,8 @@ class TestPageSteps:
         size = {"width": 1280, "height": 720}
         action = {"action": "emulate_device", "device": None, "viewport": size}
         assert rendered(action) == [
-            'page.set_viewport_size({"width": 1280, "height": 720})',
+            "for tab in page.context.pages:",
+            '    tab.set_viewport_size({"width": 1280, "height": 720})',
             "page.reload()",
         ]
 

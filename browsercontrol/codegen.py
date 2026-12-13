@@ -292,6 +292,16 @@ def _set_viewport(size: dict[str, Any], py: bool) -> str:
     return f"await page.setViewportSize({{ width: {width}, height: {height} }});"
 
 
+def _on_each_tab(py: bool, *commands: str) -> list[str]:
+    """Apply page setters to every open tab while keeping page as the active tab."""
+    start = (
+        "for tab in page.context.pages:" if py else "for (const tab of page.context().pages()) {"
+    )
+    indent = "    " if py else "  "
+    lines = [start, *(indent + command.replace("page.", "tab.", 1) for command in commands)]
+    return lines if py else [*lines, "}"]
+
+
 def _emulate_step(action: dict[str, Any], py: bool, setup: dict[str, str]) -> list[str]:
     """Lines for one emulate() setting. ``setup`` collects what every new tab gets again.
 
@@ -304,17 +314,17 @@ def _emulate_step(action: dict[str, Any], py: bool, setup: dict[str, str]) -> li
     reload = f"{aw}page.reload(){end}"
     if kind == "viewport":
         setup["viewport"] = _set_viewport(action, py)
-        return [setup["viewport"]]
+        return _on_each_tab(py, setup["viewport"])
     if kind == "device":
         name, size = action.get("device"), _set_viewport(action["viewport"], py)
         if not name:  # back to the desktop: new tabs get no override
             setup.pop("viewport", None)
-            return [size, reload]
+            return [*_on_each_tab(py, size), reload]
         setup["viewport"] = size
         return [
             f"{note} emulate(device={_q(name)}) replays the screen size only: the user agent "
             "and touch input need a new context",
-            size,
+            *_on_each_tab(py, size),
             reload,
         ]
     if kind == "color_scheme":
@@ -324,7 +334,7 @@ def _emulate_step(action: dict[str, Any], py: bool, setup: dict[str, str]) -> li
             if py
             else f"await page.emulateMedia({{ colorScheme: {scheme} }});"
         )
-        return [setup["color_scheme"]]
+        return _on_each_tab(py, setup["color_scheme"])
     if kind == "geolocation":
         coords = [(key, _num(action[key])) for key in ("latitude", "longitude", "accuracy")]
         if py:
@@ -367,8 +377,7 @@ def _emulate_step(action: dict[str, Any], py: bool, setup: dict[str, str]) -> li
         return [
             f"{aw}{ctx}.{clear}(){end}",
             f"{set_offline}({online}){end}",
-            _set_viewport(action["viewport"], py),
-            media,
+            *_on_each_tab(py, _set_viewport(action["viewport"], py), media),
             reload,
         ]
     return [f"{note} {action['action']}: not supported by the generator"]
@@ -416,11 +425,31 @@ def _page_step(action: dict[str, Any], py: bool, setup: dict[str, str]) -> list[
         if not action.get("active"):
             return [f"{aw}{pages}[{int(action['index'])}].close(){end}"]
         # Like the server: the last tab becomes active, or a new one if none is left.
+        close = f"{aw}page.close(){end}"
+        if setup:
+            if py:
+                return [
+                    close,
+                    f"if {pages}:",
+                    f"    page = {pages}[-1]",
+                    "else:",
+                    f"    page = {ctx}.new_page()",
+                    *(f"    {command}" for command in setup.values()),
+                ]
+            return [
+                close,
+                f"if ({pages}.length) {{",
+                f"  page = {pages}[{pages}.length - 1];",
+                "} else {",
+                f"  page = await {ctx}.newPage();",
+                *(f"  {command}" for command in setup.values()),
+                "}",
+            ]
         if py:
             fallback = f"{pages}[-1] if {pages} else {ctx}.new_page()"
         else:
             fallback = f"{pages}.at(-1) ?? (await {ctx}.newPage())"
-        return [f"{aw}page.close(){end}", f"page = {fallback}{end}"]
+        return [close, f"page = {fallback}{end}"]
     return None
 
 
