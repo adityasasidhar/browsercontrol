@@ -29,6 +29,8 @@ FIREFOX_TOOLS = frozenset(
         "get_page_content",
         "screenshot",
         "tabs",
+        "wait_for",
+        "act",
         "connect",
         "set_response_mode",
     }
