@@ -44,6 +44,16 @@ test("ignored and untracked requests are not activity", () => {
   assert.equal(network.busy(7), false);
 });
 
+test("a stale request ending is not activity", () => {
+  // A long poll opened at 0 ms is stale after 10 s; its end must not restart a quiet window.
+  const { network, fire, at } = setup();
+  fire("start", { tabId: 7, requestId: "poll", type: "xmlhttprequest" });
+  at(12000);
+  assert.equal(network.busy(7), false);
+  fire("done", { tabId: 7, requestId: "poll" });
+  assert.equal(network.lastActivity(7), 0);
+});
+
 test("forget drops a tab's requests and activity", () => {
   const { network, fire, at } = setup();
   at(10);

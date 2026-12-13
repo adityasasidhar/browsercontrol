@@ -18,7 +18,12 @@ export function createNetworkTracker(browserApi, isTracked, now = () => Date.now
     lastActivity.set(details.tabId, now());
   }, filter);
   const finished = (details) => {
-    if (inflight.get(details.tabId)?.delete(details.requestId)) lastActivity.set(details.tabId, now());
+    const requests = inflight.get(details.tabId);
+    const started = requests?.get(details.requestId);
+    if (started === undefined) return;
+    requests.delete(details.requestId);
+    // A stale request ending is not activity: it never held settle up while open.
+    if (now() - started < STALE_MS) lastActivity.set(details.tabId, now());
   };
   browserApi.webRequest.onCompleted.addListener(finished, filter);
   browserApi.webRequest.onErrorOccurred.addListener(finished, filter);
