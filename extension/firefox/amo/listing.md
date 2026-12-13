@@ -34,7 +34,7 @@ At most 250 characters.
 >
 > The agent then sees the tab as a screenshot with numbered boxes on everything it can click,
 > and acts by number: navigate, scroll, find, click, type, press keys, pick from dropdowns, tick
-> checkboxes, and read the page. Tabs opened from a shared tab are shared too.
+> checkboxes, wait for the page, and read the page. Tabs opened from a shared tab are shared too.
 >
 > **You stay in control**
 >
@@ -61,7 +61,7 @@ At most 250 characters.
 | `scripting` | To run the extension's own page scripts (finding the clickable elements, clicking, typing) in shared tabs. |
 | `tabs` | To capture the shared tab, read its title and URL, open links in new tabs, and switch between and close the agent's tabs. |
 | `webNavigation` | To list a tab's frames and to know when a navigation in a shared tab has finished. |
-| `webRequest` | To wait until a shared tab's network requests have finished after an action, so the next screenshot shows the result. Requests are only counted, never read or changed. |
+| `webRequest` | To wait until a shared tab's network requests have finished after an action, or when the agent asks to wait for the network to go quiet, so the next screenshot shows the result. Requests are only counted, never read or changed. |
 | `storage` | To remember the pairing secret and the port setting. |
 
 ## Data collection

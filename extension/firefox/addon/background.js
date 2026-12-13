@@ -19,6 +19,7 @@ import { createNetworkTracker } from "./lib/network.js";
 import { createPageCall } from "./lib/page-call.js";
 import { createPageOps } from "./lib/ops-page.js";
 import { createTabOps } from "./lib/ops-tabs.js";
+import { createWaitOps } from "./lib/ops-wait.js";
 import { isRestricted } from "./lib/restricted.js";
 
 const api = globalThis.browser;
@@ -50,6 +51,7 @@ const pageCall = createPageCall(api, PAGE_SCRIPTS, (tabId) => agentTabs.has(tabI
 const ops = {
   ...createTabOps({ browserApi: api, agentTabs, pageCall, network }),
   ...createPageOps({ browserApi: api, pageCall }),
+  ...createWaitOps({ browserApi: api, pageCall, network, isShared: (tabId) => agentTabs.has(tabId) }),
 };
 const tabUrl = async (tabId) => (await api.tabs.get(tabId)).url ?? "";
 

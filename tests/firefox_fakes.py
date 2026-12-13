@@ -14,6 +14,7 @@ class FakeBridge:
     def __init__(self, answers: dict[str, Answer] | None = None) -> None:
         self.answers: dict[str, Answer] = dict(answers or {})
         self.calls: list[tuple[str, dict[str, Any]]] = []
+        self.timeouts: list[float | None] = []
         self.connected = True
         self.port = 9233
         self.pairing = SimpleNamespace(is_paired=True, new_code=lambda: "123456")
@@ -23,6 +24,7 @@ class FakeBridge:
         self, op: str, args: dict[str, Any], timeout_s: float | None = None
     ) -> dict[str, Any]:
         self.calls.append((op, args))
+        self.timeouts.append(timeout_s)
         answer = self.answers.get(op, {})
         if isinstance(answer, Exception):
             raise answer

@@ -8,6 +8,7 @@ import pytest
 from browsercontrol.elements import ElementNotFoundError, StaleElementError
 from browsercontrol.firefox.attachment import (
     ElementDisabledError,
+    FillResult,
     FirefoxAttachment,
     FirefoxRestrictedError,
     NoSharedTabError,
@@ -209,8 +210,55 @@ async def test_close_tab_forgets_it() -> None:
 @pytest.mark.asyncio
 async def test_settle_ignores_restricted_pages() -> None:
     att = _attached({"settle": BridgeError("restricted", "about:blank")})
-    await att.settle(500)
+    assert await att.settle(500) is True
     assert _fake(att).calls[-1] == ("settle", {"tabId": 7, "timeoutMs": 500})
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("answer", "settled"),
+    [({"quiet": True}, True), ({"quiet": False}, False), (BridgeError("timeout", "slow"), False)],
+)
+async def test_settle_says_whether_the_tab_went_quiet(answer: Any, settled: bool) -> None:
+    att = _attached({"settle": answer})
+    assert await att.settle(200) is settled
+
+
+@pytest.mark.asyncio
+async def test_fill_reports_the_field_typed_into() -> None:
+    att = _attached({"fill": {"kind": "custom", "mutations": 1, "password": True}})
+    ref = ElementRef(3, 7, 0, "g1f0-3", None, (0, 0, 10, 10))
+    assert await att.fill(ref, "hunter2") == FillResult("custom", password=True)
+    att = _attached({"fill": {"kind": "fill", "mutations": 1}})
+    assert await att.fill(ref, "x") == FillResult("fill", password=False)
+
+
+@pytest.mark.asyncio
+async def test_wait_for_is_one_request_with_its_own_timeout() -> None:
+    att = _attached({"waitFor": {"met": False, "pending": ["selector"]}})
+    pending = await att.wait_for(text="Saved", selector="#done", state="hidden", timeout_ms=30000)
+    assert pending == ["selector"]
+    assert _fake(att).calls[-1] == (
+        "waitFor",
+        {
+            "tabId": 7,
+            "text": "Saved",
+            "selector": "#done",
+            "state": "hidden",
+            "networkIdle": False,
+            "quietMs": 500,
+            "timeoutMs": 30000,
+        },
+    )
+    # Longer than the wait itself, so the bridge never cuts a wait short.
+    assert (_fake(att).timeouts[-1] or 0) > 30
+
+
+@pytest.mark.asyncio
+async def test_wait_for_on_a_restricted_page() -> None:
+    att = _attached({"waitFor": BridgeError("restricted", "about:reader?url=x")})
+    with pytest.raises(FirefoxRestrictedError, match="about:reader"):
+        await att.wait_for(network_idle=True, timeout_ms=1000)
 
 
 @pytest.mark.asyncio

@@ -27,6 +27,7 @@ __all__ = [
     "ActResult",
     "ElementDisabledError",
     "ElementRef",
+    "FillResult",
     "FirefoxAttachment",
     "FirefoxRestrictedError",
     "FirefoxTab",
@@ -35,8 +36,10 @@ __all__ = [
 
 logger = logging.getLogger(__name__)
 
-# Extra time a settle request gets beyond the settle budget itself.
+# Extra time a settle or wait request gets beyond its own budget.
 SETTLE_GRACE_S = 5.0
+# The network counts as idle after this long with no request in flight (as in Playwright mode).
+NETWORK_IDLE_MS = 500
 
 
 @dataclass
@@ -45,6 +48,15 @@ class ActResult:
 
     mutations: int
     url_changed: bool
+
+
+@dataclass
+class FillResult:
+    """How a fill went: the edit kind ("none" when not a text field), and whether the
+    field actually typed into is a password field (a wrapper can focus a nested one)."""
+
+    kind: str
+    password: bool = False
 
 
 class FirefoxAttachment:
@@ -158,9 +170,13 @@ class FirefoxAttachment:
         result = await self._call("history", {"kind": kind})
         return self._moved_to(result.get("url"))
 
-    async def settle(self, timeout_ms: int) -> None:
+    async def settle(self, timeout_ms: int) -> bool:
+        """Wait for the tab's network to go quiet; False if it stayed busy past the budget.
+
+        Best effort: a page the extension can't wait on counts as settled.
+        """
         try:
-            await self.bridge.request(
+            result = await self.bridge.request(
                 "settle",
                 {"tabId": self.active_tab().tab_id, "timeoutMs": timeout_ms},
                 timeout_s=timeout_ms / 1000 + SETTLE_GRACE_S,
@@ -169,6 +185,33 @@ class FirefoxAttachment:
             if e.kind not in ("restricted", "failed", "timeout"):
                 raise translate(e) from None
             logger.debug(f"Settle skipped: {e}")
+            return e.kind != "timeout"
+        return bool(result.get("quiet", True))
+
+    async def wait_for(
+        self,
+        *,
+        text: str | None = None,
+        selector: str | None = None,
+        state: str = "visible",
+        network_idle: bool = False,
+        timeout_ms: int,
+    ) -> list[str]:
+        """Wait until the conditions hold; the ones still unmet at the timeout.
+
+        The extension polls the tab itself, so a wait is one request. Unmet
+        conditions are named "text", "selector" and "network".
+        """
+        args = {
+            "text": text,
+            "selector": selector,
+            "state": state,
+            "networkIdle": network_idle,
+            "quietMs": NETWORK_IDLE_MS,
+            "timeoutMs": timeout_ms,
+        }
+        result = await self._call("waitFor", args, timeout_s=timeout_ms / 1000 + SETTLE_GRACE_S)
+        return [str(p) for p in result.get("pending", [])]
 
     # ----- actions --------------------------------------------------------
 
@@ -179,11 +222,11 @@ class FirefoxAttachment:
     async def click_at(self, x: float, y: float, button: str, count: int) -> ActResult:
         return _act(await self._call("clickAt", {"x": x, "y": y, "button": button, "count": count}))
 
-    async def fill(self, target: ElementRef, text: str) -> str:
+    async def fill(self, target: ElementRef, text: str) -> FillResult:
         result = await self._call(
             "fill", {"target": target.to_args(), "text": text}, target.element_id
         )
-        return str(result.get("kind", "none"))
+        return FillResult(str(result.get("kind", "none")), bool(result.get("password")))
 
     async def press(self, key: str) -> bool:
         return bool((await self._call("press", {"key": key})).get("emulated"))
@@ -229,13 +272,18 @@ class FirefoxAttachment:
     # ----- internals ------------------------------------------------------
 
     async def _call(
-        self, op: str, args: dict[str, Any], element_id: int | None = None, tab: bool = True
+        self,
+        op: str,
+        args: dict[str, Any],
+        element_id: int | None = None,
+        tab: bool = True,
+        timeout_s: float | None = None,
     ) -> dict[str, Any]:
         tab_id = self.active_tab().tab_id if tab else None
         if tab_id is not None:
             args = {"tabId": tab_id, **args}
         try:
-            return await self.bridge.request(op, args)
+            return await self.bridge.request(op, args, timeout_s=timeout_s)
         except BridgeError as e:
             if e.kind == "no_tab" and tab_id is not None:
                 self._drop(tab_id)

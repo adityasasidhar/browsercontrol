@@ -187,6 +187,7 @@ def firefox_browser_manager(mock_browser_manager):
     from browsercontrol.firefox.attachment import ElementRef, FirefoxAttachment
 
     mock_browser_manager.firefox = create_autospec(FirefoxAttachment, instance=True)
+    mock_browser_manager.firefox.active_tab.return_value.tab_id = 7
     mock_browser_manager.resolve_ref = AsyncMock(
         return_value=ElementRef(3, 7, 0, "g1f0-3", None, (0, 0, 10, 10))
     )

@@ -234,6 +234,8 @@ def test_allowlist_is_exact() -> None:
         "get_page_content",
         "screenshot",
         "tabs",
+        "wait_for",
+        "act",
         "connect",
         "set_response_mode",
     } == FIREFOX_TOOLS

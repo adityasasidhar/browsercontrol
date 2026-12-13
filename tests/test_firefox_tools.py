@@ -10,13 +10,14 @@ from fastmcp import FastMCP
 
 from browsercontrol.config import config
 from browsercontrol.elements import StaleElementError
-from browsercontrol.firefox.attachment import ActResult
+from browsercontrol.firefox.attachment import ActResult, FillResult
 from browsercontrol.firefox.messages import (
     ARIA_UNAVAILABLE,
     FULL_PAGE_UNAVAILABLE,
     KEY_NOT_EMULATED,
     NO_REACTION,
     RESTRICTED_PAGE,
+    STEP_UNAVAILABLE,
     WAITING_FOR_TAB,
 )
 from browsercontrol.firefox.tab import (
@@ -24,12 +25,14 @@ from browsercontrol.firefox.tab import (
     FirefoxRestrictedError,
     NoSharedTabError,
 )
+from browsercontrol.tools.batch import FIREFOX_STEP_ACTIONS, register_batch_tools
 from browsercontrol.tools.content import register_content_tools
 from browsercontrol.tools.forms import register_form_tools
 from browsercontrol.tools.interaction import register_interaction_tools
 from browsercontrol.tools.navigation import register_navigation_tools
 from browsercontrol.tools.search import _format_matches, register_search_tools
 from browsercontrol.tools.tabs import register_tab_tools
+from browsercontrol.tools.waiting import register_waiting_tools
 
 MODULES: dict[str, tuple[str, Callable[[FastMCP], None]]] = {
     "navigate": ("navigation", register_navigation_tools),
@@ -43,6 +46,8 @@ MODULES: dict[str, tuple[str, Callable[[FastMCP], None]]] = {
     "press_key": ("interaction", register_interaction_tools),
     "select_option": ("forms", register_form_tools),
     "check_checkbox": ("forms", register_form_tools),
+    "wait_for": ("waiting", register_waiting_tools),
+    "act": ("batch", register_batch_tools),
 }
 
 
@@ -73,10 +78,11 @@ def fx(firefox_browser_manager: MagicMock) -> Any:
     reacted = ActResult(mutations=2, url_changed=False)
     firefox.click.return_value = reacted
     firefox.click_at.return_value = reacted
-    firefox.fill.return_value = "fill"
+    firefox.fill.return_value = FillResult("fill")
     firefox.press.return_value = True
     firefox.select.return_value = ("Blue", "b")
     firefox.check.return_value = True
+    firefox.wait_for.return_value = []
     firefox_browser_manager.get_element_map.return_value = {
         3: {"tag": "button", "text": "Save", "_ref": "g1f0-3"}
     }
@@ -388,7 +394,7 @@ async def test_type_text_in_firefox(tool: Any, fx: Any, firefox_browser_manager:
 
 @pytest.mark.asyncio
 async def test_type_text_non_field_refused_in_firefox(tool: Any, fx: Any) -> None:
-    fx.fill.return_value = "none"
+    fx.fill.return_value = FillResult("none")
     type_text = await tool("type_text")
     with pytest.raises(RuntimeError, match="is not a text field"):
         await type_text(3, "hello")
@@ -472,3 +478,252 @@ async def test_no_shared_tab_on_click_is_returned(
     firefox_browser_manager.resolve_ref.side_effect = NoSharedTabError()
     click = await tool("click")
     assert await click(3) == WAITING_FOR_TAB
+
+
+@pytest.mark.asyncio
+async def test_wait_for_text_in_firefox(tool: Any, fx: Any) -> None:
+    wait_for = await tool("wait_for")
+    text, _ = await wait_for(text="Saved")
+    fx.wait_for.assert_awaited_once_with(
+        text="Saved", selector=None, state="visible", network_idle=False, timeout_ms=10000
+    )
+    assert text.startswith("Done waiting for text 'Saved' to be visible\n\n")
+
+
+@pytest.mark.asyncio
+async def test_wait_for_timeout_names_what_is_pending(tool: Any, fx: Any) -> None:
+    fx.wait_for.return_value = ["selector", "network"]
+    wait_for = await tool("wait_for")
+    text, _ = await wait_for(
+        text="Saved", selector=".spinner", state="hidden", network_idle=True, timeout_seconds=2
+    )
+    assert fx.wait_for.await_args.kwargs == {
+        "text": "Saved",
+        "selector": ".spinner",
+        "state": "hidden",
+        "network_idle": True,
+        "timeout_ms": 2000,
+    }
+    assert text.startswith("Timed out after 2s waiting for selector '.spinner', network idle\n\n")
+
+
+@pytest.mark.asyncio
+async def test_wait_for_without_condition_settles_in_firefox(
+    tool: Any, fx: Any, firefox_browser_manager: MagicMock
+) -> None:
+    wait_for = await tool("wait_for")
+    text, _ = await wait_for(timeout_seconds=3)
+    fx.wait_for.assert_not_awaited()
+    fx.settle.assert_awaited_once_with(3000)
+    assert text.startswith("Done waiting for the page to settle")
+
+
+@pytest.mark.asyncio
+async def test_wait_for_plain_pause_in_firefox(
+    tool: Any, fx: Any, firefox_browser_manager: MagicMock
+) -> None:
+    wait_for = await tool("wait_for")
+    text, _ = await wait_for(seconds=0.01)
+    assert text.startswith("Waited 0.01s\n\n")
+    fx.wait_for.assert_not_awaited()
+    firefox_browser_manager.settle.assert_not_awaited()
+    with pytest.raises(RuntimeError, match="seconds is a plain pause"):
+        await wait_for(text="x", seconds=1)
+
+
+@pytest.mark.asyncio
+async def test_wait_for_bad_state_in_firefox(tool: Any, fx: Any) -> None:
+    wait_for = await tool("wait_for")
+    with pytest.raises(RuntimeError, match="state must be one of"):
+        await wait_for(text="x", state="gone")
+    fx.wait_for.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_wait_for_failure_in_firefox(tool: Any, fx: Any) -> None:
+    fx.wait_for.side_effect = RuntimeError('"[" is not a valid CSS selector.')
+    wait_for = await tool("wait_for")
+    with pytest.raises(RuntimeError, match=r"Wait for failed: .* not a valid CSS selector"):
+        await wait_for(selector="[")
+
+
+@pytest.mark.asyncio
+async def test_wait_for_notices_in_firefox(tool: Any, fx: Any) -> None:
+    wait_for = await tool("wait_for")
+    fx.wait_for.side_effect = FirefoxRestrictedError("about:reader")
+    assert await wait_for(text="x") == RESTRICTED_PAGE.format(url="about:reader")
+    fx.wait_for.side_effect = NoSharedTabError()
+    assert await wait_for(text="x") == WAITING_FOR_TAB
+
+
+@pytest.mark.asyncio
+async def test_act_runs_every_step_in_firefox(
+    tool: Any, fx: Any, firefox_browser_manager: MagicMock
+) -> None:
+    ref = firefox_browser_manager.resolve_ref.return_value
+    act = await tool("act")
+    text, _ = await act(
+        [
+            {"action": "click", "element_id": 3},
+            {"action": "double_click", "element_id": 3},
+            {"action": "type", "element_id": 3, "text": "hi"},
+            {"action": "select", "element_id": 3, "option": "Blue"},
+            {"action": "check", "element_id": 3, "checked": False},
+            {"action": "press", "key": "Enter"},
+            {"action": "scroll", "direction": "down", "amount": "small"},
+            {"action": "navigate", "url": "https://example.com/"},
+            {"action": "wait", "seconds": 0.01},
+            {"action": "wait_for", "selector": "#done", "timeout_seconds": 2},
+        ]
+    )
+    assert text.split("\n\n")[0] == "\n".join(
+        [
+            "Ran 10 of 10 step(s), 0 failed:",
+            "  1. ok: clicked [3]",
+            "  2. ok: double-clicked [3]",
+            "  3. ok: typed 'hi' into [3]",
+            "  4. ok: selected 'Blue' in [3]",
+            "  5. ok: unchecked [3]",
+            "  6. ok: pressed Enter",
+            "  7. ok: scrolled down 100px",
+            "  8. ok: navigated to https://example.com/",
+            "  9. ok: waited 10ms",
+            "  10. ok: saw selector '#done'",
+        ]
+    )
+    assert [c.args for c in fx.click.await_args_list] == [(ref, "left", 1), (ref, "left", 2)]
+    fx.fill.assert_awaited_once_with(ref, "hi")
+    fx.select.assert_awaited_once_with(ref, "Blue")
+    fx.check.assert_awaited_once_with(ref, False)
+    fx.press.assert_awaited_once_with("Enter")
+    fx.scroll.assert_awaited_once_with(0, 100)
+    fx.goto.assert_awaited_once_with("https://example.com/")
+    fx.wait_for.assert_awaited_once_with(text=None, selector="#done", timeout_ms=2000)
+    assert NO_REACTION not in text and "cannot run" not in text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("action", ["hover", "drag"])
+async def test_act_step_firefox_cannot_do(tool: Any, fx: Any, action: str) -> None:
+    act = await tool("act")
+    steps = [
+        {"action": action, "element_id": 3, "target_id": 4},
+        {"action": "click", "element_id": 3},
+    ]
+    message = STEP_UNAVAILABLE.format(action=action, available=", ".join(FIREFOX_STEP_ACTIONS))
+    text, _ = await act(steps)
+    assert f"  1. FAILED ({action}): {message}\n  ... 1 remaining step(s) skipped" in text
+    fx.click.assert_not_awaited()
+    text, _ = await act(steps, stop_on_error=False)
+    assert "Ran 2 of 2 step(s), 1 failed:" in text and "  2. ok: clicked [3]" in text
+
+
+@pytest.mark.asyncio
+async def test_act_step_failures_in_firefox(
+    tool: Any, fx: Any, firefox_browser_manager: MagicMock
+) -> None:
+    firefox_browser_manager.resolve_ref.side_effect = [
+        StaleElementError(3, "it moved"),
+        firefox_browser_manager.resolve_ref.return_value,
+        firefox_browser_manager.resolve_ref.return_value,
+    ]
+    fx.click.side_effect = ElementDisabledError(3)
+    fx.fill.return_value = FillResult("none")
+    fx.wait_for.return_value = ["text"]
+    act = await tool("act")
+    with patch.object(config, "allowed_domains", ["example.com"]):
+        text, _ = await act(
+            [
+                {"action": "click", "element_id": 3},
+                {"action": "click", "element_id": 3},
+                {"action": "type", "element_id": 3, "text": "x"},
+                {"action": "wait_for", "text": "Saved", "timeout_seconds": 1},
+                {"action": "navigate", "url": "https://evil.test/"},
+                {"action": "fly"},
+            ],
+            stop_on_error=False,
+        )
+    lines = text.split("\n\n")[0].splitlines()
+    assert lines[0] == "Ran 6 of 6 step(s), 6 failed:"
+    assert lines[1].startswith("  1. FAILED (click): Element 3 is stale")
+    assert lines[2] == "  2. FAILED (click): element 3 is disabled"
+    assert lines[3] == "  3. FAILED (type): element 3 is not a text field"
+    assert lines[4] == "  4. FAILED (wait_for): timed out after 1000ms waiting for text 'Saved'"
+    assert "not in BROWSER_ALLOWED_DOMAINS" in lines[5]
+    assert lines[6].startswith("  6. FAILED (fly): unknown action 'fly'")
+    fx.goto.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_act_hides_typed_passwords_in_firefox(
+    tool: Any, firefox_browser_manager: MagicMock
+) -> None:
+    firefox_browser_manager.get_element_map.return_value = {3: {"tag": "input", "type": "password"}}
+    act = await tool("act")
+    text, _ = await act([{"action": "type", "element_id": 3, "text": "hunter2"}])
+    assert "typed ******* into [3]" in text and "hunter2" not in text
+
+
+@pytest.mark.asyncio
+async def test_act_reports_firefox_caveats_once(tool: Any, fx: Any) -> None:
+    fx.click.return_value = ActResult(mutations=0, url_changed=False)
+    fx.press.return_value = False
+    act = await tool("act")
+    text, _ = await act(
+        [
+            {"action": "click", "element_id": 3},
+            {"action": "click", "element_id": 3},
+            {"action": "press", "key": "Control+T"},
+        ]
+    )
+    assert text.count(NO_REACTION) == 1
+    assert text.endswith(KEY_NOT_EMULATED.format(key="Control+T"))
+
+
+@pytest.mark.asyncio
+async def test_act_without_shared_tab_runs_nothing(tool: Any, fx: Any) -> None:
+    fx.active_tab.side_effect = NoSharedTabError()
+    act = await tool("act")
+    assert await act([{"action": "click", "element_id": 3}]) == WAITING_FOR_TAB
+    fx.click.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_act_keeps_its_report_when_the_tab_goes_away(
+    tool: Any, fx: Any, firefox_browser_manager: MagicMock
+) -> None:
+    fx.press.side_effect = [True, NoSharedTabError()]
+    firefox_browser_manager.screenshot_with_som.side_effect = NoSharedTabError()
+    act = await tool("act")
+    text = await act(
+        [
+            {"action": "press", "key": "a"},
+            {"action": "press", "key": "b"},
+            {"action": "press", "key": "c"},
+        ],
+        stop_on_error=False,
+    )
+    assert isinstance(text, str)
+    assert text.startswith("Ran 2 of 3 step(s), 1 failed:\n  1. ok: pressed a\n  2. FAILED")
+    assert "  ... 1 remaining step(s) skipped" in text
+    assert text.endswith(f"\n\n{WAITING_FOR_TAB}")
+
+
+@pytest.mark.asyncio
+async def test_act_on_a_page_firefox_keeps_out(
+    tool: Any, firefox_browser_manager: MagicMock
+) -> None:
+    firefox_browser_manager.screenshot_with_som.side_effect = FirefoxRestrictedError("about:x")
+    act = await tool("act")
+    text = await act([{"action": "navigate", "url": "https://example.com/doc.pdf"}])
+    assert text == (
+        "Ran 1 of 1 step(s), 0 failed:\n  1. ok: navigated to https://example.com/doc.pdf"
+        f"\n\n{RESTRICTED_PAGE.format(url='about:x')}"
+    )
+
+
+@pytest.mark.asyncio
+async def test_act_with_no_steps_in_firefox(tool: Any) -> None:
+    act = await tool("act")
+    with pytest.raises(RuntimeError, match="steps is empty"):
+        await act([])
