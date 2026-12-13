@@ -7,11 +7,19 @@ import { createWaitOps, holds } from "../addon/lib/ops-wait.js";
 const FRAMES = [{ frameId: 0, parentFrameId: -1 }, { frameId: 5, parentFrameId: 0 }];
 
 // `probe(frameId, clock, args)` answers a frame's waitProbe, or throws.
-function setup({ url = "https://example.com/", probe = () => ({ text: "detached", selector: "detached" }), busyUntil = 0 } = {}) {
+// `url` may be a function of the clock; `shared(clock)` says whether the tab is still
+// shared; `lastActivity(clock)` is when the last counted request started or ended.
+function setup({
+  url = "https://example.com/",
+  probe = () => ({ text: "detached", selector: "detached" }),
+  busyUntil = 0,
+  shared = () => true,
+  lastActivity = () => 0,
+} = {}) {
   let clock = 0;
   const calls = [];
   const browserApi = {
-    tabs: { async get(tabId) { return { id: tabId, url }; } },
+    tabs: { async get(tabId) { return { id: tabId, url: typeof url === "function" ? url(clock) : url }; } },
     webNavigation: { async getAllFrames() { return FRAMES; } },
   };
   const pageCall = async (tabId, frameId, namespace, name, args) => {
@@ -21,7 +29,8 @@ function setup({ url = "https://example.com/", probe = () => ({ text: "detached"
   const ops = createWaitOps({
     browserApi,
     pageCall,
-    network: { busy: () => clock < busyUntil },
+    network: { busy: () => clock < busyUntil, lastActivity: () => lastActivity(clock) },
+    isShared: () => shared(clock),
     sleep: async (ms) => { clock += ms; await new Promise((r) => setImmediate(r)); },
     now: () => clock,
   });
@@ -116,6 +125,36 @@ test("the wait ends when the tab stops being shared", async () => {
   await assert.rejects(ops.waitFor({ tabId: 7, text: "x", timeoutMs: 5000 }), (e) => e instanceof OpError && e.kind === "no_tab");
 });
 
+test("a tab unshared mid-wait answers no_tab without telling where it went", async () => {
+  // The user stops sharing at 200 ms, then opens reader view in that tab.
+  const { ops } = setup({
+    url: (t) => (t >= 200 ? "about:reader?url=https://example.com/private" : "https://example.com/"),
+    shared: (t) => t < 200,
+    probe: () => ({ text: "detached", selector: null }),
+  });
+  await assert.rejects(
+    ops.waitFor({ tabId: 7, text: "x", timeoutMs: 5000 }),
+    (e) => e instanceof OpError && e.kind === "no_tab" && !e.message.includes("private"),
+  );
+});
+
+test("sharing is checked again after reading the tab", async () => {
+  // Sharing ends while tabs.get is answering: its URL must not be used.
+  let reads = 0;
+  const { ops } = setup({
+    url: () => {
+      reads += 1;
+      return "about:reader?url=https://example.com/private";
+    },
+    shared: () => reads === 0,
+  });
+  await assert.rejects(
+    ops.waitFor({ tabId: 7, text: "x", timeoutMs: 5000 }),
+    (e) => e instanceof OpError && e.kind === "no_tab" && !e.message.includes("private"),
+  );
+  assert.equal(reads, 1);
+});
+
 test("a restricted page answers restricted", async () => {
   const { ops, calls } = setup({ url: "about:config" });
   await assert.rejects(
@@ -131,6 +170,16 @@ test("network idle waits for quietMs without a request in flight", async () => {
   assert.deepEqual(result, { met: true, pending: [] });
   assert.ok(clock() >= 800 && clock() <= 900, String(clock()));
   assert.deepEqual(calls, [], "no page probe without text or selector");
+});
+
+test("requests that start and end between polls restart the quiet window", async () => {
+  // Never busy when polled, but a request ran at 50-90 ms, 150-190 ms, ... 450-490 ms.
+  const { ops, clock } = setup({
+    lastActivity: (t) => (t >= 500 ? 490 : t >= 100 ? Math.floor(t / 100) * 100 - 10 : 0),
+  });
+  const result = await ops.waitFor({ tabId: 7, networkIdle: true, quietMs: 500, timeoutMs: 5000 });
+  assert.deepEqual(result, { met: true, pending: [] });
+  assert.ok(clock() >= 990, `met at ${clock()} ms, under 500 ms after the last request`);
 });
 
 test("network idle that never comes is reported pending", async () => {

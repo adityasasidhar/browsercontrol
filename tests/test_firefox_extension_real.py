@@ -91,6 +91,13 @@ FORMS_PAGE = """<!doctype html><html><body style="margin:0;font:16px sans-serif"
 </script>
 </body></html>"""
 
+# Text that wait_for must see although it has no box of its own: a button input's
+# value, and text inside display: contents.
+WAITS_PAGE = """<!doctype html><html><body style="margin:0;font:16px sans-serif">
+<input type="submit" value="Send it">
+<p>Status: <span style="display:contents">Saved ok</span></p>
+</body></html>"""
+
 
 @pytest.fixture(scope="module")
 def site() -> Iterator[str]:
@@ -118,6 +125,7 @@ def site() -> Iterator[str]:
             "/other": OTHER_PAGE,
             "/firefox": FIREFOX_PAGE,
             "/forms": FORMS_PAGE,
+            "/waits": WAITS_PAGE,
         }
     )
     thread = threading.Thread(target=httpd.serve_forever, daemon=True)
@@ -363,6 +371,13 @@ async def test_wait_for_text_in_frames_and_shadow_roots(ff: Attached) -> None:
     await open_page(ff, "/")
     for words in ("cross button", "shadow button"):
         text, _, is_error = await call(ff, "wait_for", text=words, timeout_seconds=5)
+        assert not is_error and text.startswith("Done waiting"), text
+
+
+async def test_wait_for_button_values_and_display_contents(ff: Attached) -> None:
+    await open_page(ff, "/waits")
+    for words in ("Send it", "Saved ok"):
+        text, _, is_error = await call(ff, "wait_for", text=words, timeout_seconds=3)
         assert not is_error and text.startswith("Done waiting"), text
 
 

@@ -10,7 +10,7 @@ from fastmcp import FastMCP
 
 from browsercontrol.config import config
 from browsercontrol.elements import StaleElementError
-from browsercontrol.firefox.attachment import ActResult
+from browsercontrol.firefox.attachment import ActResult, FillResult
 from browsercontrol.firefox.messages import (
     ARIA_UNAVAILABLE,
     FULL_PAGE_UNAVAILABLE,
@@ -78,7 +78,7 @@ def fx(firefox_browser_manager: MagicMock) -> Any:
     reacted = ActResult(mutations=2, url_changed=False)
     firefox.click.return_value = reacted
     firefox.click_at.return_value = reacted
-    firefox.fill.return_value = "fill"
+    firefox.fill.return_value = FillResult("fill")
     firefox.press.return_value = True
     firefox.select.return_value = ("Blue", "b")
     firefox.check.return_value = True
@@ -394,7 +394,7 @@ async def test_type_text_in_firefox(tool: Any, fx: Any, firefox_browser_manager:
 
 @pytest.mark.asyncio
 async def test_type_text_non_field_refused_in_firefox(tool: Any, fx: Any) -> None:
-    fx.fill.return_value = "none"
+    fx.fill.return_value = FillResult("none")
     type_text = await tool("type_text")
     with pytest.raises(RuntimeError, match="is not a text field"):
         await type_text(3, "hello")
@@ -514,7 +514,7 @@ async def test_wait_for_without_condition_settles_in_firefox(
     wait_for = await tool("wait_for")
     text, _ = await wait_for(timeout_seconds=3)
     fx.wait_for.assert_not_awaited()
-    firefox_browser_manager.settle.assert_awaited_once_with(3000)
+    fx.settle.assert_awaited_once_with(3000)
     assert text.startswith("Done waiting for the page to settle")
 
 
@@ -628,7 +628,7 @@ async def test_act_step_failures_in_firefox(
         firefox_browser_manager.resolve_ref.return_value,
     ]
     fx.click.side_effect = ElementDisabledError(3)
-    fx.fill.return_value = "none"
+    fx.fill.return_value = FillResult("none")
     fx.wait_for.return_value = ["text"]
     act = await tool("act")
     with patch.object(config, "allowed_domains", ["example.com"]):

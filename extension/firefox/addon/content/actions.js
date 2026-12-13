@@ -445,7 +445,12 @@
   const NO_TEXT = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "HEAD", "TITLE"]);
   const normalize = (s) => String(s ?? "").replace(/\s+/g, " ").trim().toLowerCase();
 
+  // Button inputs show their value; Playwright's get_by_text matches it.
+  const BUTTON_INPUTS = 'input[type="submit" i], input[type="button" i]';
+  const isButtonInput = (el) => el.tagName === "INPUT" && (el.type === "submit" || el.type === "button");
+
   function textOf(node) {
+    if (node.nodeType === Node.ELEMENT_NODE && isButtonInput(node)) return node.value;
     let out = "";
     for (const child of node.childNodes) {
       if (child.nodeType === Node.TEXT_NODE) out += child.data;
@@ -474,8 +479,10 @@
     const roots = [document.body ?? document.documentElement];
     for (const el of deepQueryAll("*")) if (el.shadowRoot) roots.push(el.shadowRoot);
     for (const root of roots) {
-      // textContent is a fast superset check; most polls end here.
-      if (root && normalize(root.textContent).includes(q) && has(root)) descend(root);
+      // textContent is a fast superset check; most polls end here. It leaves out button
+      // inputs' values, so a root holding any goes to the full check.
+      const maybe = root && (normalize(root.textContent).includes(q) || root.querySelector(BUTTON_INPUTS));
+      if (maybe && has(root)) descend(root);
     }
     return found;
   }
@@ -488,10 +495,27 @@
     }
   }
 
-  // Visible as Playwright means it: a non-empty box, and not visibility: hidden.
+  // Visible as Playwright means it: a non-empty box, and not visibility: hidden. An
+  // element with display: contents has no box of its own; it is visible when one of
+  // its children is (an element, or a text node with a non-empty box).
   function shown(el) {
+    const style = getComputedStyle(el);
+    if (style.display === "contents") {
+      for (const child of el.childNodes) {
+        if (child.nodeType === Node.ELEMENT_NODE && shown(child)) return true;
+        if (child.nodeType === Node.TEXT_NODE && textShown(child)) return true;
+      }
+      return false;
+    }
     const r = el.getBoundingClientRect();
-    return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility === "visible";
+    return r.width > 0 && r.height > 0 && style.visibility === "visible";
+  }
+
+  function textShown(node) {
+    const range = node.ownerDocument.createRange();
+    range.selectNode(node);
+    const r = range.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
   }
 
   const stateOf = (els) => (els.length === 0 ? "detached" : els.some(shown) ? "visible" : "hidden");
@@ -556,6 +580,7 @@
       if (kind === "none") return { kind, mutations: 0 };
       const readOnly = () => fail("failed", "The element is read-only, so nothing was typed.");
       if (kind === "fill" && isReadOnly(el)) readOnly();
+      let filled = el; // The field typed into: a widget can focus a nested one.
       const { mutations } = await tracked(() => {
         if (kind === "fill") {
           setText(el, text);
@@ -571,9 +596,12 @@
           fail("failed", "Clicking the element did not focus a text field, so nothing was typed.");
         }
         if (isReadOnly(editor)) readOnly();
+        filled = editor;
         setText(editor, text);
       });
-      return { kind, mutations };
+      // Whether it is a password field, so the server can keep the text out of its reports.
+      const password = filled?.tagName === "INPUT" && filled.type === "password";
+      return { kind, mutations, password };
     },
 
     async press(combo) {

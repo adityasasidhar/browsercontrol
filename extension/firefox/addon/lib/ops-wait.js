@@ -3,6 +3,7 @@
 // and the selector (actions.js waitProbe), and checks the tab's in-flight requests.
 
 import { OpError } from "./dispatch.js";
+import { NOT_SHARED } from "./page-call.js";
 import { isRestricted } from "./restricted.js";
 
 export const WAIT_STATES = ["visible", "hidden", "attached", "detached"];
@@ -28,7 +29,13 @@ export function holds(found, state) {
   }
 }
 
-export function createWaitOps({ browserApi, pageCall, network, sleep = defaultSleep, now = () => Date.now() }) {
+export function createWaitOps({ browserApi, pageCall, network, isShared, sleep = defaultSleep, now = () => Date.now() }) {
+  // Checked on every poll, before and after reading the tab: once the user stops sharing
+  // it, nothing about the tab (such as the page it moved to) reaches the agent.
+  function checkShared(tabId) {
+    if (!isShared(tabId)) throw new OpError("no_tab", NOT_SHARED);
+  }
+
   // What every frame found, merged; null when the top frame could not be read (it is
   // mid-navigation), so a poll never mistakes a page in transit for one without matches.
   async function probe(tabId, args) {
@@ -66,7 +73,9 @@ export function createWaitOps({ browserApi, pageCall, network, sleep = defaultSl
       const deadline = now() + Math.max(0, Number(timeoutMs) || 0);
       let quietSince = null;
       for (;;) {
+        checkShared(tabId);
         const tab = await browserApi.tabs.get(tabId);
+        checkShared(tabId);
         if (isRestricted(tab.url)) throw new OpError("restricted", tab.url ?? "");
         const pending = [];
         if (args.text !== null || args.selector !== null) {
@@ -76,8 +85,13 @@ export function createWaitOps({ browserApi, pageCall, network, sleep = defaultSl
           }
         }
         if (networkIdle) {
-          if (network.busy(tabId)) quietSince = null;
-          else quietSince ??= now();
+          if (network.busy(tabId)) {
+            quietSince = null;
+          } else {
+            // Quiet since the later of this poll and the last request, so requests that
+            // start and finish between polls still restart the window.
+            quietSince = Math.max(quietSince ?? now(), network.lastActivity(tabId));
+          }
           if (quietSince === null || now() - quietSince < quietMs) pending.push("network");
         }
         if (pending.length === 0) return { met: true, pending };

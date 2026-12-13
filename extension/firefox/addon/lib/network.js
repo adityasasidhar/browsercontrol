@@ -6,14 +6,20 @@ const STALE_MS = 10000;
 
 export function createNetworkTracker(browserApi, isTracked, now = () => Date.now()) {
   const inflight = new Map();
+  // When a counted request last started or finished, per tab: a request that starts and
+  // ends between two polls still restarts the quiet window.
+  const lastActivity = new Map();
   const filter = { urls: ["<all_urls>"] };
 
   browserApi.webRequest.onBeforeRequest.addListener((details) => {
     if (details.tabId < 0 || IGNORED_TYPES.has(details.type) || !isTracked(details.tabId)) return;
     if (!inflight.has(details.tabId)) inflight.set(details.tabId, new Map());
     inflight.get(details.tabId).set(details.requestId, now());
+    lastActivity.set(details.tabId, now());
   }, filter);
-  const finished = (details) => inflight.get(details.tabId)?.delete(details.requestId);
+  const finished = (details) => {
+    if (inflight.get(details.tabId)?.delete(details.requestId)) lastActivity.set(details.tabId, now());
+  };
   browserApi.webRequest.onCompleted.addListener(finished, filter);
   browserApi.webRequest.onErrorOccurred.addListener(finished, filter);
 
@@ -25,8 +31,13 @@ export function createNetworkTracker(browserApi, isTracked, now = () => Date.now
       for (const started of requests.values()) if (t - started < STALE_MS) return true;
       return false;
     },
+    // When a counted request last started or finished in the tab (0 if none has).
+    lastActivity(tabId) {
+      return lastActivity.get(tabId) ?? 0;
+    },
     forget(tabId) {
       inflight.delete(tabId);
+      lastActivity.delete(tabId);
     },
   };
 }

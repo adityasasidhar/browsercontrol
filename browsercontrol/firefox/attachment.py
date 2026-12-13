@@ -27,6 +27,7 @@ __all__ = [
     "ActResult",
     "ElementDisabledError",
     "ElementRef",
+    "FillResult",
     "FirefoxAttachment",
     "FirefoxRestrictedError",
     "FirefoxTab",
@@ -47,6 +48,15 @@ class ActResult:
 
     mutations: int
     url_changed: bool
+
+
+@dataclass
+class FillResult:
+    """How a fill went: the edit kind ("none" when not a text field), and whether the
+    field actually typed into is a password field (a wrapper can focus a nested one)."""
+
+    kind: str
+    password: bool = False
 
 
 class FirefoxAttachment:
@@ -160,9 +170,13 @@ class FirefoxAttachment:
         result = await self._call("history", {"kind": kind})
         return self._moved_to(result.get("url"))
 
-    async def settle(self, timeout_ms: int) -> None:
+    async def settle(self, timeout_ms: int) -> bool:
+        """Wait for the tab's network to go quiet; False if it stayed busy past the budget.
+
+        Best effort: a page the extension can't wait on counts as settled.
+        """
         try:
-            await self.bridge.request(
+            result = await self.bridge.request(
                 "settle",
                 {"tabId": self.active_tab().tab_id, "timeoutMs": timeout_ms},
                 timeout_s=timeout_ms / 1000 + SETTLE_GRACE_S,
@@ -171,6 +185,8 @@ class FirefoxAttachment:
             if e.kind not in ("restricted", "failed", "timeout"):
                 raise translate(e) from None
             logger.debug(f"Settle skipped: {e}")
+            return e.kind != "timeout"
+        return bool(result.get("quiet", True))
 
     async def wait_for(
         self,
@@ -206,11 +222,11 @@ class FirefoxAttachment:
     async def click_at(self, x: float, y: float, button: str, count: int) -> ActResult:
         return _act(await self._call("clickAt", {"x": x, "y": y, "button": button, "count": count}))
 
-    async def fill(self, target: ElementRef, text: str) -> str:
+    async def fill(self, target: ElementRef, text: str) -> FillResult:
         result = await self._call(
             "fill", {"target": target.to_args(), "text": text}, target.element_id
         )
-        return str(result.get("kind", "none"))
+        return FillResult(str(result.get("kind", "none")), bool(result.get("password")))
 
     async def press(self, key: str) -> bool:
         return bool((await self._call("press", {"key": key})).get("emulated"))

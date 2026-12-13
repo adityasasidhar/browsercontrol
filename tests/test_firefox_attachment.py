@@ -8,6 +8,7 @@ import pytest
 from browsercontrol.elements import ElementNotFoundError, StaleElementError
 from browsercontrol.firefox.attachment import (
     ElementDisabledError,
+    FillResult,
     FirefoxAttachment,
     FirefoxRestrictedError,
     NoSharedTabError,
@@ -209,8 +210,27 @@ async def test_close_tab_forgets_it() -> None:
 @pytest.mark.asyncio
 async def test_settle_ignores_restricted_pages() -> None:
     att = _attached({"settle": BridgeError("restricted", "about:blank")})
-    await att.settle(500)
+    assert await att.settle(500) is True
     assert _fake(att).calls[-1] == ("settle", {"tabId": 7, "timeoutMs": 500})
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("answer", "settled"),
+    [({"quiet": True}, True), ({"quiet": False}, False), (BridgeError("timeout", "slow"), False)],
+)
+async def test_settle_says_whether_the_tab_went_quiet(answer: Any, settled: bool) -> None:
+    att = _attached({"settle": answer})
+    assert await att.settle(200) is settled
+
+
+@pytest.mark.asyncio
+async def test_fill_reports_the_field_typed_into() -> None:
+    att = _attached({"fill": {"kind": "custom", "mutations": 1, "password": True}})
+    ref = ElementRef(3, 7, 0, "g1f0-3", None, (0, 0, 10, 10))
+    assert await att.fill(ref, "hunter2") == FillResult("custom", password=True)
+    att = _attached({"fill": {"kind": "fill", "mutations": 1}})
+    assert await att.fill(ref, "x") == FillResult("fill", password=False)
 
 
 @pytest.mark.asyncio

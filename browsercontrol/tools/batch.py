@@ -15,7 +15,12 @@ from browsercontrol.firefox.attachment import (
     FirefoxAttachment,
     NoSharedTabError,
 )
-from browsercontrol.firefox.messages import KEY_NOT_EMULATED, NO_REACTION, STEP_UNAVAILABLE
+from browsercontrol.firefox.messages import (
+    BATCH_TAB_CHANGED,
+    KEY_NOT_EMULATED,
+    NO_REACTION,
+    STEP_UNAVAILABLE,
+)
 from browsercontrol.navigation_policy import check_navigation_allowed
 from browsercontrol.pointer import track_pointer
 from browsercontrol.tools._firefox_mode import FIREFOX_NOTICES, firefox_call
@@ -44,6 +49,13 @@ STEP_ACTIONS = (
 )
 # Firefox has no hover or drag: the extension can only send simulated input.
 FIREFOX_STEP_ACTIONS = tuple(a for a in STEP_ACTIONS if a not in ("hover", "drag"))
+
+
+class TabChangedError(RuntimeError):
+    """The Firefox tab an act call started in is no longer the agent's active tab."""
+
+    def __init__(self) -> None:
+        super().__init__(BATCH_TAB_CHANGED)
 
 
 def _need(step: dict[str, Any], key: str) -> Any:
@@ -190,8 +202,22 @@ async def _run_step(step: dict[str, Any]) -> str:
     raise ValueError(f"unknown action {action!r}; use one of: {', '.join(STEP_ACTIONS)}")
 
 
-async def _ff_run_step(firefox: FirefoxAttachment, step: dict[str, Any], notes: list[str]) -> str:
-    """Execute one step in the shared Firefox tab. Raises on failure; ``notes`` gathers caveats."""
+def _ff_check_tab(firefox: FirefoxAttachment, start_tab: int) -> None:
+    """Apply the extension's tab events; stop if the batch's tab is no longer the active one."""
+    browser.sync_firefox(firefox)
+    if firefox.active_tab().tab_id != start_tab:
+        raise TabChangedError()
+
+
+async def _ff_run_step(
+    firefox: FirefoxAttachment, step: dict[str, Any], notes: list[str], start_tab: int
+) -> str:
+    """Execute one step in the batch's Firefox tab. Raises on failure; ``notes`` gathers caveats.
+
+    The batch stays in the tab it started in: if the user stops sharing it, or shares
+    another tab, the step fails with ``TabChangedError`` rather than act elsewhere.
+    """
+    _ff_check_tab(firefox, start_tab)
     action = step.get("action")
     if action in ("hover", "drag"):
         available = ", ".join(FIREFOX_STEP_ACTIONS)
@@ -232,13 +258,17 @@ async def _ff_run_step(firefox: FirefoxAttachment, step: dict[str, Any], notes: 
 
     element_id = int(_need(step, "element_id"))
     ref = await browser.resolve_ref(element_id)
+    if ref.tab_id != start_tab:  # Resolving applied tab events that moved the agent's tab.
+        raise TabChangedError()
     try:
         if action == "type":
             text = str(_need(step, "text"))
-            if await firefox.fill(ref, text) == "none":
+            filled = await firefox.fill(ref, text)
+            if filled.kind == "none":
                 raise ValueError(f"element {element_id} is not a text field")
             elem = browser.get_element_map().get(element_id, {})
-            shown = "*" * len(text) if elem.get("type") == "password" else repr(text)
+            secret = filled.password or elem.get("type") == "password"
+            shown = "*" * len(text) if secret else repr(text)
             return f"typed {shown} into [{element_id}]"
         if action == "select":
             option = str(_need(step, "option"))
@@ -267,20 +297,25 @@ def register_batch_tools(mcp: FastMCP) -> None:
     ) -> str | tuple[str, Image]:
         try:
             _check_steps(steps)
-            firefox.active_tab()  # No shared tab: firefox_call answers with the waiting message.
+            # No shared tab: firefox_call answers with the waiting message.
+            start_tab = firefox.active_tab().tab_id
             notes: list[str] = []
             report = await _run_steps(
                 steps,
                 stop_on_error,
-                lambda step: _ff_run_step(firefox, step, notes),
-                fatal=(NoSharedTabError,),
+                lambda step: _ff_run_step(firefox, step, notes, start_tab),
+                fatal=(NoSharedTabError, TabChangedError),
             )
+            caveats = "".join(f"\n\n{note}" for note in dict.fromkeys(notes))
             try:
                 image, summary = await get_screenshot_with_summary(browser)
             except FIREFOX_NOTICES as e:
                 # The tab left, or moved to a page Firefox keeps out: the report still counts.
-                return f"{report}\n\n{e}"
-            caveats = "".join(f"\n\n{note}" for note in dict.fromkeys(notes))
+                return f"{report}\n\n{e}{caveats}"
+            except Exception as e:
+                # The steps ran; losing the screenshot must not lose which of them did.
+                logger.error(f"act screenshot failed: {e}")
+                return f"{report}\n\nThe screenshot after the steps failed: {e}{caveats}"
             return f"{report}\n\n{summary}{caveats}", image
         except FIREFOX_NOTICES:
             raise

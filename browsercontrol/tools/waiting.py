@@ -78,7 +78,8 @@ def register_waiting_tools(mcp: FastMCP) -> None:
                 timed_out = [labels[p] for p in pending if p in labels]
             else:
                 waited.append("the page to settle")
-                await browser.settle(timeout_ms)
+                if not await firefox.settle(timeout_ms):
+                    timed_out.append("the page to settle")
             image, summary = await get_screenshot_with_summary(browser)
             return f"{_wait_status(waited, timed_out, timeout_seconds)}\n\n{summary}", image
         except FIREFOX_NOTICES:

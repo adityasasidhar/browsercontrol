@@ -51,7 +51,7 @@ const pageCall = createPageCall(api, PAGE_SCRIPTS, (tabId) => agentTabs.has(tabI
 const ops = {
   ...createTabOps({ browserApi: api, agentTabs, pageCall, network }),
   ...createPageOps({ browserApi: api, pageCall }),
-  ...createWaitOps({ browserApi: api, pageCall, network }),
+  ...createWaitOps({ browserApi: api, pageCall, network, isShared: (tabId) => agentTabs.has(tabId) }),
 };
 const tabUrl = async (tabId) => (await api.tabs.get(tabId)).url ?? "";
 

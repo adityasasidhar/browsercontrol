@@ -133,7 +133,7 @@ def register_interaction_tools(mcp: FastMCP) -> None:
             try:
                 ref = await browser.resolve_ref(element_id)
                 logger.info(f"Typing into element {element_id}")
-                kind = await firefox.fill(ref, text)
+                kind = (await firefox.fill(ref, text)).kind
             except ElementError as e:
                 return await element_error_result(browser, e)
             except ElementDisabledError:
