@@ -206,39 +206,76 @@ def _locator_ts(target: dict[str, Any]) -> str:
     return expr + (".first()" if target.get("first") else "")
 
 
+def _attr(value: Any) -> str:
+    """A quoted attribute value for a CSS or Playwright selector."""
+    return '"' + str(value).replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
 def _css_or_any(frame_target: dict[str, Any]) -> str:
     """frame_locator() takes a selector; role/text candidates become internal selectors."""
     kind = frame_target["kind"]
     if kind == "css":
         return str(frame_target["value"])
     if kind == "testid":
-        return f'[data-testid="{frame_target["value"]}"]'
+        return f"[data-testid={_attr(frame_target['value'])}]"
     if kind == "role":
-        return f'internal:role={frame_target["role"]}[name="{frame_target["name"]}"s]'
+        return f"internal:role={frame_target['role']}[name={_attr(frame_target['name'])}s]"
     return "iframe"
 
 
-def _route_pattern(pattern: str, lang: str) -> str:
+def _glob_regex(glob: str) -> str:
+    """An fnmatch glob (``*``, ``?``, ``[...]``) as an anchored regex Python and JS both read.
+
+    url_matches() matches globs with fnmatch, where ``*`` also crosses ``/``.
+    Playwright reads a glob string its own way (``*`` stops at ``/``), so the
+    generated test gets this regex instead.
+    """
+    out, i = ["^"], 0
+    while i < len(glob):
+        char, i = glob[i], i + 1
+        if char == "*":
+            out.append(".*")
+        elif char == "?":
+            out.append(".")
+        elif char != "[":
+            out.append(re.escape(char))
+        else:
+            # Like fnmatch: a "!" and then a "]" right after "[" are part of the set.
+            start = i + (glob[i : i + 1] == "!")
+            end = glob.find("]", start + (glob[start : start + 1] == "]"))
+            if end < 0:
+                out.append(re.escape(char))
+                continue
+            members, i = glob[i:end], end + 1
+            negate = members.startswith("!")
+            members = members[negate:].replace("\\", "\\\\").replace("[", "\\[")
+            members = members.replace("]", "\\]")
+            if not negate and members.startswith("^"):
+                members = "\\" + members
+            out.append(f"[{'^' if negate else ''}{members}]")
+    return "".join(out) + "$"
+
+
+def _url_matcher(pattern: str, py: bool) -> str:
+    """A regex matching the URLs url_matches() accepts for a ``re:``, glob, or substring pattern.
+
+    Always a regex: Playwright compares a to_have_url() string exactly and reads a
+    route() string as its own glob, so a string would match different URLs.
+    """
     if pattern.startswith("re:"):
         regex = pattern[3:]
-        return f"re.compile({_q(regex)})" if lang == "py" else f"new RegExp({_q(regex)})"
-    if "*" in pattern or "?" in pattern:
-        return _q(pattern)
-    return _q(f"**/*{pattern}*")
+    elif "*" in pattern or "?" in pattern:
+        regex = _glob_regex(pattern)
+    elif py:
+        return f"re.compile(re.escape({_q(pattern)}))"
+    else:
+        regex = re.escape(pattern)
+    return f"re.compile({_q(regex)})" if py else f"new RegExp({_q(regex)})"
 
 
 def _assert_url(pattern: str, py: bool) -> str:
     """expect(page).to_have_url() for a url_matches pattern: regex, glob, or substring."""
-    if pattern.startswith("re:"):
-        arg = f"re.compile({_q(pattern[3:])})" if py else f"new RegExp({_q(pattern[3:])})"
-    elif "*" in pattern or "?" in pattern:
-        arg = _q(pattern)
-    else:
-        arg = (
-            f"re.compile(re.escape({_q(pattern)}))"
-            if py
-            else f"new RegExp({_q(re.escape(pattern))})"
-        )
+    arg = _url_matcher(pattern, py)
     return f"expect(page).to_have_url({arg})" if py else f"await expect(page).toHaveURL({arg});"
 
 
@@ -283,7 +320,7 @@ def _step(action: dict[str, Any], lang: str, secrets: list[str]) -> list[str]:
             return [f'page.once("dialog", lambda dialog: dialog.{answer})']
         return [f'page.once("dialog", (dialog) => dialog.{answer});']
     if kind == "mock":
-        pattern = _route_pattern(action["pattern"], lang)
+        pattern = _url_matcher(action["pattern"], py)
         if action.get("abort"):
             return [
                 f"{aw}page.route({pattern}, {'lambda route: route.abort()' if py else '(route) => route.abort()'}){end}"
@@ -293,12 +330,15 @@ def _step(action: dict[str, Any], lang: str, secrets: list[str]) -> list[str]:
             _q(action.get("body", "")),
             _q(action.get("content_type", "text/plain")),
         )
+        headers = action.get("headers")
         if py:
+            extra = f", headers={_q(headers)}" if headers else ""
             return [
-                f"page.route({pattern}, lambda route: route.fulfill(status={status}, body={body}, content_type={ctype}))"
+                f"page.route({pattern}, lambda route: route.fulfill(status={status}, body={body}, content_type={ctype}{extra}))"
             ]
+        extra = f", headers: {_q(headers)}" if headers else ""
         return [
-            f"await page.route({pattern}, (route) => route.fulfill({{ status: {status}, body: {body}, contentType: {ctype} }}));"
+            f"await page.route({pattern}, (route) => route.fulfill({{ status: {status}, body: {body}, contentType: {ctype}{extra} }}));"
         ]
 
     if kind == "assert_url":
