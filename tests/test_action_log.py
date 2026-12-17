@@ -211,15 +211,18 @@ class TestEmulate:
         assert body(actions) == [
             '# emulate(device="iPhone 13") replays the screen size only: the user agent and touch '
             "input need a new context",
-            'page.set_viewport_size({"width": 390, "height": 664})',
+            "for tab in page.context.pages:",
+            '    tab.set_viewport_size({"width": 390, "height": 664})',
             "page.reload()",
-            'page.set_viewport_size({"width": 500, "height": 600})',
+            "for tab in page.context.pages:",
+            '    tab.set_viewport_size({"width": 500, "height": 600})',
             'page.context.grant_permissions(["geolocation"])',
             'page.context.set_geolocation({"latitude": 48.85, "longitude": 2.35, "accuracy": 10})',
             '# emulate(timezone="Asia/Tokyo") is not replayed: set timezone_id when creating the '
             "context",
             "page.context.set_offline(True)",
-            'page.emulate_media(color_scheme="dark")',
+            "for tab in page.context.pages:",
+            '    tab.emulate_media(color_scheme="dark")',
         ]
 
     async def test_desktop_device_throttling_and_reset(
@@ -230,15 +233,19 @@ class TestEmulate:
         await emulate(network="slow-3g")
         await emulate(reset=True)
         assert body(actions, "typescript") == [
-            "await page.setViewportSize({ width: 1024, height: 700 });",
+            "for (const tab of page.context().pages()) {",
+            "  await tab.setViewportSize({ width: 1024, height: 700 });",
+            "}",
             "await page.reload();",
             "await page.context().setOffline(false);",
             '// emulate(network="slow-3g") is not replayed: throttling needs a Chromium CDP '
             "session",
             "await page.context().clearPermissions();",
             "await page.context().setOffline(false);",
-            "await page.setViewportSize({ width: 1024, height: 700 });",
-            "await page.emulateMedia({ colorScheme: null });",
+            "for (const tab of page.context().pages()) {",
+            "  await tab.setViewportSize({ width: 1024, height: 700 });",
+            "  await tab.emulateMedia({ colorScheme: null });",
+            "}",
             "await page.reload();",
         ]
 
