@@ -104,6 +104,9 @@ def server() -> Iterator[int]:
                 body, ctype = pages.get(self.path, "").encode(), "text/html"
             self.send_response(200 if body else 404)
             self.send_header("Content-Type", ctype)
+            # Offline Firefox still answers a fetch from its HTTP cache, so a cached
+            # /api/data would hide the "load failed" that offline mode should cause.
+            self.send_header("Cache-Control", "no-store")
             self.end_headers()
             self.wfile.write(body)
 
