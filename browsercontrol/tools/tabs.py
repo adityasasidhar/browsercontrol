@@ -31,6 +31,7 @@ def register_tab_tools(mcp: FastMCP) -> None:
                 check_navigation_allowed(url)
             await browser.ensure_started()
             await browser.create_tab(url)
+            browser.log_action("tab_new", url=url)
 
             image, summary = await get_screenshot_with_summary(browser)
             msg = "Created new tab" + (f" and navigated to {url}" if url else "")
@@ -44,6 +45,7 @@ def register_tab_tools(mcp: FastMCP) -> None:
         try:
             await browser.ensure_started()
             await browser.switch_to_tab(index)
+            browser.log_action("tab_switch", index=index)
 
             image, summary = await get_screenshot_with_summary(browser)
             return f"Switched to tab {index}\n\n{summary}", image
@@ -55,7 +57,10 @@ def register_tab_tools(mcp: FastMCP) -> None:
     async def _close_tab(index: int) -> tuple[str, Image]:
         try:
             await browser.ensure_started()
+            pages = browser.page.context.pages
+            active = 0 <= index < len(pages) and pages[index] is browser.page
             await browser.close_tab(index)
+            browser.log_action("tab_close", index=index, active=active)
 
             image, summary = await get_screenshot_with_summary(browser)
             return f"Closed tab {index}\n\n{summary}", image
