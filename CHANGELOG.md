@@ -18,6 +18,13 @@ All notable changes to this project are documented here. The format follows
 
 - A full-page screenshot taller than WebP can encode (16,383 pixels; 65,535 for JPEG) is shrunk
   to fit instead of failing.
+- Numbers on crowded screenshots no longer run into each other ("1" beside "12" read as "112")
+  or get covered by the boxes drawn after them. Every box is now drawn before any number, and a
+  number whose usual spot (above its box's top-left corner) is taken moves to the next free spot
+  touching its box. On Hacker News at 1024 pixels wide, 13 of 127 numbers still touch another,
+  down from 54; on Wikipedia, GitHub, MDN and the Python docs, none do.
+- A box covering more than a quarter of the screenshot, such as a focusable scroll region, is
+  outlined without the red tint, so the page inside it stays readable.
 
 ## [0.8.0] - 2026-12-14
 
