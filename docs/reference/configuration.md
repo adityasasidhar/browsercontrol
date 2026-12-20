@@ -36,9 +36,9 @@ BrowserControl reads its settings from environment variables once, at startup. C
 | [`BROWSER_ALLOWED_DOMAINS`](#navigation-policy) | — | Comma-separated domains navigation tools may open (subdomains included). Empty means no restriction. |
 | [`BROWSER_ALLOW_UNSAFE_SCHEMES`](#navigation-policy) | `false` | `true` allows `javascript:`, `file:`, `data:`, and `chrome:` URLs. |
 | [`BROWSER_RESPONSE_MODE`](#browser_response_mode) | `image` | What tool results carry: `image`, `text`, `diff`, or `none`. |
-| [`BROWSER_IMAGE_FORMAT`](#images) | `png` | Screenshot encoding: `png`, `jpeg`, or `webp`. |
+| [`BROWSER_IMAGE_FORMAT`](#images) | `webp` | Screenshot encoding: `webp`, `jpeg`, or `png`. |
 | [`BROWSER_IMAGE_QUALITY`](#images) | `80` | JPEG and WebP quality, 1 to 100. |
-| [`BROWSER_IMAGE_MAX_WIDTH`](#images) | `0` | Downscale screenshots wider than this; `0` keeps the viewport size. |
+| [`BROWSER_IMAGE_MAX_WIDTH`](#images) | `1024` | Downscale screenshots wider than this; `0` keeps the viewport size. |
 | [`BROWSER_TOOLSETS`](#browser_toolsets) | all | Comma-separated tool groups to offer, such as `core` or `core,devtools`. |
 | [`LOG_LEVEL`](#log_level) | `INFO` | `DEBUG`, `INFO`, `WARNING`, or `ERROR`. |
 
@@ -161,12 +161,16 @@ What each tool result carries: `image` (annotated screenshot and element list, t
 
 ### Images {#images}
 
-`BROWSER_IMAGE_FORMAT` is `png` (default), `jpeg`, or `webp`. `BROWSER_IMAGE_QUALITY` (default `80`) applies to `jpeg` and `webp`. JPEG and WebP make the result several times smaller to send. Many models bill images by their pixel size rather than their file size, though, so that alone may not lower the token count.
+`BROWSER_IMAGE_FORMAT` is `webp` (default), `jpeg`, or `png`. `BROWSER_IMAGE_QUALITY` (default `80`) applies to `webp` and `jpeg`. WebP and JPEG are several times smaller to send than PNG, so results arrive faster. Many models bill images by their pixel size rather than their file size, though, so the format alone doesn't change the token count. Choose `png` for lossless images.
 
-`BROWSER_IMAGE_MAX_WIDTH` downscales wider screenshots to that width, keeping the aspect ratio, which lowers the token cost of each image. For example, `960` on the default 1280 × 720 viewport sends 960 × 540 images, about 44% fewer pixels. Numbered labels are drawn after scaling, so they stay legible. [`click(x=..., y=...)`](/reference/interaction#click) takes coordinates on the image and maps them back to the page.
+`BROWSER_IMAGE_MAX_WIDTH` (default `1024`) downscales wider screenshots to that width, keeping the aspect ratio, and that is what lowers the token cost of each image. On the default 1280 × 720 viewport it sends 1024 × 576 images, which cost Claude about 35% fewer tokens, with labels and page text still legible. Smaller widths save more, but below about 800 the labels start to cover the text they mark. `0` sends screenshots at the viewport size. Numbered labels are drawn after scaling, so they keep their size. [`click(x=..., y=...)`](/reference/interaction#click) takes coordinates on the image and maps them back to the page.
+
+WebP can't encode an image taller than 16,383 pixels (JPEG: 65,535), so a [full-page screenshot](/reference/content#screenshot) of a very long page is shrunk further to fit.
+
+For full-size, lossless screenshots (the defaults until 0.7.0):
 
 ```json
-"env": { "BROWSER_IMAGE_FORMAT": "webp", "BROWSER_IMAGE_MAX_WIDTH": "960" }
+"env": { "BROWSER_IMAGE_FORMAT": "png", "BROWSER_IMAGE_MAX_WIDTH": "0" }
 ```
 
 ### `BROWSER_TOOLSETS` {#browser_toolsets}

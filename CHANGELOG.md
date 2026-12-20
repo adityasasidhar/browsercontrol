@@ -6,6 +6,19 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Screenshots are sent as WebP, downscaled to 1024 pixels wide (`BROWSER_IMAGE_FORMAT=webp`,
+  `BROWSER_IMAGE_MAX_WIDTH=1024`), instead of full-size PNG. On the default 1280 × 720 viewport
+  each screenshot costs Claude about 35% fewer tokens and is about a third the size to send.
+  `click(x=…, y=…)` already maps image coordinates back to the page. For the old full-size PNG
+  screenshots, set `BROWSER_IMAGE_FORMAT=png` and `BROWSER_IMAGE_MAX_WIDTH=0`.
+
+### Fixed
+
+- A full-page screenshot taller than WebP can encode (16,383 pixels; 65,535 for JPEG) is shrunk
+  to fit instead of failing.
+
 ## [0.7.0] - 2026-12-12
 
 ### Added

@@ -53,6 +53,20 @@ def test_render_never_upscales() -> None:
     assert PILImage.open(BytesIO(data)).size == (800, 600)
 
 
+def test_render_shrinks_a_long_page_to_fit_webp() -> None:
+    # WebP cannot encode a side over 16383 px; a long full-page screenshot used to fail.
+    data, scale = render(_png(1280, 30000), {}, image_format="webp", quality=80, max_width=1024)
+    assert data.startswith(b"RIFF")
+    assert PILImage.open(BytesIO(data)).size == (699, 16383)
+    assert scale == 16383 / 30000
+
+
+def test_render_keeps_a_long_page_whole_in_png() -> None:
+    data, scale = render(_png(1280, 30000), {}, image_format="png", quality=80, max_width=1024)
+    assert PILImage.open(BytesIO(data)).size == (1024, 24000)
+    assert scale == 0.8
+
+
 def test_jpeg_is_smaller_than_png_for_a_busy_page() -> None:
     img = PILImage.effect_noise((1280, 720), 64).convert("RGB")
     out = BytesIO()
@@ -117,7 +131,22 @@ def test_config_ignores_bad_choices(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("BROWSER_RESPONSE_MODE", "video")
     monkeypatch.setenv("BROWSER_IMAGE_FORMAT", "gif")
     cfg = Config.from_env()
-    assert (cfg.response_mode, cfg.image_format) == ("image", "png")
+    assert (cfg.response_mode, cfg.image_format) == ("image", "webp")
+
+
+def test_config_image_defaults_save_tokens(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in ("BROWSER_IMAGE_FORMAT", "BROWSER_IMAGE_QUALITY", "BROWSER_IMAGE_MAX_WIDTH"):
+        monkeypatch.delenv(name, raising=False)
+    cfg = Config.from_env()
+    assert (cfg.image_format, cfg.image_quality, cfg.image_max_width) == ("webp", 80, 1024)
+
+
+def test_config_restores_full_size_png(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The settings the changelog gives to get the old full-size PNG screenshots back.
+    monkeypatch.setenv("BROWSER_IMAGE_FORMAT", "png")
+    monkeypatch.setenv("BROWSER_IMAGE_MAX_WIDTH", "0")
+    cfg = Config.from_env()
+    assert (cfg.image_format, cfg.image_max_width) == ("png", 0)
 
 
 # ----- the manager -------------------------------------------------------
@@ -153,7 +182,7 @@ async def test_force_image_overrides_the_mode(mock_page: MagicMock) -> None:
     mock_page.screenshot.return_value = _png()
     with patch("browsercontrol.browser.collect_elements", AsyncMock(return_value=([], "main"))):
         data, _ = await mgr.screenshot_with_som(force_image=True)
-    assert data.startswith(b"\x89PNG")
+    assert data.startswith(b"RIFF")  # WebP, the default format
 
 
 @pytest.mark.asyncio
@@ -348,7 +377,7 @@ async def test_failed_capture_is_retried_with_an_image(mock_page: MagicMock) -> 
         with pytest.raises(RuntimeError):
             await mgr.screenshot_with_som()
         data, _ = await mgr.screenshot_with_som()
-    assert data.startswith(b"\x89PNG")
+    assert data.startswith(b"RIFF")  # WebP, the default format
 
 
 @pytest.mark.asyncio

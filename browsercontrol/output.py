@@ -28,12 +28,26 @@ logger = logging.getLogger(__name__)
 DIFF_IMAGE_THRESHOLD = 0.5
 
 
-def downscale(img: PILImage.Image, max_width: int) -> tuple[PILImage.Image, float]:
-    """Shrink an image to at most ``max_width`` pixels wide. Returns it and the scale applied."""
-    if max_width <= 0 or img.width <= max_width:
+# The longest side each lossy format can encode. A full-page screenshot of a long page
+# can exceed it, so it is shrunk to fit instead of failing to encode.
+MAX_SIDE = {"webp": 16383, "jpeg": 65535}
+
+
+def downscale(
+    img: PILImage.Image, max_width: int, max_side: int = 0
+) -> tuple[PILImage.Image, float]:
+    """Shrink an image to at most ``max_width`` pixels wide and ``max_side`` on its longer side.
+
+    Either limit is off when 0. Returns the image and the scale applied.
+    """
+    scale = 1.0
+    if max_width > 0 and img.width > max_width:
+        scale = max_width / img.width
+    if max_side > 0 and max(img.size) * scale > max_side:
+        scale = max_side / max(img.size)
+    if scale == 1.0:
         return img, 1.0
-    scale = max_width / img.width
-    size = (max_width, max(1, round(img.height * scale)))
+    size = (max(1, round(img.width * scale)), max(1, round(img.height * scale)))
     return img.resize(size, PILImage.Resampling.LANCZOS), scale
 
 
@@ -61,7 +75,9 @@ def render(
     Marks are drawn after downscaling so the labels keep a legible size. Returns
     the encoded image and the scale from page pixels to image pixels.
     """
-    img, scale = downscale(PILImage.open(BytesIO(screenshot_png)), max_width)
+    img, scale = downscale(
+        PILImage.open(BytesIO(screenshot_png)), max_width, MAX_SIDE.get(image_format, 0)
+    )
     img = draw_marks(img, elem_map, scale)
     return encode(img, image_format, quality), scale
 
