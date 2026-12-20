@@ -30,6 +30,12 @@ An element is numbered when it is **interactive**, **in the viewport**, and **no
 
 Detection runs in **every frame**, cross-origin iframes included, and descends into **open shadow roots**. The text list uses form labels and ARIA labels to identify fields and icon buttons. **Disabled** controls are numbered too, drawn grey, and listed as `(disabled)`, so the agent can see that a button exists but needs something first.
 
+## Where a number sits {#labels}
+
+Each number is drawn on a red tag that touches its box, normally just above the box's top-left corner. When that spot would run into another number, the tag moves to the next free spot around the same box: inside its top-left corner, above or inside its top-right corner, to its left, or below it. On a very crowded page a tag can still touch another, but it is never left out.
+
+A box that covers more than a quarter of the screenshot, such as a scrollable content area, is outlined without the red tint, so the page inside it stays readable.
+
 ## A number stays with its element {#stable-ids}
 
 Every action ends with a fresh map, but numbers are **stable**: an element keeps its number for as long as it stays on the page. If 7 is the Save button, it is still 7 after you type into a field, open a menu, scroll away and back, or take another screenshot. Elements that appear get the next unused number; a number is never handed to a different element on the same page.
