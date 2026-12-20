@@ -154,10 +154,13 @@ class Config:
 
     # What tool results carry back (see output.py). Images dominate a result's size.
     response_mode: str = "image"
-    image_format: str = "png"
+    # A 1024 px screenshot as WebP (quality 80) is about a third the size of the PNG.
+    image_format: str = "webp"
     image_quality: int = 80
     # Downscale screenshots wider than this many pixels; 0 keeps the viewport size.
-    image_max_width: int = 0
+    # Models bill images by pixel count, so 1024 costs about a third fewer tokens than
+    # the 1280 px viewport while the labels and page text stay legible.
+    image_max_width: int = 1024
     # Tool groups to register; every group by default.
     toolsets: set[str] = field(default_factory=lambda: set(TOOLSETS))
 
@@ -246,11 +249,11 @@ class Config:
         )
 
         config.response_mode = _choice("BROWSER_RESPONSE_MODE", "image", RESPONSE_MODES)
-        config.image_format = _choice("BROWSER_IMAGE_FORMAT", "png", IMAGE_FORMATS)
+        config.image_format = _choice("BROWSER_IMAGE_FORMAT", "webp", IMAGE_FORMATS)
         if os.getenv("BROWSER_IMAGE_QUALITY"):
             config.image_quality = min(100, max(1, int(os.getenv("BROWSER_IMAGE_QUALITY", "80"))))
         if os.getenv("BROWSER_IMAGE_MAX_WIDTH"):
-            config.image_max_width = max(0, int(os.getenv("BROWSER_IMAGE_MAX_WIDTH", "0")))
+            config.image_max_width = max(0, int(os.getenv("BROWSER_IMAGE_MAX_WIDTH", "1024")))
         config.toolsets = parse_toolsets(os.getenv("BROWSER_TOOLSETS", ""))
 
         # Logging
