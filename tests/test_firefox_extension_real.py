@@ -229,7 +229,8 @@ async def test_connect_pair_and_share(ff: Attached) -> None:
     assert "Pairing code" in ff.connect_text
     text, image, is_error = await call(ff, "screenshot")
     assert not is_error, text
-    assert image and image[:4] in (b"\x89PNG", b"\xff\xd8\xff\xe0", b"\xff\xd8\xff\xdb"), text
+    image_headers = (b"RIFF", b"\x89PNG", b"\xff\xd8\xff\xe0", b"\xff\xd8\xff\xdb")  # webp/png/jpeg
+    assert image and image[:4] in image_headers, text
     assert ff.manager.get_element_map(), text
     # Connecting again while a tab is shared attaches straight away.
     text, image, _ = await call(ff, "connect", browser="firefox")

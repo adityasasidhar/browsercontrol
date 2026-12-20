@@ -205,6 +205,7 @@ async def test_agent_pointer_tracks_clicks_without_intercepting_them(
     # Chromium is already running headless. Exercise the visible-window behavior
     # against the same browser so this test also works on CI without a display.
     monkeypatch.setattr("browsercontrol.config.config.headless", False)
+    monkeypatch.setattr("browsercontrol.config.config.image_max_width", 0)  # 1:1 with the page
     page = manager.page
     await page.clock.install(time="2026-01-01T00:00:00Z")
     await page.emulate_media(reduced_motion="reduce")
