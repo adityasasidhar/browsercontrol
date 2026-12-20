@@ -655,7 +655,8 @@ class BrowserManager(FirefoxMode):
         """
         budget_ms = timeout_ms if timeout_ms is not None else config.settle_timeout_ms
         if self.firefox is not None:
-            return await self.firefox.settle(budget_ms)
+            await self.firefox.settle(budget_ms)
+            return
         loop = asyncio.get_running_loop()
         deadline = loop.time() + budget_ms / 1000
         page = self.page

@@ -1,8 +1,8 @@
 """The agent-capability tools against real headless Chromium or Firefox.
 
 Covers find, act, the new actions, dialogs, downloads, waits and settling,
-network control, extraction, emulation, isolated sessions, attaching over CDP,
-and generated tests (which are replayed in a separate Playwright process).
+network control, extraction, emulation, isolated sessions, and attaching over
+CDP. Generated tests are replayed in test_codegen_real_browser.py.
 Skips when no browser is available, like test_som_real_browser.py.
 """
 
@@ -29,6 +29,7 @@ from PIL import ImageChops
 from browsercontrol.browser import BrowserManager
 from browsercontrol.config import config
 from browsercontrol.tools import (
+    register_assertion_tools,
     register_batch_tools,
     register_emulation_tools,
     register_extract_tools,
@@ -39,6 +40,7 @@ from browsercontrol.tools import (
     register_recording_tools,
     register_search_tools,
     register_session_tools,
+    register_tab_tools,
     register_waiting_tools,
 )
 from tests.test_som_real_browser import _browser_available
@@ -60,6 +62,7 @@ TOOL_MODULES = (
     "recording",
     "search",
     "sessions",
+    "tabs",
     "waiting",
 )
 
@@ -145,6 +148,7 @@ async def manager(tmp_path: Path) -> AsyncIterator[BrowserManager]:
 async def tools(manager: BrowserManager, tmp_path: Path) -> AsyncIterator[FastMCP]:
     mcp = FastMCP("test")
     for register in (
+        register_assertion_tools,
         register_batch_tools,
         register_emulation_tools,
         register_extract_tools,
@@ -155,6 +159,7 @@ async def tools(manager: BrowserManager, tmp_path: Path) -> AsyncIterator[FastMC
         register_recording_tools,
         register_search_tools,
         register_session_tools,
+        register_tab_tools,
         register_waiting_tools,
     ):
         register(mcp)
@@ -452,6 +457,7 @@ async def test_emulation(tools: FastMCP, manager: BrowserManager, server: int) -
 
     await call(tools, "emulate", reset=True)
     assert await page.evaluate("window.innerWidth") == 1280
+    assert not await page.evaluate("matchMedia('(prefers-color-scheme: dark)').matches")
     assert await page.evaluate("navigator.onLine") is True
     assert "iPhone" not in await page.evaluate("navigator.userAgent")
 
@@ -507,60 +513,6 @@ async def test_attach_over_cdp_leaves_the_users_chrome_running(
         assert not user_page.is_closed()
     finally:
         await chrome.close()
-
-
-async def test_exported_test_replays_in_playwright(
-    tools: FastMCP, manager: BrowserManager, server: int, tmp_path: Path
-) -> None:
-    summary = await open_app(tools, server)
-    await call(tools, "type_text", element_id=element_id(summary, "input[text]"), text="Ada")
-    await call(tools, "type_text", element_id=element_id(summary, "password"), text="s3cret")
-    await call(tools, "handle_dialog", accept=True)
-    await call(tools, "click", element_id=element_id(summary, "Greet"))
-    await call(tools, "wait_for", text="hello Ada")
-
-    output = await call(tools, "export_test", name="greet flow")
-    path = tmp_path / "gen" / "test_greet_flow.py"
-    code = path.read_text()
-    assert "s3cret" not in code and 'os.environ["BC_SECRET_1"]' in code
-    assert 'get_by_role("textbox", name="Name", exact=True).fill("Ada")' in code
-    assert 'page.once("dialog", lambda dialog: dialog.accept())' in code
-    assert 'get_by_role("button", name="Greet", exact=True).click()' in code
-    assert str(path) in output
-
-    ts = await call(tools, "export_test", name="greet flow", language="typescript")
-    assert 'getByRole("button", { name: "Greet", exact: true }).click();' in ts
-
-    # Replay the generated Python test against the same server with a fresh browser.
-    runner = tmp_path / "run_generated.py"
-    runner.write_text(
-        "import importlib.util, os, sys\n"
-        "from playwright.sync_api import sync_playwright\n"
-        "spec = importlib.util.spec_from_file_location('gen', sys.argv[1])\n"
-        "mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)\n"
-        "os.environ['BC_SECRET_1'] = 'x'\n"
-        "with sync_playwright() as pw:\n"
-        "    if sys.argv[2] == 'firefox':\n"
-        "        b = pw.firefox.launch()\n"
-        "    else:\n"
-        "        try:\n"
-        "            b = pw.chromium.launch(channel='chromium')\n"
-        "        except Exception:\n"
-        "            b = pw.chromium.launch(channel='chrome')\n"
-        "    page = b.new_page()\n"
-        "    mod.test_greet_flow(page)\n"
-        "    print('LOG=' + page.locator('#log').inner_text())\n"
-        "    b.close()\n"
-    )
-    result = await asyncio.to_thread(
-        subprocess.run,
-        [sys.executable, str(runner), str(path), manager.engine],
-        capture_output=True,
-        text=True,
-        timeout=120,
-    )
-    assert result.returncode == 0, result.stderr
-    assert "LOG=hello Ada" in result.stdout
 
 
 async def test_http_transport_serves_tools(tmp_path: Path) -> None:

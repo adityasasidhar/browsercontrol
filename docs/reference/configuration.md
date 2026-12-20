@@ -167,7 +167,7 @@ What each tool result carries: `image` (annotated screenshot and element list, t
 
 WebP can't encode an image taller than 16,383 pixels (JPEG: 65,535), so a [full-page screenshot](/reference/content#screenshot) of a very long page is shrunk further to fit.
 
-For full-size, lossless screenshots (the defaults until 0.7.0):
+For full-size, lossless screenshots (the defaults until 0.8.0):
 
 ```json
 "env": { "BROWSER_IMAGE_FORMAT": "png", "BROWSER_IMAGE_MAX_WIDTH": "0" }

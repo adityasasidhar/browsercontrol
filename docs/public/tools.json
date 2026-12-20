@@ -94,7 +94,7 @@
       "page": "interaction",
       "url": "/reference/interaction#act",
       "signature": "act(steps: list[dict[str, Any]], stop_on_error: bool = True)",
-      "returns": "text + screenshot",
+      "returns": "text, or text + screenshot",
       "summary": "Run several steps in one call and return one screenshot at the end.",
       "details": "Element IDs are stable, so they stay valid while earlier steps change the page, as long as the element is still on it. A step whose element is gone (e.g. after a navigation) fails as stale, so batch steps on the current page and navigate last.\n\nEach step is an object with \"action\" plus its fields: {\"action\": \"click\"|\"double_click\"|\"right_click\"|\"hover\", \"element_id\": 3} {\"action\": \"type\", \"element_id\": 4, \"text\": \"hello\"} {\"action\": \"select\", \"element_id\": 5, \"option\": \"Canada\"} {\"action\": \"check\", \"element_id\": 6, \"checked\": true} {\"action\": \"drag\", \"element_id\": 7, \"target_id\": 8} {\"action\": \"press\", \"key\": \"Enter\"} {\"action\": \"scroll\", \"direction\": \"down\", \"amount\": \"medium\"} {\"action\": \"navigate\", \"url\": \"https://example.com\"} {\"action\": \"wait\", \"seconds\": 1} {\"action\": \"wait_for\", \"text\": \"Saved\"} (or \"selector\")",
       "params": [
@@ -294,7 +294,7 @@
       "page": "waiting",
       "url": "/reference/waiting#wait_for",
       "signature": "wait_for(text: str | None = None, selector: str | None = None, state: Literal['visible', 'hidden', 'attached', 'detached'] = 'visible', network_idle: bool = False, timeout_seconds: float = 10.0, seconds: float | None = None)",
-      "returns": "text + screenshot",
+      "returns": "text, or text + screenshot",
       "summary": "Wait until a condition holds, or for a fixed time.",
       "details": "Give text, a CSS selector, and/or network_idle. With none, it waits for the page to settle (load, network quiet, DOM quiet). Returns the screenshot either way and says whether the wait timed out. Pass seconds only for a plain pause (animations); prefer a condition.",
       "params": [
@@ -699,7 +699,7 @@
       "signature": "connect(browser: Literal['chrome', 'firefox'] = 'chrome', cdp_url: str = 'http://localhost:9222', disconnect: bool = False)",
       "returns": "text, or text + screenshot",
       "summary": "Attach to the user's own browser, so the agent works with their logged-in sessions.",
-      "details": "browser=\"chrome\": attach to a Chrome started with remote debugging (needs the Chromium engine). The agent works in a new tab; tabs() reaches the others. browser=\"firefox\": attach to the user's Firefox through the BrowserControl extension. The first time, the result shows a pairing code for the user to type into the extension. The agent then works in the tab the user shares; only navigate, scroll, find, click, type_text, press_key, select_option, check_checkbox, get_page_content, screenshot, tabs and set_response_mode work there, and clicks and typing are simulated, so some sites ignore them. Disconnecting never closes the user's browser.",
+      "details": "browser=\"chrome\": attach to a Chrome started with remote debugging (needs the Chromium engine). The agent works in a new tab; tabs() reaches the others. browser=\"firefox\": attach to the user's Firefox through the BrowserControl extension. The first time, the result shows a pairing code for the user to type into the extension. The agent then works in the tab the user shares; only navigate, scroll, find, click, type_text, press_key, select_option, check_checkbox, get_page_content, screenshot, tabs, wait_for, act and set_response_mode work there, and clicks and typing are simulated, so some sites ignore them. Disconnecting never closes the user's browser.",
       "params": [
         {
           "name": "browser",
@@ -1195,7 +1195,7 @@
       "signature": "export_test(name: str = '', language: Literal['python', 'typescript'] = 'python', clear: bool = False)",
       "returns": "text",
       "summary": "Turn the actions taken so far into a replayable Playwright test file.",
-      "details": "Covers navigation, clicks, typing, keys, selects, checkboxes, uploads, drags, scrolls, waits for text, dialog answers, and request mocks, since the session started or since recording(action=\"start\"). Elements are located by test id, role and name, label, placeholder, text, or CSS, never by SoM IDs. Typed passwords become environment variables. Review before committing.",
+      "details": "Covers navigation, clicks (also at x, y), typing, keys, selects, checkboxes, uploads, drags, scrolls, waits for text, dialog answers, request mocks and their removal, tabs, and emulation, since the session started or since recording(action=\"start\"). Elements are located by test id, role and name, label, placeholder, text, or CSS, never by SoM IDs. Timezone, throttling, and a device's user agent are left as comments: Playwright sets them per context. Typed passwords become environment variables. Review before committing.",
       "params": [
         {
           "name": "name",

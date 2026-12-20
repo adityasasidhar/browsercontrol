@@ -91,6 +91,13 @@ FORMS_PAGE = """<!doctype html><html><body style="margin:0;font:16px sans-serif"
 </script>
 </body></html>"""
 
+# Text that wait_for must see although it has no box of its own: a button input's
+# value, and text inside display: contents.
+WAITS_PAGE = """<!doctype html><html><body style="margin:0;font:16px sans-serif">
+<input type="submit" value="Send it">
+<p>Status: <span style="display:contents">Saved ok</span></p>
+</body></html>"""
+
 
 @pytest.fixture(scope="module")
 def site() -> Iterator[str]:
@@ -118,6 +125,7 @@ def site() -> Iterator[str]:
             "/other": OTHER_PAGE,
             "/firefox": FIREFOX_PAGE,
             "/forms": FORMS_PAGE,
+            "/waits": WAITS_PAGE,
         }
     )
     thread = threading.Thread(target=httpd.serve_forever, daemon=True)
@@ -327,6 +335,81 @@ async def test_shadow_dom_click(ff: Attached) -> None:
     text, _, is_error = await call(ff, "click", element_id=element_id(ff, "shadow button"))
     assert not is_error, text
     assert await wd(ff.firefox.text, "#log") == "shadow-clicked"
+
+
+async def test_wait_for_text_selector_and_network(ff: Attached) -> None:
+    await open_page(ff, "/firefox")
+    await wd(
+        ff.firefox.execute,
+        "setTimeout(() => { const d = document.createElement('div'); d.id = 'late';"
+        " d.textContent = 'Arrived   LATE'; document.body.append(d); }, 400)",
+    )
+    text, image, is_error = await call(ff, "wait_for", text="arrived late", timeout_seconds=5)
+    assert not is_error and image, text
+    assert text.startswith("Done waiting for text 'arrived late' to be visible"), text
+    text, _, _ = await call(ff, "wait_for", selector="#late", state="attached")
+    assert text.startswith("Done waiting for selector '#late' to be attached"), text
+    await wd(
+        ff.firefox.execute,
+        "setTimeout(() => { document.getElementById('late').style.display = 'none'; }, 300)",
+    )
+    text, _, _ = await call(ff, "wait_for", selector="#late", state="hidden", timeout_seconds=5)
+    assert text.startswith("Done waiting for selector '#late' to be hidden"), text
+    text, _, is_error = await call(ff, "wait_for", text="never shown", timeout_seconds=0.5)
+    assert not is_error, text
+    assert text.startswith("Timed out after 0.5s waiting for text 'never shown'"), text
+    text, _, is_error = await call(ff, "wait_for", selector="[[")
+    assert is_error and "not a valid CSS selector" in text, text
+    text, _, is_error = await call(ff, "wait_for", network_idle=True)
+    assert not is_error and text.startswith("Done waiting for network idle"), text
+    text, _, is_error = await call(ff, "wait_for")
+    assert not is_error and text.startswith("Done waiting for the page to settle"), text
+    text, image, is_error = await call(ff, "wait_for", seconds=0.2)
+    assert not is_error and image and text.startswith("Waited 0.2s"), text
+
+
+async def test_wait_for_text_in_frames_and_shadow_roots(ff: Attached) -> None:
+    await open_page(ff, "/")
+    for words in ("cross button", "shadow button"):
+        text, _, is_error = await call(ff, "wait_for", text=words, timeout_seconds=5)
+        assert not is_error and text.startswith("Done waiting"), text
+
+
+async def test_wait_for_button_values_and_display_contents(ff: Attached) -> None:
+    await open_page(ff, "/waits")
+    for words in ("Send it", "Saved ok"):
+        text, _, is_error = await call(ff, "wait_for", text=words, timeout_seconds=3)
+        assert not is_error and text.startswith("Done waiting"), text
+
+
+async def test_act_batches_steps_with_one_screenshot(ff: Attached) -> None:
+    await open_page(ff, "/firefox")
+    steps = [
+        {"action": "type", "element_id": element_id(ff, "react input"), "text": "batch"},
+        {"action": "select", "element_id": element_id(ff, "fruit"), "option": "Banana"},
+        {"action": "check", "element_id": element_id(ff, "agree")},
+        {"action": "wait_for", "text": "agree:true", "timeout_seconds": 5},
+        {"action": "hover", "element_id": element_id(ff, "alert button")},
+    ]
+    text, image, is_error = await call(ff, "act", steps=steps, stop_on_error=False)
+    assert not is_error and image, text
+    assert text.startswith("Ran 5 of 5 step(s), 1 failed:"), text
+    assert "5. FAILED (hover): 'hover' steps are not available while attached to Firefox" in text
+    assert await wd(ff.firefox.text, "#state") == "batch"
+    assert await wd(ff.firefox.execute, "return document.getElementById('fruit').value") == "b"
+    assert await wd(ff.firefox.execute, "return document.getElementById('agree').checked")
+
+    await open_page(ff, "/forms")
+    steps = [
+        {"action": "type", "element_id": element_id(ff, "query field"), "text": "cats"},
+        {"action": "press", "key": "Enter"},
+        {"action": "wait_for", "text": "submitter:save", "timeout_seconds": 5},
+        {"action": "navigate", "url": f"{ff.site}/other"},
+    ]
+    text, image, is_error = await call(ff, "act", steps=steps)
+    assert not is_error and image, text
+    assert text.startswith("Ran 4 of 4 step(s), 0 failed:"), text
+    assert (await wd(lambda: ff.firefox.url)) == f"{ff.site}/other"
 
 
 async def test_link_with_target_blank_becomes_agent_tab(ff: Attached) -> None:

@@ -204,13 +204,17 @@ drive a real headless Chromium, installed Chrome, or Playwright Firefox against
 local fixture pages:
 `tests/test_som_real_browser.py` (Set of Marks and stable IDs; run it after any change
 to `elements.py` or `stable_ids.py`: mocks cannot tell whether an ID reaches the right
-element) and
+element),
 `tests/test_features_real_browser.py` (find, act, dialogs, downloads, settling,
-network, extraction, emulation, sessions, CDP attach, HTTP transport, and a
-generated test replayed in a separate Playwright process). Run the second after
-touching `session.py`, `emulation.py`, `codegen.py`, or the tools that use them:
-two of its bugs (viewport reset on screenshot, throttling undoing offline) were
-invisible to mocks. The mocked pattern:
+network, extraction, emulation, sessions, CDP attach, HTTP transport), and
+`tests/test_codegen_real_browser.py` (exports the session and replays the
+generated test in a separate Playwright process, which must reproduce the page's
+event log). Run the second after touching `session.py`, `emulation.py`, or the
+tools that use them: two of its bugs (viewport reset on screenshot, throttling
+undoing offline) were invisible to mocks. Run the third after touching
+`codegen.py` or anything that calls `log_action`; `tests/test_codegen.py` checks
+the rendered line of every logged action kind without a browser. The mocked
+pattern:
 
 - `tests/conftest.py` provides `mock_browser_manager` (a fully stubbed
   `BrowserManager`), `mock_page`, `mock_context`, and `sample_element_map`. The
