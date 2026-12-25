@@ -57,9 +57,7 @@ def register_tab_tools(mcp: FastMCP) -> None:
     async def _close_tab(index: int) -> tuple[str, Image]:
         try:
             await browser.ensure_started()
-            pages = browser.page.context.pages
-            active = 0 <= index < len(pages) and pages[index] is browser.page
-            await browser.close_tab(index)
+            active = await browser.close_tab(index)
             browser.log_action("tab_close", index=index, active=active)
 
             image, summary = await get_screenshot_with_summary(browser)

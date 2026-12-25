@@ -102,9 +102,9 @@ class TestTabs:
         return await use(register_tab_tools, "tabs", "tabs")
 
     async def test_new_switch_and_close(
-        self, tabs: Any, actions: list[dict[str, Any]], mock_page: MagicMock
+        self, tabs: Any, actions: list[dict[str, Any]], mock_browser_manager: MagicMock
     ) -> None:
-        mock_page.context.pages = [MagicMock(), mock_page]  # the active tab is index 1
+        mock_browser_manager.close_tab.side_effect = [False, True]  # the active tab is index 1
         await tabs(action="new", url="https://example.com/b")
         await tabs(action="switch", index=1)
         await tabs(action="close", index=0)

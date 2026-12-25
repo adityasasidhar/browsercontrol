@@ -433,7 +433,7 @@ class TestTabManagement:
         browser_mgr._context = mock_context
         browser_mgr._page = page2
 
-        await browser_mgr.close_tab(1)
+        assert await browser_mgr.close_tab(1) is True
 
         page2.close.assert_called_once()
         assert browser_mgr._page is mock_page
@@ -457,7 +457,7 @@ class TestTabManagement:
         browser_mgr._context = mock_context
         browser_mgr._page = mock_page
 
-        await browser_mgr.close_tab(0)
+        assert await browser_mgr.close_tab(0) is True
 
         assert browser_mgr._page is blank
 
@@ -473,7 +473,7 @@ class TestTabManagement:
         browser_mgr._context = mock_context
         browser_mgr._page = mock_page
 
-        await browser_mgr.close_tab(1)
+        assert await browser_mgr.close_tab(1) is False
 
         page2.close.assert_called_once()
         assert browser_mgr._page is mock_page

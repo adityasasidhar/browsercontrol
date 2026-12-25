@@ -544,13 +544,14 @@ class BrowserManager(FirefoxMode):
         else:
             raise ValueError(f"Tab index {index} out of range (0-{len(pages) - 1})")
 
-    async def close_tab(self, index: int) -> None:
-        """Close a specific tab index."""
+    async def close_tab(self, index: int) -> bool:
+        """Close a specific tab index. Returns whether it was the active tab."""
         if not self.is_started:
             raise RuntimeError("Browser not started.")
 
         pages = self._context.pages  # type: ignore[union-attr]
         if 0 <= index < len(pages):
+            was_active = pages[index] is self.page
             await pages[index].close()
             # If we closed the active page, switch to the last available one
             if self._page.is_closed():  # type: ignore[union-attr]
@@ -559,6 +560,7 @@ class BrowserManager(FirefoxMode):
                     self._page = pages[-1]
                 else:
                     self._page = await self._context.new_page()  # type: ignore[union-attr]
+            return was_active
         else:
             raise ValueError(f"Tab index {index} out of range (0-{len(pages) - 1})")
 
