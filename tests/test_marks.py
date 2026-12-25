@@ -4,7 +4,7 @@ from typing import Any
 
 from PIL import Image
 
-from browsercontrol.marks import LABEL_GAP, draw_marks, place_labels
+from browsercontrol.marks import Rect, draw_marks, place_labels
 
 
 def _elem(x: float, y: float, disabled: bool = False) -> dict[str, Any]:
@@ -32,8 +32,9 @@ def test_draw_marks_scales_boxes_to_image_pixels() -> None:
     assert img.getpixel((60, 80)) == (255, 255, 255)
 
 
-def _overlap(a: tuple[float, ...], b: tuple[float, ...]) -> bool:
-    return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+def _gap(a: Rect, b: Rect) -> float:
+    """The space between two rectangles; negative when they overlap."""
+    return max(a[0] - b[2], b[0] - a[2], a[1] - b[3], b[1] - a[3])
 
 
 def test_neighbouring_labels_do_not_overlap() -> None:
@@ -41,17 +42,14 @@ def test_neighbouring_labels_do_not_overlap() -> None:
     boxes = [(100.0, 50.0, 110.0, 60.0), (108.0, 50.0, 160.0, 60.0)]
     rects = place_labels(boxes, [(20.0, 18.0), (26.0, 18.0)], 400, 200)
     assert rects[0] == (100.0, 30.0, 120.0, 48.0)  # the first keeps the usual spot, above
-    assert not _overlap(rects[0], rects[1])
-    gap = max(rects[1][0] - rects[0][2], rects[0][0] - rects[1][2], rects[1][1] - rects[0][3])
-    assert gap >= LABEL_GAP  # "1" beside "12" must not read as "112"
+    assert _gap(*rects) >= 2  # "1" beside "12" must not read as "112"
 
 
 def test_every_label_touches_its_box() -> None:
     boxes = [(100.0 + 4 * i, 50.0, 140.0 + 4 * i, 70.0) for i in range(4)]
     rects = place_labels(boxes, [(20.0, 18.0)] * 4, 400, 200)
-    for (x, y, x2, y2), (left, top, right, bottom) in zip(boxes, rects, strict=True):
-        # Within 2 px of the box on every side: next to it, never somewhere else.
-        assert left <= x2 + 2 and right >= x - 2 and top <= y2 + 2 and bottom >= y - 2
+    for box, rect in zip(boxes, rects, strict=True):
+        assert _gap(box, rect) <= 2  # next to the box, never somewhere else
 
 
 def test_labels_stay_inside_the_image() -> None:
@@ -69,8 +67,8 @@ def test_a_crowded_label_still_gets_drawn() -> None:
 
 
 def test_labels_are_drawn_over_every_box() -> None:
-    # Element 1's label sits above its box, at y 20 to 38. Element 2's grey box starts at y 30,
-    # so its outline and tint cross that label unless every label is drawn after every box.
+    # Element 1's label sits just above its box and ends at y 38. Element 2's grey box starts at
+    # y 30, so its outline and tint cross that label unless labels are drawn after every box.
     img = draw_marks(
         Image.new("RGB", (200, 100), "white"),
         {

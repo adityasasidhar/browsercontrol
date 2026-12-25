@@ -5,6 +5,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, create_autospec, patch
 
 import pytest
+from fastmcp import FastMCP
 
 from browsercontrol.config import config
 
@@ -179,6 +180,21 @@ def mock_browser_manager(mock_page, mock_context, mock_browser):
         mock_mgr.image_scale = 1.0
         mock_mgr.encode_screenshot = MagicMock(side_effect=lambda data, track_scale=True: data)
         yield mock_mgr
+
+
+@pytest.fixture
+def use(mock_browser_manager, monkeypatch):
+    """``await use(register, module, name)`` returns the tool, its module's browser mocked."""
+
+    async def get(register, module, name):
+        mcp = FastMCP("test")
+        register(mcp)
+        tool = await mcp.get_tool(name)
+        assert tool is not None, name
+        monkeypatch.setattr(f"browsercontrol.tools.{module}.browser", mock_browser_manager)
+        return tool.fn
+
+    return get
 
 
 @pytest.fixture

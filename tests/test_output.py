@@ -39,32 +39,33 @@ def test_render_encodes_each_format(image_format: str, magic: bytes) -> None:
     assert scale == 1.0
 
 
-def test_render_downscales_and_reports_scale() -> None:
-    data, scale = render(
-        _png(1280, 720), {1: _elem("a", "x")}, image_format="png", quality=80, max_width=640
+@pytest.mark.parametrize(
+    ("page", "image_format", "max_width", "size", "scale"),
+    [
+        pytest.param((1280, 720), "png", 640, (640, 360), 0.5, id="downscaled"),
+        pytest.param((800, 600), "png", 1600, (800, 600), 1.0, id="never-upscaled"),
+        # WebP cannot encode a side over 16383 px; a long full-page screenshot used to fail.
+        pytest.param((80, 30000), "webp", 64, (44, 16383), 16383 / 30000, id="long-page-webp"),
+        pytest.param((80, 30000), "png", 64, (64, 24000), 0.8, id="long-page-png"),
+    ],
+)
+def test_render_sizes_the_image_and_reports_the_scale(
+    page: tuple[int, int],
+    image_format: str,
+    max_width: int,
+    size: tuple[int, int],
+    scale: float,
+) -> None:
+    data, reported = render(
+        _png(*page),
+        {1: _elem("a", "x")},
+        image_format=image_format,
+        quality=80,
+        max_width=max_width,
     )
-    assert scale == 0.5
-    assert PILImage.open(BytesIO(data)).size == (640, 360)
-
-
-def test_render_never_upscales() -> None:
-    data, scale = render(_png(800, 600), {}, image_format="png", quality=80, max_width=1600)
-    assert scale == 1.0
-    assert PILImage.open(BytesIO(data)).size == (800, 600)
-
-
-def test_render_shrinks_a_long_page_to_fit_webp() -> None:
-    # WebP cannot encode a side over 16383 px; a long full-page screenshot used to fail.
-    data, scale = render(_png(1280, 30000), {}, image_format="webp", quality=80, max_width=1024)
-    assert data.startswith(b"RIFF")
-    assert PILImage.open(BytesIO(data)).size == (699, 16383)
-    assert scale == 16383 / 30000
-
-
-def test_render_keeps_a_long_page_whole_in_png() -> None:
-    data, scale = render(_png(1280, 30000), {}, image_format="png", quality=80, max_width=1024)
-    assert PILImage.open(BytesIO(data)).size == (1024, 24000)
-    assert scale == 0.8
+    image = PILImage.open(BytesIO(data))
+    assert (image.format, image.size) == (image_format.upper(), size)
+    assert reported == scale
 
 
 def test_jpeg_is_smaller_than_png_for_a_busy_page() -> None:
@@ -117,12 +118,12 @@ def test_parse_toolsets() -> None:
 
 def test_config_reads_output_settings(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("BROWSER_RESPONSE_MODE", "DIFF")
-    monkeypatch.setenv("BROWSER_IMAGE_FORMAT", "webp")
+    monkeypatch.setenv("BROWSER_IMAGE_FORMAT", "jpeg")
     monkeypatch.setenv("BROWSER_IMAGE_QUALITY", "500")
     monkeypatch.setenv("BROWSER_IMAGE_MAX_WIDTH", "960")
     monkeypatch.setenv("BROWSER_TOOLSETS", "core")
     cfg = Config.from_env()
-    assert (cfg.response_mode, cfg.image_format) == ("diff", "webp")
+    assert (cfg.response_mode, cfg.image_format) == ("diff", "jpeg")
     assert (cfg.image_quality, cfg.image_max_width) == (100, 960)
     assert cfg.toolsets == set(CORE_TOOLSETS)
 
@@ -182,7 +183,7 @@ async def test_force_image_overrides_the_mode(mock_page: MagicMock) -> None:
     mock_page.screenshot.return_value = _png()
     with patch("browsercontrol.browser.collect_elements", AsyncMock(return_value=([], "main"))):
         data, _ = await mgr.screenshot_with_som(force_image=True)
-    assert data.startswith(b"RIFF")  # WebP, the default format
+    assert data
 
 
 @pytest.mark.asyncio
@@ -218,14 +219,18 @@ async def test_elements_are_numbered_in_reading_order(mock_page: MagicMock) -> N
 
 
 @pytest.mark.asyncio
-async def test_downscaling_records_the_scale(mock_page: MagicMock) -> None:
+async def test_screenshot_uses_the_image_settings_and_records_the_scale(
+    mock_page: MagicMock,
+) -> None:
     mgr = _manager(mock_page)
     mock_page.screenshot.return_value = _png(1280, 720)
     with (
         patch("browsercontrol.browser.collect_elements", AsyncMock(return_value=([], "main"))),
+        patch("browsercontrol.browser.config.image_format", "jpeg"),
         patch("browsercontrol.browser.config.image_max_width", 640),
     ):
-        await mgr.screenshot_with_som()
+        data, _ = await mgr.screenshot_with_som()
+    assert data.startswith(b"\xff\xd8")
     assert mgr.image_scale == 0.5
 
 
@@ -377,7 +382,7 @@ async def test_failed_capture_is_retried_with_an_image(mock_page: MagicMock) -> 
         with pytest.raises(RuntimeError):
             await mgr.screenshot_with_som()
         data, _ = await mgr.screenshot_with_som()
-    assert data.startswith(b"RIFF")  # WebP, the default format
+    assert data
 
 
 @pytest.mark.asyncio

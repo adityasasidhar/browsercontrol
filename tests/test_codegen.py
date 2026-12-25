@@ -25,9 +25,9 @@ LABEL: dict[str, Any] = {"kind": "label", "value": "Country", "frames": []}
 BIN: dict[str, Any] = {"kind": "testid", "value": "bin", "frames": []}
 
 
-def rendered(action: dict[str, Any], language: str = "python") -> list[str]:
-    """The lines render_test puts in the test body for one action, without indentation."""
-    code = render_test([action], "t", language).splitlines()
+def body(actions: list[dict[str, Any]], language: str = "python") -> list[str]:
+    """The lines render_test puts in the test body, without indentation."""
+    code = render_test(actions, "t", language).splitlines()
     if language == "python":
         start = code.index("def test_t(page: Page) -> None:") + 1
         return [line.removeprefix("    ") for line in code[start:]]
@@ -36,7 +36,13 @@ def rendered(action: dict[str, Any], language: str = "python") -> list[str]:
     return [line.removeprefix("  ") for line in code[start:-1]]
 
 
+def rendered(action: dict[str, Any], language: str = "python") -> list[str]:
+    """The body lines for one action."""
+    return body([action], language)
+
+
 # kind -> (action, Python lines, TypeScript lines). Every kind a tool logs must be here.
+# A second case of a kind is named after what differs: "tab_close active".
 STEPS: dict[str, tuple[dict[str, Any], list[str], list[str]]] = {
     "navigate": (
         {"action": "navigate", "url": "https://x.com/a"},
@@ -87,6 +93,31 @@ STEPS: dict[str, tuple[dict[str, Any], list[str], list[str]]] = {
         [
             'await page.context().route(new RegExp("/api/\\\\d+"), (route) => route.fulfill({ status: 503, '
             'body: "{\\"error\\": \\"down\\"}", contentType: "application/json" }));'
+        ],
+    ),
+    "mock abort": (
+        {"action": "mock", "pattern": "re:track", "abort": True},
+        ['page.context.route(re.compile("track"), lambda route: route.abort())'],
+        ['await page.context().route(new RegExp("track"), (route) => route.abort());'],
+    ),
+    "mock headers": (
+        {
+            "action": "mock",
+            "pattern": "re:api",
+            "status": 200,
+            "body": "[]",
+            "content_type": "application/json",
+            "headers": {"Access-Control-Allow-Origin": "*"},
+            "abort": False,
+        },
+        [
+            'page.context.route(re.compile("api"), lambda route: route.fulfill(status=200, body="[]", '
+            'content_type="application/json", headers={"Access-Control-Allow-Origin": "*"}))'
+        ],
+        [
+            'await page.context().route(new RegExp("api"), (route) => route.fulfill({ status: 200, '
+            'body: "[]", contentType: "application/json", '
+            'headers: {"Access-Control-Allow-Origin": "*"} }));'
         ],
     ),
     "click": (
@@ -147,15 +178,30 @@ STEPS: dict[str, tuple[dict[str, Any], list[str], list[str]]] = {
         ["page.mouse.click(412.5, 300)"],
         ["await page.mouse.click(412.5, 300);"],
     ),
+    "click_at right double": (
+        {"action": "click_at", "x": 10, "y": 20, "button": "right", "click_count": 2},
+        ['page.mouse.click(10, 20, button="right", click_count=2)'],
+        ['await page.mouse.click(10, 20, { button: "right", clickCount: 2 });'],
+    ),
     "unmock": (
         {"action": "unmock", "pattern": "re:/api/"},
         ['page.context.unroute(re.compile("/api/"))'],
         ['await page.context().unroute(new RegExp("/api/"));'],
     ),
+    "unmock all": (
+        {"action": "unmock", "pattern": None},
+        ["page.context.unroute_all()"],
+        ["await page.context().unrouteAll();"],
+    ),
     "tab_new": (
         {"action": "tab_new", "url": "https://x.com/b"},
         ["page = page.context.new_page()", 'page.goto("https://x.com/b")'],
         ["page = await page.context().newPage();", 'await page.goto("https://x.com/b");'],
+    ),
+    "tab_new blank": (
+        {"action": "tab_new", "url": None},
+        ["page = page.context.new_page()"],
+        ["page = await page.context().newPage();"],
     ),
     "tab_switch": (
         {"action": "tab_switch", "index": 1},
@@ -166,6 +212,17 @@ STEPS: dict[str, tuple[dict[str, Any], list[str], list[str]]] = {
         {"action": "tab_close", "index": 2, "active": False},
         ["page.context.pages[2].close()"],
         ["await page.context().pages()[2].close();"],
+    ),
+    "tab_close active": (
+        {"action": "tab_close", "index": 0, "active": True},
+        [
+            "page.close()",
+            "page = page.context.pages[-1] if page.context.pages else page.context.new_page()",
+        ],
+        [
+            "await page.close();",
+            "page = page.context().pages().at(-1) ?? (await page.context().newPage());",
+        ],
     ),
     "emulate_viewport": (
         {"action": "emulate_viewport", "width": 390, "height": 664},
@@ -204,6 +261,22 @@ STEPS: dict[str, tuple[dict[str, Any], list[str], list[str]]] = {
         ["page.context.set_offline(True)"],
         ["await page.context().setOffline(true);"],
     ),
+    "emulate_network none": (
+        {"action": "emulate_network", "profile": "none"},
+        ["page.context.set_offline(False)"],
+        ["await page.context().setOffline(false);"],
+    ),
+    "emulate_network slow-3g": (
+        {"action": "emulate_network", "profile": "slow-3g"},
+        [
+            "page.context.set_offline(False)",
+            '# emulate(network="slow-3g") is not replayed: throttling needs a Chromium CDP session',
+        ],
+        [
+            "await page.context().setOffline(false);",
+            '// emulate(network="slow-3g") is not replayed: throttling needs a Chromium CDP session',
+        ],
+    ),
     "emulate_timezone": (
         {"action": "emulate_timezone", "timezone": "Asia/Tokyo"},
         [
@@ -231,6 +304,20 @@ STEPS: dict[str, tuple[dict[str, Any], list[str], list[str]]] = {
             "input need a new context",
             "for (const tab of page.context().pages()) {",
             "  await tab.setViewportSize({ width: 390, height: 664 });",
+            "}",
+            "await page.reload();",
+        ],
+    ),
+    "emulate_device cleared": (
+        {"action": "emulate_device", "device": None, "viewport": {"width": 1280, "height": 720}},
+        [
+            "for tab in page.context.pages:",
+            '    tab.set_viewport_size({"width": 1280, "height": 720})',
+            "page.reload()",
+        ],
+        [
+            "for (const tab of page.context().pages()) {",
+            "  await tab.setViewportSize({ width: 1280, height: 720 });",
             "}",
             "await page.reload();",
         ],
@@ -351,35 +438,6 @@ class TestSteps:
         assert rendered(dialog) == [f'page.once("dialog", lambda dialog: {python})']
         assert rendered(dialog, "typescript") == [f'page.once("dialog", (dialog) => {typescript});']
 
-    def test_mock_abort(self) -> None:
-        action = {"action": "mock", "pattern": "re:track", "abort": True}
-        assert rendered(action) == [
-            'page.context.route(re.compile("track"), lambda route: route.abort())'
-        ]
-        assert rendered(action, "typescript") == [
-            'await page.context().route(new RegExp("track"), (route) => route.abort());'
-        ]
-
-    def test_mock_keeps_extra_headers(self) -> None:
-        action = {
-            "action": "mock",
-            "pattern": "re:api",
-            "status": 200,
-            "body": "[]",
-            "content_type": "application/json",
-            "headers": {"Access-Control-Allow-Origin": "*"},
-            "abort": False,
-        }
-        assert rendered(action) == [
-            'page.context.route(re.compile("api"), lambda route: route.fulfill(status=200, body="[]", '
-            'content_type="application/json", headers={"Access-Control-Allow-Origin": "*"}))'
-        ]
-        assert rendered(action, "typescript") == [
-            'await page.context().route(new RegExp("api"), (route) => route.fulfill({ status: 200, '
-            'body: "[]", contentType: "application/json", '
-            'headers: {"Access-Control-Allow-Origin": "*"} }));'
-        ]
-
     def test_check_true(self) -> None:
         action = {"action": "check", "target": LABEL, "checked": True}
         assert rendered(action) == ['page.get_by_label("Country", exact=True).set_checked(True)']
@@ -426,18 +484,6 @@ class TestSteps:
 class TestPageSteps:
     """Steps that act on the page or the browser context rather than on an element."""
 
-    def test_click_at_keeps_button_and_count(self) -> None:
-        action = {"action": "click_at", "x": 10, "y": 20, "button": "right", "click_count": 2}
-        assert rendered(action) == ['page.mouse.click(10, 20, button="right", click_count=2)']
-        assert rendered(action, "typescript") == [
-            'await page.mouse.click(10, 20, { button: "right", clickCount: 2 });'
-        ]
-
-    def test_unmock_everything(self) -> None:
-        action = {"action": "unmock", "pattern": None}
-        assert rendered(action) == ["page.context.unroute_all()"]
-        assert rendered(action, "typescript") == ["await page.context().unrouteAll();"]
-
     @pytest.mark.parametrize("pattern", ["*/api/data", "/api/", "re:users/\\d+"])
     @pytest.mark.parametrize("language", ["python", "typescript"])
     def test_unmock_names_the_mocks_matcher(self, pattern: str, language: str) -> None:
@@ -446,22 +492,6 @@ class TestPageSteps:
         (unroute,) = rendered({"action": "unmock", "pattern": pattern}, language)
         matcher = route[route.index("route(") + len("route(") : route.index(", ")]
         assert unroute.endswith(f"unroute({matcher}){'' if language == 'python' else ';'}")
-
-    def test_new_tab_without_a_url(self) -> None:
-        action = {"action": "tab_new", "url": None}
-        assert rendered(action) == ["page = page.context.new_page()"]
-        assert rendered(action, "typescript") == ["page = await page.context().newPage();"]
-
-    def test_closing_the_active_tab_moves_to_the_last_one(self) -> None:
-        action = {"action": "tab_close", "index": 0, "active": True}
-        assert rendered(action) == [
-            "page.close()",
-            "page = page.context.pages[-1] if page.context.pages else page.context.new_page()",
-        ]
-        assert rendered(action, "typescript") == [
-            "await page.close();",
-            "page = page.context().pages().at(-1) ?? (await page.context().newPage());",
-        ]
 
     def test_new_tabs_get_the_screen_size_and_color_scheme(self) -> None:
         size = {"width": 390, "height": 664}
@@ -472,12 +502,11 @@ class TestPageSteps:
             {"action": "emulate_geolocation", "latitude": 1, "longitude": 2, "accuracy": 3},
             {"action": "tab_new", "url": "https://x.com"},
         ]
-        tail = render_test(actions, "t").splitlines()[-4:]
-        assert tail == [
-            "    page = page.context.new_page()",
-            '    page.set_viewport_size({"width": 500, "height": 600})',
-            '    page.emulate_media(color_scheme="dark")',
-            '    page.goto("https://x.com")',
+        assert body(actions)[-4:] == [
+            "page = page.context.new_page()",
+            'page.set_viewport_size({"width": 500, "height": 600})',
+            'page.emulate_media(color_scheme="dark")',
+            'page.goto("https://x.com")',
         ]
 
     def test_closing_the_active_tab_applies_setup_only_to_a_replacement(self) -> None:
@@ -486,25 +515,24 @@ class TestPageSteps:
             {"action": "emulate_color_scheme", "scheme": "dark"},
             {"action": "tab_close", "index": 0, "active": True},
         ]
-        assert render_test(actions, "t").splitlines()[-7:] == [
-            "    page.close()",
-            "    if page.context.pages:",
-            "        page = page.context.pages[-1]",
-            "    else:",
-            "        page = page.context.new_page()",
-            '        page.set_viewport_size({"width": 500, "height": 600})',
-            '        page.emulate_media(color_scheme="dark")',
+        assert body(actions)[-7:] == [
+            "page.close()",
+            "if page.context.pages:",
+            "    page = page.context.pages[-1]",
+            "else:",
+            "    page = page.context.new_page()",
+            '    page.set_viewport_size({"width": 500, "height": 600})',
+            '    page.emulate_media(color_scheme="dark")',
         ]
-        assert render_test(actions, "t", "typescript").splitlines()[-9:] == [
-            "  await page.close();",
-            "  if (page.context().pages().length) {",
-            "    page = page.context().pages()[page.context().pages().length - 1];",
-            "  } else {",
-            "    page = await page.context().newPage();",
-            "    await page.setViewportSize({ width: 500, height: 600 });",
-            '    await page.emulateMedia({ colorScheme: "dark" });',
-            "  }",
-            "});",
+        assert body(actions, "typescript")[-8:] == [
+            "await page.close();",
+            "if (page.context().pages().length) {",
+            "  page = page.context().pages()[page.context().pages().length - 1];",
+            "} else {",
+            "  page = await page.context().newPage();",
+            "  await page.setViewportSize({ width: 500, height: 600 });",
+            '  await page.emulateMedia({ colorScheme: "dark" });',
+            "}",
         ]
 
     def test_new_tabs_after_a_reset_get_nothing(self) -> None:
@@ -513,47 +541,7 @@ class TestPageSteps:
             {"action": "emulate_reset", "viewport": {"width": 1280, "height": 720}},
             {"action": "tab_new", "url": None},
         ]
-        assert render_test(actions, "t", "typescript").splitlines()[-2:] == [
-            "  page = await page.context().newPage();",
-            "});",
-        ]
-
-    @pytest.mark.parametrize(
-        ("profile", "python", "typescript"),
-        [
-            (
-                "none",
-                ["page.context.set_offline(False)"],
-                ["await page.context().setOffline(false);"],
-            ),
-            (
-                "slow-3g",
-                [
-                    "page.context.set_offline(False)",
-                    '# emulate(network="slow-3g") is not replayed: throttling needs a Chromium CDP '
-                    "session",
-                ],
-                [
-                    "await page.context().setOffline(false);",
-                    '// emulate(network="slow-3g") is not replayed: throttling needs a Chromium CDP '
-                    "session",
-                ],
-            ),
-        ],
-    )
-    def test_network(self, profile: str, python: list[str], typescript: list[str]) -> None:
-        action = {"action": "emulate_network", "profile": profile}
-        assert rendered(action) == python
-        assert rendered(action, "typescript") == typescript
-
-    def test_device_cleared(self) -> None:
-        size = {"width": 1280, "height": 720}
-        action = {"action": "emulate_device", "device": None, "viewport": size}
-        assert rendered(action) == [
-            "for tab in page.context.pages:",
-            '    tab.set_viewport_size({"width": 1280, "height": 720})',
-            "page.reload()",
-        ]
+        assert body(actions, "typescript")[-1] == "page = await page.context().newPage();"
 
 
 class TestLocators:

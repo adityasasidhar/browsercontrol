@@ -1,12 +1,10 @@
 """Argument checks and dispatch of the merged tools (one tool per family, chosen by arguments)."""
 
 import json
-from collections.abc import Callable
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from fastmcp import FastMCP
 from playwright.async_api import Error as PlaywrightError
 
 from browsercontrol.codegen import render_test
@@ -20,32 +18,6 @@ from browsercontrol.tools.network import register_network_tools
 from browsercontrol.tools.recording import register_recording_tools
 from browsercontrol.tools.sessions import register_session_tools
 from browsercontrol.tools.waiting import register_waiting_tools
-
-
-async def _tool(
-    register: Callable[[FastMCP], None], module: str, name: str, manager: MagicMock
-) -> Any:
-    mcp = FastMCP("test")
-    register(mcp)
-    tool = await mcp.get_tool(name)
-    assert tool is not None
-    patcher = patch(f"browsercontrol.tools.{module}.browser", manager)
-    patcher.start()
-    return tool.fn, patcher
-
-
-@pytest.fixture
-def use(mock_browser_manager: MagicMock) -> Any:
-    patchers: list[Any] = []
-
-    async def get(register: Callable[[FastMCP], None], module: str, name: str) -> Any:
-        fn, patcher = await _tool(register, module, name, mock_browser_manager)
-        patchers.append(patcher)
-        return fn
-
-    yield get
-    for patcher in patchers:
-        patcher.stop()
 
 
 class TestClick:
