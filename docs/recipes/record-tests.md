@@ -72,7 +72,7 @@ The response includes the file path (`test_login_flow.py` or `login_flow.spec.ts
 ## How the test is written
 
 - **Locators a person would write.** Each step uses a test id, role and name, label, placeholder, or text, falling back to a CSS path. Every locator was checked against the live page, before the action ran, to match exactly that one element. Element numbers never appear.
-- **What's covered:** navigation, clicks (also at coordinates), typing, keys, selects, checkboxes, uploads, drags, scrolls, waits for text, dialog answers, request mocks and their removal, tabs, and `emulate` settings. A timezone, network throttling, or a device's user agent can't change on a running context, so the test says so in a comment instead.
+- **What's covered:** the actions listed under [`export_test`](/reference/recording#export_test). An `emulate` setting the test can't replay, such as a timezone, becomes a comment that says why.
 - **No secrets.** Text typed into password fields is never stored; the test reads it from `BC_SECRET_1`, `BC_SECRET_2`, and so on. Set those when you run it.
 - **Review before committing.** An agent's exploration often includes steps a test doesn't need. Trim them, and add assertions for what matters.
 
