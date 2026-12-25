@@ -10,6 +10,8 @@ dense page numbers don't run into each other, and "1" beside "12" never reads as
 """
 
 from collections.abc import Iterator
+from functools import lru_cache
+from operator import itemgetter
 from typing import Any
 
 from PIL import Image as PILImage
@@ -68,11 +70,17 @@ def _box(elem: dict[str, Any], scale: float) -> Rect:
     return x, y, x2, y2
 
 
-def _visible_area(box: Rect, width: int, height: int) -> float:
-    """How much of the image a box covers."""
-    w = min(box[2], width) - max(box[0], 0.0)
-    h = min(box[3], height) - max(box[1], 0.0)
-    return max(0.0, w) * max(0.0, h)
+def _share(box: Rect, width: int, height: int) -> float:
+    """How much of the image a box covers, from 0 to 1."""
+    x, y, x2, y2 = box
+    return max(0.0, min(x2, width) - x) * max(0.0, min(y2, height) - y) / (width * height)
+
+
+@lru_cache(maxsize=4096)
+def _label_size(label: str) -> tuple[float, float]:
+    """A label's width and height with its padding. Cached: every screenshot repeats the IDs."""
+    left, top, right, bottom = get_label_font().getbbox(label)
+    return right - left + 6, bottom - top + 4
 
 
 def _label_spots(box: Rect, w: float, h: float) -> list[Rect]:
@@ -157,23 +165,18 @@ def draw_marks(img: PILImage.Image, elem_map: ElementMap, scale: float = 1.0) ->
     img = img.convert("RGBA") if img.mode not in ("RGB", "RGBA") else img
     draw = ImageDraw.Draw(img, "RGBA")
     font = get_label_font()
-    items = list(elem_map.items())
-    boxes = [_box(elem, scale) for _, elem in items]
-    colors = [GREY if elem.get("disabled") else RED for _, elem in items]
-    areas = [_visible_area(box, img.width, img.height) for box in boxes]
+    labels = [str(element_id) for element_id in elem_map]
+    boxes = [_box(elem, scale) for elem in elem_map.values()]
+    colors = [GREY if elem.get("disabled") else RED for elem in elem_map.values()]
 
     # Biggest first, so a box inside a bigger one is drawn on top of it.
-    for i in sorted(range(len(items)), key=lambda i: -areas[i]):
-        filled = areas[i] <= MAX_FILLED_SHARE * img.width * img.height
-        fill = (*colors[i], FILL_ALPHA) if filled else None
-        draw.rectangle(boxes[i], outline=colors[i], width=2, fill=fill)
+    shares = [_share(box, *img.size) for box in boxes]
+    by_size = sorted(zip(shares, boxes, colors, strict=True), key=itemgetter(0), reverse=True)
+    for share, box, color in by_size:
+        fill = (*color, FILL_ALPHA) if share <= MAX_FILLED_SHARE else None
+        draw.rectangle(box, outline=color, width=2, fill=fill)
 
-    labels = [str(element_id) for element_id, _ in items]
-    sizes = []
-    for label in labels:
-        left, top, right, bottom = draw.textbbox((0, 0), label, font=font)
-        sizes.append((float(right - left + 6), float(bottom - top + 4)))
-    rects = place_labels(boxes, sizes, img.width, img.height)
+    rects = place_labels(boxes, [_label_size(label) for label in labels], *img.size)
     for rect, label, color in zip(rects, labels, colors, strict=True):
         draw.rectangle(rect, fill=color)
         draw.text((rect[0] + 3, rect[1] + 2), label, fill="white", font=font)

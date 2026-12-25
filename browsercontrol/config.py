@@ -3,7 +3,11 @@ import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
 from urllib.parse import urlsplit, urlunsplit
+
+if TYPE_CHECKING:
+    from playwright.async_api import ViewportSize
 
 logger = logging.getLogger(__name__)
 
@@ -167,6 +171,11 @@ class Config:
     # Logging
     log_level: str = "INFO"
 
+    @property
+    def viewport(self) -> "ViewportSize":
+        """The configured screen size, in the form Playwright takes."""
+        return {"width": self.viewport_width, "height": self.viewport_height}
+
     @classmethod
     def from_env(cls) -> "Config":
         """Load configuration from environment variables."""
@@ -248,12 +257,14 @@ class Config:
             os.getenv("BROWSER_ALLOW_UNSAFE_SCHEMES", "").lower() == "true"
         )
 
-        config.response_mode = _choice("BROWSER_RESPONSE_MODE", "image", RESPONSE_MODES)
-        config.image_format = _choice("BROWSER_IMAGE_FORMAT", "webp", IMAGE_FORMATS)
-        if os.getenv("BROWSER_IMAGE_QUALITY"):
-            config.image_quality = min(100, max(1, int(os.getenv("BROWSER_IMAGE_QUALITY", "80"))))
-        if os.getenv("BROWSER_IMAGE_MAX_WIDTH"):
-            config.image_max_width = max(0, int(os.getenv("BROWSER_IMAGE_MAX_WIDTH", "1024")))
+        config.response_mode = _choice(
+            "BROWSER_RESPONSE_MODE", config.response_mode, RESPONSE_MODES
+        )
+        config.image_format = _choice("BROWSER_IMAGE_FORMAT", config.image_format, IMAGE_FORMATS)
+        if quality := os.getenv("BROWSER_IMAGE_QUALITY"):
+            config.image_quality = min(100, max(1, int(quality)))
+        if max_width := os.getenv("BROWSER_IMAGE_MAX_WIDTH"):
+            config.image_max_width = max(0, int(max_width))
         config.toolsets = parse_toolsets(os.getenv("BROWSER_TOOLSETS", ""))
 
         # Logging

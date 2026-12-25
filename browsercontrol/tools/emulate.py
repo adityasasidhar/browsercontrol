@@ -10,7 +10,7 @@ from typing import Any, Literal
 
 from fastmcp import FastMCP
 from fastmcp.utilities.types import Image
-from playwright.async_api import Page
+from playwright.async_api import Page, ViewportSize
 
 from browsercontrol import emulation
 from browsercontrol.browser import browser
@@ -20,11 +20,6 @@ from browsercontrol.tools._summary import get_screenshot_with_summary
 logger = logging.getLogger(__name__)
 
 NETWORK_CHOICES = (*emulation.NETWORK_PROFILES, "offline", "none")
-
-
-def _desktop_size() -> dict[str, int]:
-    """The configured viewport, which clearing the device or resetting restores."""
-    return {"width": config.viewport_width, "height": config.viewport_height}
 
 
 async def _each_tab(apply: Callable[[Page], Awaitable[None]]) -> None:
@@ -68,7 +63,7 @@ def register_emulation_tools(mcp: FastMCP) -> None:
         await _each_tab(apply)
         await browser.page.reload()
         await browser.settle()
-        size = descriptor["viewport"] if descriptor else _desktop_size()
+        size = descriptor["viewport"] if descriptor else config.viewport
         browser.log_action("emulate_device", device=name if descriptor else None, viewport=size)
         what = f"Emulating {name}" if descriptor else "Device emulation cleared"
         return f"{what} (page reloaded)"
@@ -80,11 +75,11 @@ def register_emulation_tools(mcp: FastMCP) -> None:
             raise ValueError(
                 f"Invalid viewport {width}x{height}: width and height must be at least 1."
             )
-        size = {"width": width, "height": height}
+        size: ViewportSize = {"width": width, "height": height}
         browser.session.emulation["viewport"] = size
 
         async def apply(page: Page) -> None:
-            await page.set_viewport_size(size)  # type: ignore[arg-type]
+            await page.set_viewport_size(size)
 
         await _each_tab(apply)
         browser.log_action("emulate_viewport", width=width, height=height)
@@ -121,7 +116,7 @@ def register_emulation_tools(mcp: FastMCP) -> None:
         browser.session.emulation["color_scheme"] = scheme
 
         async def apply(page: Page) -> None:
-            await page.emulate_media(color_scheme=scheme)  # type: ignore[arg-type]
+            await emulation.apply_color_scheme(page, scheme)
 
         await _each_tab(apply)
         await browser.settle(1000)
@@ -166,18 +161,17 @@ def register_emulation_tools(mcp: FastMCP) -> None:
 
         async def apply(page: Page) -> None:
             if browser.engine == "firefox":
-                await page.set_viewport_size(_desktop_size())  # type: ignore[arg-type]
+                await page.set_viewport_size(config.viewport)
             else:
                 await emulation.apply_device(page, None)
                 await emulation.apply_timezone(page, None)
                 await emulation.apply_network(page, None)
-            # "null" removes the override; None would leave the color scheme as it is.
-            await page.emulate_media(color_scheme="null")
+            await emulation.apply_color_scheme(page, None)
 
         await _each_tab(apply)
         await browser.page.reload()
         await browser.settle()
-        browser.log_action("emulate_reset", viewport=_desktop_size())
+        browser.log_action("emulate_reset", viewport=config.viewport)
         return "Emulation reset (page reloaded)"
 
     def _current() -> str:

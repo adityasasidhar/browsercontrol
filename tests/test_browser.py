@@ -313,8 +313,7 @@ class TestBrowserLifecycle:
                 mock_config.extension_path = None
                 mock_config.cdp_url = None
                 mock_config.headless = True
-                mock_config.viewport_width = 1280
-                mock_config.viewport_height = 720
+                mock_config.viewport = {"width": 1280, "height": 720}
 
                 await BrowserManager().start()
 
@@ -344,8 +343,7 @@ class TestBrowserLifecycle:
                 mock_config.extension_path = None
                 mock_config.cdp_url = None
                 mock_config.headless = True
-                mock_config.viewport_width = 1280
-                mock_config.viewport_height = 720
+                mock_config.viewport = {"width": 1280, "height": 720}
 
                 browser_mgr = BrowserManager()
                 with pytest.raises(Exception, match="Executable doesn't exist"):

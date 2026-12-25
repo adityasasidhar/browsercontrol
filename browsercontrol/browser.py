@@ -230,10 +230,7 @@ class BrowserManager(FirefoxMode):
             if device:
                 kwargs.update(self.device_descriptor(device))
             else:
-                kwargs["viewport"] = {
-                    "width": config.viewport_width,
-                    "height": config.viewport_height,
-                }
+                kwargs["viewport"] = config.viewport
             if storage_state is not None:
                 kwargs["storage_state"] = storage_state
             context = await owner.new_context(**kwargs)
@@ -426,7 +423,7 @@ class BrowserManager(FirefoxMode):
         launch_kwargs: dict[str, Any] = {
             "user_data_dir": str(profile),
             "headless": config.headless,
-            "viewport": {"width": config.viewport_width, "height": config.viewport_height},
+            "viewport": config.viewport,
             "accept_downloads": True,
         }
         if self.engine == "chromium":

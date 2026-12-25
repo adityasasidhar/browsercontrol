@@ -1,10 +1,11 @@
 """Emulation applied to a page: device metrics, timezone, color scheme, throttling.
 
 Settings are stored on the session and re-applied to every new tab it opens.
-User agent, touch, timezone, and throttling go through a CDP session because
-Playwright only sets them when a context is created; screen size uses
-Playwright's viewport and color scheme ``page.emulate_media``. Geolocation and offline mode are context
-wide and set directly by the tools; they are stored only so emulate() can report them.
+User agent, touch, and timezone go through a CDP session because Playwright only
+sets them when a context is created, and throttling because Playwright has no
+option for it; screen size uses Playwright's viewport and color scheme
+``page.emulate_media``. Geolocation and offline mode are context wide and set
+directly by the tools; they are stored only so emulate() can report them.
 """
 
 import logging
@@ -49,9 +50,7 @@ async def apply_device(page: Page, device: dict[str, Any] | None) -> None:
     """
     client = await cdp(page)
     if device is None:
-        await page.set_viewport_size(
-            {"width": config.viewport_width, "height": config.viewport_height}
-        )
+        await page.set_viewport_size(config.viewport)
         await client.send("Emulation.setTouchEmulationEnabled", {"enabled": False})
         # An empty user agent removes the override.
         await client.send("Emulation.setUserAgentOverride", {"userAgent": ""})
@@ -87,6 +86,12 @@ async def apply_network(page: Page, profile: str | None) -> None:
     )
 
 
+async def apply_color_scheme(page: Page, scheme: str | None) -> None:
+    """Emulate a color scheme, or remove the override when None."""
+    # Playwright takes None as "leave it as it is"; "null" is what removes the override.
+    await page.emulate_media(color_scheme=scheme or "null")  # type: ignore[arg-type]
+
+
 async def apply_emulation(page: Page, settings: dict[str, Any]) -> None:
     """Apply every stored emulation setting to a page (used for newly opened tabs)."""
     try:
@@ -99,6 +104,6 @@ async def apply_emulation(page: Page, settings: dict[str, Any]) -> None:
         if "network" in settings:
             await apply_network(page, settings["network"])
         if "color_scheme" in settings:
-            await page.emulate_media(color_scheme=settings["color_scheme"])
+            await apply_color_scheme(page, settings["color_scheme"])
     except Exception as e:
         logger.debug(f"Applying emulation to a new tab failed: {e}")
