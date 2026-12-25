@@ -285,75 +285,100 @@ def _num(value: Any) -> str:
     return str(int(number)) if number.is_integer() else repr(number)
 
 
-def _set_viewport(size: dict[str, Any], py: bool) -> str:
-    width, height = int(size["width"]), int(size["height"])
+def _bool(value: bool, py: bool) -> str:
+    return repr(value) if py else _q(value)
+
+
+def _camel(name: str) -> str:
+    """A Python API name as TypeScript spells it: set_offline -> setOffline."""
+    return re.sub(r"_([a-z])", lambda match: match[1].upper(), name)
+
+
+def _object(fields: dict[str, str], py: bool) -> str:
+    """An object argument: a dict in Python, an object literal in TypeScript."""
     if py:
-        return f'page.set_viewport_size({{"width": {width}, "height": {height}}})'
-    return f"await page.setViewportSize({{ width: {width}, height: {height} }});"
+        return "{" + ", ".join(f'"{key}": {value}' for key, value in fields.items()) + "}"
+    return "{ " + ", ".join(f"{_camel(key)}: {value}" for key, value in fields.items()) + " }"
+
+
+def _call(py: bool, target: str, method: str, *args: str, **options: str) -> str:
+    """One Playwright call as a statement. Names are given as Python spells them.
+
+    ``options`` become keyword arguments in Python and a trailing object in TypeScript.
+    """
+    if py:
+        keywords = (f"{key}={value}" for key, value in options.items())
+        return f"{target}.{method}({', '.join([*args, *keywords])})"
+    if options:
+        args = (*args, _object(options, py))
+    return f"await {target}.{_camel(method)}({', '.join(args)});"
+
+
+def _click_options(button: str, count: int) -> dict[str, str]:
+    """A click's button and count as call options, leaving out Playwright's defaults."""
+    options = {}
+    if button != "left":
+        options["button"] = _q(button)
+    if count != 1:
+        options["click_count"] = str(count)
+    return options
+
+
+def _set_viewport(py: bool, tab: str, size: dict[str, Any]) -> str:
+    fields = {side: str(int(size[side])) for side in ("width", "height")}
+    return _call(py, tab, "set_viewport_size", _object(fields, py))
+
+
+def _set_color_scheme(py: bool, tab: str, scheme: str | None) -> str:
+    """None removes the override: "null" in Python, whose None would leave it as it is."""
+    value = _q(scheme or "null") if py else _q(scheme)
+    return _call(py, tab, "emulate_media", color_scheme=value)
 
 
 def _on_each_tab(py: bool, *commands: str) -> list[str]:
-    """Apply page setters to every open tab while keeping page as the active tab."""
-    start = (
-        "for tab in page.context.pages:" if py else "for (const tab of page.context().pages()) {"
-    )
-    indent = "    " if py else "  "
-    lines = [start, *(indent + command.replace("page.", "tab.", 1) for command in commands)]
-    return lines if py else [*lines, "}"]
+    """Run commands written for ``tab`` on every open tab, keeping page as the active tab."""
+    if py:
+        return ["for tab in page.context.pages:", *(f"    {line}" for line in commands)]
+    return ["for (const tab of page.context().pages()) {", *(f"  {line}" for line in commands), "}"]
 
 
 def _emulate_step(action: dict[str, Any], py: bool, setup: dict[str, str]) -> list[str]:
     """Lines for one emulate() setting. ``setup`` collects what every new tab gets again.
 
-    Playwright only sets the timezone, user agent, touch, and throttling when it
-    creates a context, so those become comments that say so.
+    What a test can't replay becomes a comment that says why: Playwright sets the timezone,
+    user agent, and touch only when it creates a context, and throttling needs a CDP session.
     """
     kind = action["action"].removeprefix("emulate_")
-    end, aw, note = ("", "", "#") if py else (";", "await ", "//")
+    note = "#" if py else "//"
     ctx = "page.context" if py else "page.context()"
-    reload = f"{aw}page.reload(){end}"
+    reload = _call(py, "page", "reload")
     if kind == "viewport":
-        setup["viewport"] = _set_viewport(action, py)
-        return _on_each_tab(py, setup["viewport"])
+        setup["viewport"] = _set_viewport(py, "page", action)
+        return _on_each_tab(py, _set_viewport(py, "tab", action))
     if kind == "device":
-        name, size = action.get("device"), _set_viewport(action["viewport"], py)
+        name, size = action.get("device"), action["viewport"]
+        resize = [*_on_each_tab(py, _set_viewport(py, "tab", size)), reload]
         if not name:  # back to the desktop: new tabs get no override
             setup.pop("viewport", None)
-            return [*_on_each_tab(py, size), reload]
-        setup["viewport"] = size
+            return resize
+        setup["viewport"] = _set_viewport(py, "page", size)
         return [
             f"{note} emulate(device={_q(name)}) replays the screen size only: the user agent "
             "and touch input need a new context",
-            *_on_each_tab(py, size),
-            reload,
+            *resize,
         ]
     if kind == "color_scheme":
-        scheme = _q(action["scheme"])
-        setup["color_scheme"] = (
-            f"page.emulate_media(color_scheme={scheme})"
-            if py
-            else f"await page.emulateMedia({{ colorScheme: {scheme} }});"
-        )
-        return _on_each_tab(py, setup["color_scheme"])
+        setup["color_scheme"] = _set_color_scheme(py, "page", action["scheme"])
+        return _on_each_tab(py, _set_color_scheme(py, "tab", action["scheme"]))
     if kind == "geolocation":
-        coords = [(key, _num(action[key])) for key in ("latitude", "longitude", "accuracy")]
-        if py:
-            where = "{" + ", ".join(f'"{key}": {value}' for key, value in coords) + "}"
-            return [
-                f'{ctx}.grant_permissions(["geolocation"])',
-                f"{ctx}.set_geolocation({where})",
-            ]
-        where = "{ " + ", ".join(f"{key}: {value}" for key, value in coords) + " }"
+        where = {key: _num(action[key]) for key in ("latitude", "longitude", "accuracy")}
         return [
-            f'await {ctx}.grantPermissions(["geolocation"]);',
-            f"await {ctx}.setGeolocation({where});",
+            _call(py, ctx, "grant_permissions", '["geolocation"]'),
+            _call(py, ctx, "set_geolocation", _object(where, py)),
         ]
-    set_offline = f"{aw}{ctx}.{'set_offline' if py else 'setOffline'}"
-    online = "False" if py else "false"
     if kind == "network":
         profile = action["profile"]
-        offline = ("True" if py else "true") if profile == "offline" else online
-        lines = [f"{set_offline}({offline}){end}"]
+        lines = [_call(py, ctx, "set_offline", _bool(profile == "offline", py))]
         if profile not in ("offline", "none"):
             lines.append(
                 f"{note} emulate(network={_q(profile)}) is not replayed: throttling needs a "
@@ -368,16 +393,11 @@ def _emulate_step(action: dict[str, Any], py: bool, setup: dict[str, str]) -> li
         ]
     if kind == "reset":
         setup.clear()
-        media = (
-            'page.emulate_media(color_scheme="null")'
-            if py
-            else "await page.emulateMedia({ colorScheme: null });"
-        )
-        clear = "clear_permissions" if py else "clearPermissions"
+        size = _set_viewport(py, "tab", action["viewport"])
         return [
-            f"{aw}{ctx}.{clear}(){end}",
-            f"{set_offline}({online}){end}",
-            *_on_each_tab(py, _set_viewport(action["viewport"], py), media),
+            _call(py, ctx, "clear_permissions"),
+            _call(py, ctx, "set_offline", _bool(False, py)),
+            *_on_each_tab(py, size, _set_color_scheme(py, "tab", None)),
             reload,
         ]
     return [f"{note} {action['action']}: not supported by the generator"]
@@ -389,75 +409,56 @@ def _page_step(action: dict[str, Any], py: bool, setup: dict[str, str]) -> list[
     ``page`` is the active tab: opening, switching, or closing tabs reassigns it.
     """
     kind = action["action"]
-    end, aw = ("", "") if py else (";", "await ")
+    end = "" if py else ";"
     ctx = "page.context" if py else "page.context()"
     pages = "page.context.pages" if py else "page.context().pages()"
     if kind.startswith("emulate_"):
         return _emulate_step(action, py, setup)
     if kind == "click_at":
-        x, y = (_num(round(float(action[axis]), 2)) for axis in ("x", "y"))
-        button, count = action.get("button", "left"), int(action.get("click_count", 1))
-        opts = [("button", _q(button))] if button != "left" else []
-        if count != 1:
-            opts.append(("click_count" if py else "clickCount", str(count)))
-        if not opts:
-            extra = ""
-        elif py:
-            extra = ", " + ", ".join(f"{key}={value}" for key, value in opts)
-        else:
-            extra = ", { " + ", ".join(f"{key}: {value}" for key, value in opts) + " }"
-        return [f"{aw}page.mouse.click({x}, {y}{extra}){end}"]
+        point = [_num(round(float(action[axis]), 2)) for axis in ("x", "y")]
+        options = _click_options(action.get("button", "left"), int(action.get("click_count", 1)))
+        return [_call(py, "page.mouse", "click", *point, **options)]
     if kind == "unmock":
         pattern = action.get("pattern")
         if pattern is None:
-            return [f"{aw}{ctx}.{'unroute_all' if py else 'unrouteAll'}(){end}"]
-        return [f"{aw}{ctx}.unroute({_url_matcher(pattern, py)}){end}"]
-    if kind == "tab_new":
-        new_page = f"{aw}{ctx}.{'new_page' if py else 'newPage'}()"
-        lines = [f"page = {new_page}{end}", *setup.values()]
-        if action.get("url"):
-            lines.append(f"{aw}page.goto({_q(action['url'])}){end}")
-        return lines
+            return [_call(py, ctx, "unroute_all")]
+        return [_call(py, ctx, "unroute", _url_matcher(pattern, py))]
     if kind == "tab_switch":
-        front = "bring_to_front" if py else "bringToFront"
-        return [f"page = {pages}[{int(action['index'])}]{end}", f"{aw}page.{front}(){end}"]
+        return [f"page = {pages}[{int(action['index'])}]{end}", _call(py, "page", "bring_to_front")]
+    new_tab = [f"page = {_call(py, ctx, 'new_page')}", *setup.values()]
+    if kind == "tab_new":
+        url = action.get("url")
+        return [*new_tab, _call(py, "page", "goto", _q(url))] if url else new_tab
     if kind == "tab_close":
         if not action.get("active"):
-            return [f"{aw}{pages}[{int(action['index'])}].close(){end}"]
+            return [_call(py, f"{pages}[{int(action['index'])}]", "close")]
         # Like the server: the last tab becomes active, or a new one if none is left.
-        close = f"{aw}page.close(){end}"
-        if setup:
-            if py:
-                return [
-                    close,
-                    f"if {pages}:",
-                    f"    page = {pages}[-1]",
-                    "else:",
-                    f"    page = {ctx}.new_page()",
-                    *(f"    {command}" for command in setup.values()),
-                ]
+        close = _call(py, "page", "close")
+        if py:
+            if not setup:
+                return [close, f"page = {pages}[-1] if {pages} else {ctx}.new_page()"]
             return [
                 close,
-                f"if ({pages}.length) {{",
-                f"  page = {pages}[{pages}.length - 1];",
-                "} else {",
-                f"  page = await {ctx}.newPage();",
-                *(f"  {command}" for command in setup.values()),
-                "}",
+                f"if {pages}:",
+                f"    page = {pages}[-1]",
+                "else:",
+                *(f"    {line}" for line in new_tab),
             ]
-        if py:
-            fallback = f"{pages}[-1] if {pages} else {ctx}.new_page()"
-        else:
-            fallback = f"{pages}.at(-1) ?? (await {ctx}.newPage())"
-        return [close, f"page = {fallback}{end}"]
+        if not setup:
+            return [close, f"page = {pages}.at(-1) ?? (await {ctx}.newPage());"]
+        return [
+            close,
+            f"if ({pages}.length) {{",
+            f"  page = {pages}[{pages}.length - 1];",
+            "} else {",
+            *(f"  {line}" for line in new_tab),
+            "}",
+        ]
     return None
 
 
-def _step(
-    action: dict[str, Any], lang: str, secrets: list[str], setup: dict[str, str]
-) -> list[str]:
-    """Lines for one logged action in Python ("py") or TypeScript ("ts")."""
-    py = lang == "py"
+def _step(action: dict[str, Any], py: bool, secrets: list[str], setup: dict[str, str]) -> list[str]:
+    """Lines for one logged action, in Python when ``py`` and in TypeScript otherwise."""
     kind = action["action"]
     target = action.get("target")
     loc = (_locator_py(target) if py else _locator_ts(target)) if target else None
@@ -541,18 +542,9 @@ def _step(
     if loc is None:
         return [f"{'#' if py else '//'} {kind}: not replayable (element could not be described)"]
     if kind == "click":
-        count, button = int(action.get("click_count", 1)), action.get("button", "left")
-        opts: list[tuple[str, str]] = []
-        if button != "left":
-            opts.append(("button", _q(button)))
-        method = "dblclick" if count == 2 else "click"
-        if count not in (1, 2):
-            opts.append(("click_count" if py else "clickCount", str(count)))
-        if py:
-            arg = ", ".join(f"{k}={v}" for k, v in opts)
-        else:
-            arg = "{ " + ", ".join(f"{k}: {v}" for k, v in opts) + " }" if opts else ""
-        return [f"{aw}{loc}.{method}({arg}){end}"]
+        button, count = action.get("button", "left"), int(action.get("click_count", 1))
+        method, count = ("dblclick", 1) if count == 2 else ("click", count)
+        return [_call(py, loc, method, **_click_options(button, count))]
     if kind == "fill":
         if target and target.get("password"):
             var = f"BC_SECRET_{len(secrets) + 1}"
@@ -579,13 +571,7 @@ def _step(
         fn = "select_option" if py else "selectOption"
         return [f"{aw}{loc}.{fn}({_q(action['option'])}){end}"]
     if kind == "check":
-        fn = "set_checked" if py else "setChecked"
-        flag = (
-            ("True" if py else "true")
-            if action.get("checked", True)
-            else ("False" if py else "false")
-        )
-        return [f"{aw}{loc}.{fn}({flag}){end}"]
+        return [_call(py, loc, "set_checked", _bool(action.get("checked", True), py))]
     if kind == "upload":
         fn = "set_input_files" if py else "setInputFiles"
         return [f"{aw}{loc}.{fn}({_q(action['path'])}){end}"]
@@ -606,11 +592,14 @@ def _test_name(name: str) -> str:
 
 def render_test(actions: list[dict[str, Any]], name: str, language: str = "python") -> str:
     """Render logged actions as a pytest-playwright (python) or @playwright/test (typescript) test."""
+    if language not in ("python", "typescript"):
+        raise ValueError(f"Unsupported language {language!r}: use 'python' or 'typescript'")
+    py = language == "python"
     slug = _test_name(name)
     secrets: list[str] = []
     setup: dict[str, str] = {}
-    if language == "typescript":
-        body = [line for action in actions for line in _step(action, "ts", secrets, setup)]
+    body = [line for action in actions for line in _step(action, py, secrets, setup)]
+    if not py:
         header = ["import { test, expect } from '@playwright/test';", ""]
         if secrets:
             header.append(f"// Set these environment variables first: {', '.join(secrets)}")
@@ -618,10 +607,7 @@ def render_test(actions: list[dict[str, Any]], name: str, language: str = "pytho
         lines += [f"  {line}" for line in body] or ["  // no actions were recorded"]
         lines.append("});")
         return "\n".join(lines) + "\n"
-    if language != "python":
-        raise ValueError(f"Unsupported language {language!r}: use 'python' or 'typescript'")
 
-    body = [line for action in actions for line in _step(action, "py", secrets, setup)]
     lines = ['"""Generated by BrowserControl from a recorded agent session."""', ""]
     stdlib = [
         m for m, used in (("os", secrets), ("re", any("re.compile" in b for b in body))) if used
