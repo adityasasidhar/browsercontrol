@@ -15,6 +15,9 @@ All notable changes to this project are documented here. The format follows
 - `get_page_content()` no longer includes the text of inline scripts and styles, which could be most
   of the result: the Node.js download page went from 282,000 characters to 4,000 before the
   30,000-character cut.
+- Chromium uses the system proxy. It was launched with the proxy switched off, so behind a corporate
+  proxy every site failed to load. Loopback addresses still skip the proxy. If you relied on the
+  browser ignoring a proxy, list those hosts in `no_proxy` or in your system's proxy exceptions.
 
 ## [0.9.0] - 2026-12-20
 

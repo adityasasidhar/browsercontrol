@@ -15,6 +15,7 @@ description: Fixes for BrowserControl problems with connecting, launching Chromi
 | The click lands but nothing happens | [A click does nothing](#a-click-does-nothing) |
 | A file won't upload | [Uploads](#uploads) |
 | `localhost` refuses to connect | [Localhost](#localhost) |
+| Every site fails behind a corporate proxy | [Proxies](#proxies) |
 | Logins don't stick | [Profiles](#profiles) |
 
 ## Connecting
@@ -119,11 +120,20 @@ That's intended: `type_text` replaces the field's value. To append, read it with
 
 ## Localhost {#localhost}
 
-BrowserControl retries `localhost` as `127.0.0.1` when the connection is refused, and Chromium bypasses proxies for loopback addresses. If it still fails:
+BrowserControl retries `localhost` as `127.0.0.1` when the connection is refused, and never sends loopback addresses through a proxy. If it still fails:
 
 - Check the dev server is up: `curl http://localhost:3000`.
 - If it listens only on IPv6 or another interface, use that address.
-- Behind a corporate proxy, set `NO_PROXY=localhost,127.0.0.1`.
+
+## Proxies {#proxies}
+
+The browser uses your system's proxy settings. On Linux without a desktop, those are the `http_proxy`, `https_proxy`, and `no_proxy` environment variables, so set them in your client's MCP config if sites fail with `ERR_NAME_NOT_RESOLVED` or time out:
+
+```json
+"env": { "https_proxy": "http://proxy.example.com:3128", "http_proxy": "http://proxy.example.com:3128" }
+```
+
+If an internal site must not go through the proxy, list it in `no_proxy`, or in your system's proxy exceptions. Loopback addresses always skip the proxy.
 
 ## Profiles {#profiles}
 

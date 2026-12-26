@@ -430,13 +430,8 @@ class BrowserManager(FirefoxMode):
             "accept_downloads": True,
         }
         if self.engine == "chromium":
-            # Bypass proxies for localhost to avoid Chromium connection errors.
-            args = [
-                "--no-first-run",
-                "--no-default-browser-check",
-                "--proxy-bypass-list=<-loopback>",
-                "--no-proxy-server",
-            ]
+            # No proxy flags: Chromium uses the system proxy, and always bypasses it for loopback.
+            args = ["--no-first-run", "--no-default-browser-check"]
             if config.extension_path and config.extension_path.exists():
                 args.extend(
                     [

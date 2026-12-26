@@ -121,7 +121,8 @@ by the iframe border for elements inside cross-origin frames.
 - The browser uses `launch_persistent_context` against a profile directory
   (`~/.browsercontrol/user_data` for Chromium or `~/.browsercontrol/user_data-firefox`
   for Firefox by default), so cookies, localStorage, and login state persist across
-  server restarts. Chromium launch args include localhost proxy bypass.
+  server restarts. Both engines use the system proxy but reach loopback directly
+  (`tests/test_launch_real_browser.py`).
 - Captured data lives on the `Session`, filled by `attach_page_listeners` in
   `session.py` (auto-wired to every new page/popup of that session's context):
   console, page errors, network (with headers, POST data, and the live
