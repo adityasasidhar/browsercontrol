@@ -10,6 +10,7 @@ paths = [
     "browsercontrol.marks",
     "browsercontrol.navigation_policy",
     "browsercontrol.output",
+    "browsercontrol.scrolling",
     "browsercontrol.session",
     "browsercontrol.som",
     "browsercontrol.stable_ids",

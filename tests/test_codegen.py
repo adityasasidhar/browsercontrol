@@ -716,3 +716,12 @@ class TestDescribeTarget:
         locator = MagicMock()
         locator.element_handle = AsyncMock(side_effect=TimeoutError("detached"))
         assert await BrowserManager().codegen_target(locator) is None
+
+
+def test_scroll_of_an_inner_box_puts_the_mouse_over_it_first() -> None:
+    action = {"action": "scroll", "dx": 0, "dy": 400, "over": (640, 360)}
+    assert rendered(action) == ["page.mouse.move(640, 360)", "page.mouse.wheel(0, 400)"]
+    assert rendered(action, "typescript") == [
+        "await page.mouse.move(640, 360);",
+        "await page.mouse.wheel(0, 400);",
+    ]

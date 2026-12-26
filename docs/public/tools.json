@@ -63,7 +63,7 @@
       "signature": "scroll(direction: Literal['up', 'down', 'left', 'right'] = 'down', amount: str = 'medium', element_id: int | None = None)",
       "returns": "text, or text + screenshot",
       "summary": "Scroll the page, or bring one element into view.",
-      "details": "",
+      "details": "In an app layout where the page itself doesn't scroll, this scrolls the area in the middle of the window. The result says how far it moved, or that nothing did.",
       "params": [
         {
           "name": "direction",

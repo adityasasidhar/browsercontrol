@@ -7,6 +7,7 @@ import pytest
 from fastmcp import FastMCP
 
 from browsercontrol.elements import ACTION_TIMEOUT_MS, ElementNotFoundError, StaleElementError
+from browsercontrol.scrolling import SCROLL_JS
 from browsercontrol.tools.batch import (
     MAX_STEPS,
     SCROLL_AMOUNTS,
@@ -194,11 +195,13 @@ class TestPageSteps:
     async def test_scroll(
         self, manager: Any, mock_page: Any, step: dict[str, Any], dx: int, dy: int
     ) -> None:
+        mock_page.evaluate.return_value = {"dx": dx, "dy": dy, "box": False, "x": 640, "y": 360}
+
         result = await _run_step(step)
 
-        mock_page.evaluate.assert_awaited_once_with("([x, y]) => window.scrollBy(x, y)", [dx, dy])
-        manager.log_action.assert_called_once_with("scroll", dx=dx, dy=dy)
-        assert result.startswith("scrolled ")
+        mock_page.evaluate.assert_awaited_once_with(SCROLL_JS, {"dx": dx, "dy": dy, "edge": None})
+        manager.log_action.assert_called_once_with("scroll", dx=dx, dy=dy, over=None)
+        assert result.startswith("scrolled " if dx or dy else "did not scroll ")
 
     def test_scroll_amounts_match_the_scroll_tool(self) -> None:
         assert SCROLL_AMOUNTS == {"small": 100, "medium": 400, "large": 800, "page": 720}

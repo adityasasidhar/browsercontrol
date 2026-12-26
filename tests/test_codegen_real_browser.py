@@ -92,9 +92,16 @@ FORM_PAGE = """<!doctype html><html><body style="margin:0;font:16px sans-serif">
 </body></html>"""
 
 
+# The page never scrolls; its main column does, and says so.
+SHELL_PAGE = """<!doctype html><style>html, body { margin: 0; height: 100%; overflow: hidden; }</style>
+<div id="log">top</div>
+<main style="height:90vh;overflow:auto" onscroll="document.getElementById('log').textContent = 'moved'">
+<div style="height:4000px">tall</div></main>"""
+
+
 @pytest.fixture(scope="module")
 def server() -> Iterator[int]:
-    pages = {"/": APP_PAGE, "/form": FORM_PAGE, "/other": "<p>other</p>"}
+    pages = {"/": APP_PAGE, "/form": FORM_PAGE, "/other": "<p>other</p>", "/shell": SHELL_PAGE}
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self) -> None:
@@ -243,6 +250,17 @@ async def test_every_step_kind_replays_in_playwright(
 
     # A fresh browser against the same server reproduces the same event sequence.
     assert f"LOG={agent_log}\n" in await replay(path, "test_every_step", manager.engine, tmp_path)
+
+
+async def test_scrolling_an_inner_box_replays_in_playwright(
+    tools: FastMCP, manager: BrowserManager, server: int, tmp_path: Path
+) -> None:
+    await call(tools, "navigate", url=f"http://127.0.0.1:{server}/shell")
+    await call(tools, "scroll", direction="down", amount="medium")
+    assert (await call(tools, "verify", text="moved")).startswith("PASS")
+    await call(tools, "export_test", name="inner scroll")
+    path = tmp_path / "gen" / "test_inner_scroll.py"
+    assert "LOG=moved\n" in await replay(path, "test_inner_scroll", manager.engine, tmp_path)
 
 
 def text_of(result: Any) -> str:

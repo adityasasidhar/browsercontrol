@@ -23,6 +23,7 @@ from browsercontrol.firefox.messages import (
 )
 from browsercontrol.navigation_policy import check_navigation_allowed
 from browsercontrol.pointer import track_pointer
+from browsercontrol.scrolling import describe_scroll, scroll_page
 from browsercontrol.tools._firefox_mode import FIREFOX_NOTICES, firefox_call
 from browsercontrol.tools._summary import get_screenshot_with_summary
 from browsercontrol.tools.interaction import EDIT_KIND_JS
@@ -144,9 +145,9 @@ async def _run_step(step: dict[str, Any]) -> str:
         return f"saw selector {selector!r}"
     if action == "scroll":
         direction, pixels, dx, dy = _scroll_delta(step)
-        await page.evaluate("([x, y]) => window.scrollBy(x, y)", [dx, dy])
-        browser.log_action("scroll", dx=dx, dy=dy)
-        return f"scrolled {direction} {pixels}px"
+        moved = await scroll_page(page, dx, dy)
+        browser.log_action("scroll", dx=dx, dy=dy, over=moved.over)
+        return describe_scroll(direction, pixels, moved)
 
     element_id = int(_need(step, "element_id"))
     locator = await browser.resolve_element(element_id)

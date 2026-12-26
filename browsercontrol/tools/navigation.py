@@ -10,6 +10,7 @@ from browsercontrol.config import config
 from browsercontrol.elements import ElementError
 from browsercontrol.firefox.attachment import FirefoxAttachment
 from browsercontrol.navigation_policy import NavigationBlockedError, check_navigation_allowed
+from browsercontrol.scrolling import describe_scroll, scroll_page
 from browsercontrol.tools._firefox_mode import FIREFOX_NOTICES, firefox_call
 from browsercontrol.tools._summary import element_error_result, get_screenshot_with_summary
 
@@ -183,6 +184,9 @@ def register_navigation_tools(mcp: FastMCP) -> None:
         """
         Scroll the page, or bring one element into view.
 
+        In an app layout where the page itself doesn't scroll, this scrolls the area in the
+        middle of the window. The result says how far it moved, or that nothing did.
+
         Args:
             direction: "up", "down", "left", or "right"
             amount: "small" (100px), "medium" (400px), "large" (800px),
@@ -207,34 +211,27 @@ def register_navigation_tools(mcp: FastMCP) -> None:
                 image, summary = await get_screenshot_with_summary(browser)
                 return f"Scrolled to element {element_id}\n\n{summary}", image
 
-            if amount == "top":
-                await browser.page.evaluate("window.scrollTo(0, 0)")
-                browser.log_action("scroll", dx=0, dy=-1_000_000)
+            if amount in ("top", "bottom"):
+                edge: Literal["top", "bottom"] = "top" if amount == "top" else "bottom"
+                result = await scroll_page(browser.page, edge=edge)
+                dy = -1_000_000 if edge == "top" else 1_000_000
+                browser.log_action("scroll", dx=0, dy=dy, over=result.over)
                 image, summary = await get_screenshot_with_summary(browser)
-                return f"Scrolled to top\n\n{summary}", image
-
-            if amount == "bottom":
-                await browser.page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
-                browser.log_action("scroll", dx=0, dy=1_000_000)
-                image, summary = await get_screenshot_with_summary(browser)
-                return f"Scrolled to bottom\n\n{summary}", image
+                done = (
+                    f"Scrolled to {edge}"
+                    if result.moved
+                    else f"Did not scroll to the {edge}: already there, or nothing here scrolls"
+                )
+                return f"{done}\n\n{summary}", image
 
             pixels = _scroll_pixels(amount)
-
-            if direction == "up":
-                await browser.page.evaluate(f"window.scrollBy(0, -{pixels})")
-            elif direction == "down":
-                await browser.page.evaluate(f"window.scrollBy(0, {pixels})")
-            elif direction == "left":
-                await browser.page.evaluate(f"window.scrollBy(-{pixels}, 0)")
-            elif direction == "right":
-                await browser.page.evaluate(f"window.scrollBy({pixels}, 0)")
-
             dx = {"left": -pixels, "right": pixels}.get(direction, 0)
             dy = {"up": -pixels, "down": pixels}.get(direction, 0)
-            browser.log_action("scroll", dx=dx, dy=dy)
+            result = await scroll_page(browser.page, dx, dy)
+            browser.log_action("scroll", dx=dx, dy=dy, over=result.over)
             image, summary = await get_screenshot_with_summary(browser)
-            return f"Scrolled {direction} by {pixels}px\n\n{summary}", image
+            done = describe_scroll(direction, pixels, result)
+            return f"{done[0].upper()}{done[1:]}\n\n{summary}", image
 
         except Exception as e:
             logger.error(f"Scroll failed: {e}")

@@ -1,10 +1,12 @@
 """Tests for navigation tools."""
 
+from typing import Any
 from unittest.mock import AsyncMock, patch
 
 import pytest
 from fastmcp import FastMCP
 
+from browsercontrol.scrolling import SCROLL_JS
 from browsercontrol.tools.navigation import register_navigation_tools
 
 
@@ -104,6 +106,11 @@ class TestNavigationActions:
             assert "Page refreshed" in result[0]
 
 
+def moved(dx: int = 0, dy: int = 0, box: bool = False) -> dict[str, Any]:
+    """What SCROLL_JS returns after moving the page, or an inner box, by (dx, dy)."""
+    return {"dx": dx, "dy": dy, "box": box, "x": 640, "y": 360}
+
+
 class TestScroll:
     """Test scroll tool with various directions and amounts."""
 
@@ -115,11 +122,12 @@ class TestScroll:
         with patch("browsercontrol.tools.navigation.browser", mock_browser_manager):
             mock_browser_manager.page = mock_page
             mock_browser_manager.screenshot_with_som.return_value = (b"screenshot", {})
+            mock_page.evaluate.return_value = moved(dy=400)
 
             tool = await mcp_server.get_tool("scroll")
             result = await tool.fn(direction="down", amount="medium")
 
-            mock_page.evaluate.assert_called_with("window.scrollBy(0, 400)")
+            mock_page.evaluate.assert_called_with(SCROLL_JS, {"dx": 0, "dy": 400, "edge": None})
             assert "Scrolled down" in result[0]
 
     @pytest.mark.asyncio
@@ -130,11 +138,12 @@ class TestScroll:
         with patch("browsercontrol.tools.navigation.browser", mock_browser_manager):
             mock_browser_manager.page = mock_page
             mock_browser_manager.screenshot_with_som.return_value = (b"screenshot", {})
+            mock_page.evaluate.return_value = moved(dy=-900)
 
             tool = await mcp_server.get_tool("scroll")
             result = await tool.fn(direction="down", amount="top")
 
-            mock_page.evaluate.assert_called_with("window.scrollTo(0, 0)")
+            mock_page.evaluate.assert_called_with(SCROLL_JS, {"dx": 0, "dy": 0, "edge": "top"})
             assert "Scrolled to top" in result[0]
 
     @pytest.mark.asyncio
@@ -145,11 +154,12 @@ class TestScroll:
         with patch("browsercontrol.tools.navigation.browser", mock_browser_manager):
             mock_browser_manager.page = mock_page
             mock_browser_manager.screenshot_with_som.return_value = (b"screenshot", {})
+            mock_page.evaluate.return_value = moved(dy=900)
 
             tool = await mcp_server.get_tool("scroll")
             result = await tool.fn(direction="down", amount="bottom")
 
-            mock_page.evaluate.assert_called_with("window.scrollTo(0, document.body.scrollHeight)")
+            mock_page.evaluate.assert_called_with(SCROLL_JS, {"dx": 0, "dy": 0, "edge": "bottom"})
             assert "Scrolled to bottom" in result[0]
 
     @pytest.mark.asyncio
@@ -160,11 +170,12 @@ class TestScroll:
         with patch("browsercontrol.tools.navigation.browser", mock_browser_manager):
             mock_browser_manager.page = mock_page
             mock_browser_manager.screenshot_with_som.return_value = (b"screenshot", {})
+            mock_page.evaluate.return_value = moved(dy=500)
 
             tool = await mcp_server.get_tool("scroll")
             await tool.fn(direction="down", amount="500")
 
-            mock_page.evaluate.assert_called_with("window.scrollBy(0, 500)")
+            mock_page.evaluate.assert_called_with(SCROLL_JS, {"dx": 0, "dy": 500, "edge": None})
 
 
 @pytest.fixture
@@ -301,37 +312,52 @@ class TestHistoryActionErrors:
 
 class TestScrollDirectionsAndErrors:
     @pytest.mark.parametrize(
-        ("direction", "script", "dx", "dy"),
-        [
-            ("up", "window.scrollBy(0, -100)", 0, -100),
-            ("down", "window.scrollBy(0, 100)", 0, 100),
-            ("left", "window.scrollBy(-100, 0)", -100, 0),
-            ("right", "window.scrollBy(100, 0)", 100, 0),
-        ],
+        ("direction", "dx", "dy"),
+        [("up", 0, -100), ("down", 0, 100), ("left", -100, 0), ("right", 100, 0)],
     )
-    async def test_each_direction(
-        self, nav, mock_page, mock_browser_manager, direction, script, dx, dy
-    ):
+    async def test_each_direction(self, nav, mock_page, mock_browser_manager, direction, dx, dy):
+        mock_page.evaluate.return_value = moved(dx, dy)
         scroll = await nav("scroll")
         text, _ = await scroll(direction=direction, amount="small")
 
-        mock_page.evaluate.assert_awaited_once_with(script)
-        mock_browser_manager.log_action.assert_called_once_with("scroll", dx=dx, dy=dy)
-        assert text.startswith(f"Scrolled {direction} by 100px")
+        mock_page.evaluate.assert_awaited_once_with(SCROLL_JS, {"dx": dx, "dy": dy, "edge": None})
+        mock_browser_manager.log_action.assert_called_once_with("scroll", dx=dx, dy=dy, over=None)
+        assert text.startswith(f"Scrolled {direction} by 100px\n")
 
     async def test_unparseable_amount_falls_back_to_medium(self, nav, mock_page):
+        mock_page.evaluate.return_value = moved(dy=400)
         scroll = await nav("scroll")
         text, _ = await scroll(direction="down", amount="lots")
 
-        mock_page.evaluate.assert_awaited_once_with("window.scrollBy(0, 400)")
+        mock_page.evaluate.assert_awaited_once_with(SCROLL_JS, {"dx": 0, "dy": 400, "edge": None})
         assert "by 400px" in text
 
     async def test_unknown_direction_does_not_scroll(self, nav, mock_page, mock_browser_manager):
+        mock_page.evaluate.return_value = moved()
         scroll = await nav("scroll")
-        await scroll(direction="diagonal", amount="small")
+        text, _ = await scroll(direction="diagonal", amount="small")
 
-        mock_page.evaluate.assert_not_awaited()
-        mock_browser_manager.log_action.assert_called_once_with("scroll", dx=0, dy=0)
+        mock_page.evaluate.assert_awaited_once_with(SCROLL_JS, {"dx": 0, "dy": 0, "edge": None})
+        mock_browser_manager.log_action.assert_called_once_with("scroll", dx=0, dy=0, over=None)
+        assert text.startswith("Did not scroll diagonal")
+
+    async def test_partial_and_empty_scrolls_are_reported_as_such(self, nav, mock_page):
+        scroll = await nav("scroll")
+        mock_page.evaluate.return_value = moved(dy=120)
+        assert (await scroll())[0].startswith("Scrolled down by 120px, to the end")
+        mock_page.evaluate.return_value = moved()
+        assert (await scroll())[0].startswith("Did not scroll down: already at the end")
+        assert (await scroll(amount="top"))[0].startswith("Did not scroll to the top")
+
+    async def test_inner_box_is_logged_for_the_generated_test(
+        self, nav, mock_page, mock_browser_manager
+    ):
+        mock_page.evaluate.return_value = moved(dy=400, box=True)
+        scroll = await nav("scroll")
+        await scroll()
+        mock_browser_manager.log_action.assert_called_once_with(
+            "scroll", dx=0, dy=400, over=(640, 360)
+        )
 
     async def test_failure_raises_runtime_error(self, nav, mock_page):
         mock_page.evaluate.side_effect = Exception("Execution context was destroyed")

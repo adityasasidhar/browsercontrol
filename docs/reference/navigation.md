@@ -102,6 +102,10 @@ Returns text and a fresh annotated screenshot.
 → scroll("down", "bottom")
 ```
 
+Some web apps never scroll the page itself: a main column with its own scrollbar does. `scroll` then moves the area in the middle of the window, as a mouse wheel over it would. On a page that does scroll, an inner area takes over only when it fills at least half of the window or sits in a dialog, so a small panel doesn't trap the scroll.
+
+The result says how far the content moved. `Scrolled down by 120px, to the end` means there was less left than you asked for, and `Did not scroll down` means nothing moved.
+
 With `element_id`, it scrolls that element into the middle of the viewport instead, which also works inside nested scroll containers; `direction` and `amount` are ignored. To reach something that has no number yet, use [`find`](#find).
 
 ```text

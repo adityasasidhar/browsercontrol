@@ -478,7 +478,12 @@ def _step(
     if kind == "press":
         return [f"{aw}page.keyboard.press({_q(action['key'])}){end}"] * int(action.get("count", 1))
     if kind == "scroll":
-        return [f"{aw}page.mouse.wheel({action.get('dx', 0)}, {action.get('dy', 0)}){end}"]
+        wheel = f"{aw}page.mouse.wheel({action.get('dx', 0)}, {action.get('dy', 0)}){end}"
+        if action.get("over"):
+            # The wheel scrolls whatever is under the mouse: put it over the box that moved.
+            x, y = action["over"]
+            return [f"{aw}page.mouse.move({x}, {y}){end}", wheel]
+        return [wheel]
     if kind == "wait":
         fn = "wait_for_timeout" if py else "waitForTimeout"
         return [f"{aw}page.{fn}({int(action['ms'])}){end}"]

@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- `scroll`, and `scroll` steps in `act`, work in apps where the page itself doesn't scroll and a
+  main column does. They used to say "Scrolled down by 400px" while nothing moved. The result now
+  gives the distance really covered, or says that nothing scrolled. `export_test` replays these
+  scrolls over the same area.
+
 ## [0.9.0] - 2026-12-20
 
 ### Changed
