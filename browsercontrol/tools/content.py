@@ -87,7 +87,9 @@ def _markdown(html: str) -> str:
     """The page's HTML as markdown, without SoM tags, cut at MAX_MARKDOWN_CHARS."""
     from markdownify import markdownify
 
-    markdown = markdownify(strip_marks(html), heading_style="ATX", strip=["script", "style"])
+    # markdownify drops <script> and <style> on its own. Naming them in strip= would drop only the
+    # tags and keep the code inside them as text.
+    markdown = markdownify(strip_marks(html), heading_style="ATX")
     if len(markdown) > MAX_MARKDOWN_CHARS:
         markdown = markdown[:MAX_MARKDOWN_CHARS] + "\n\n... [content truncated]"
     return markdown

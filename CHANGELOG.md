@@ -12,6 +12,9 @@ All notable changes to this project are documented here. The format follows
   main column does. They used to say "Scrolled down by 400px" while nothing moved. The result now
   gives the distance really covered, or says that nothing scrolled. `export_test` replays these
   scrolls over the same area.
+- `get_page_content()` no longer includes the text of inline scripts and styles, which could be most
+  of the result: the Node.js download page went from 282,000 characters to 4,000 before the
+  30,000-character cut.
 
 ## [0.9.0] - 2026-12-20
 

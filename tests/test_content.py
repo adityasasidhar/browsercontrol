@@ -41,6 +41,26 @@ class TestGetPageContent:
                 assert "Content" in result[0]
 
 
+    async def test_markdown_leaves_out_script_and_style_text(
+        self, mcp_server, mock_browser_manager, mock_page
+    ):
+        """Inline code is not page content, and on some sites it is most of the HTML."""
+        register_content_tools(mcp_server)
+        mock_page.content.return_value = (
+            "<html><head><style>.a{color:red}</style><script>window.STATE={}</script></head>"
+            '<body><script type="importmap">{"imports":{}}</script><h1>Title</h1><p>Body text</p>'
+            "</body></html>"
+        )
+        mock_browser_manager.page = mock_page
+
+        with patch("browsercontrol.tools.content.browser", mock_browser_manager):
+            tool = await mcp_server.get_tool("get_page_content")
+            text, _ = await tool.fn()
+
+        assert "# Title" in text and "Body text" in text
+        assert not [code for code in ("color:red", "STATE", "imports") if code in text]
+
+
 class TestGetText:
     """Test get_text tool."""
 
