@@ -91,3 +91,44 @@ def test_firefox_port_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_firefox_pairing_file_default() -> None:
     assert Config().firefox_pairing_file.name == "firefox-pairing.json"
+
+
+@pytest.mark.parametrize("name", ["HEADLESS", "ISOLATE_CLIENTS", "ALLOW_UNSAFE_SCHEMES"])
+@pytest.mark.parametrize("value", ["true", "1", "YES", " on ", "false", "0", "No", "off", ""])
+def test_switches_accept_the_usual_spellings(
+    monkeypatch: pytest.MonkeyPatch, name: str, value: str
+) -> None:
+    monkeypatch.setenv(f"BROWSER_{name}", value)
+    expected = value.strip().lower() in ("true", "1", "yes", "on")
+    assert getattr(Config.from_env(), name.lower()) is expected
+
+
+def test_unknown_switch_value_warns_and_keeps_the_default(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setenv("BROWSER_HEADLESS", "hidden")
+    assert Config.from_env().headless is False
+    assert "Ignoring BROWSER_HEADLESS='hidden'" in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("name", "field"),
+    [
+        ("BROWSER_VIEWPORT_WIDTH", "viewport_width"),
+        ("BROWSER_VIEWPORT_HEIGHT", "viewport_height"),
+        ("BROWSER_TIMEOUT", "timeout_ms"),
+        ("BROWSER_SETTLE_TIMEOUT", "settle_timeout_ms"),
+        ("BROWSER_FIREFOX_PORT", "firefox_port"),
+        ("BROWSER_PORT", "port"),
+        ("BROWSER_IMAGE_QUALITY", "image_quality"),
+        ("BROWSER_IMAGE_MAX_WIDTH", "image_max_width"),
+    ],
+)
+def test_numbers_are_read_and_a_bad_one_warns_instead_of_stopping_the_server(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, name: str, field: str
+) -> None:
+    monkeypatch.setenv(name, " 77 ")
+    assert getattr(Config.from_env(), field) == 77
+    monkeypatch.setenv(name, "1280px")
+    assert getattr(Config.from_env(), field) == getattr(Config(), field)
+    assert f"Ignoring {name}='1280px'" in caplog.text

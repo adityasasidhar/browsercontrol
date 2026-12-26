@@ -94,6 +94,34 @@ def _choice(name: str, default: str, choices: tuple[str, ...]) -> str:
     return value
 
 
+_TRUE = ("true", "1", "yes", "on")
+_FALSE = ("false", "0", "no", "off")
+
+
+def _flag(name: str, default: bool = False) -> bool:
+    """An on/off setting. Anything but the usual spellings is ignored with a warning."""
+    value = os.getenv(name, "").strip().lower()
+    if not value:
+        return default
+    if value not in _TRUE + _FALSE:
+        logger.warning("Ignoring %s=%r (expected true or false).", name, value)
+        return default
+    return value in _TRUE
+
+
+def _number(name: str, default: int) -> int:
+    """A whole-number setting. A bad value is ignored with a warning: raising here, at import,
+    would stop the server before the client can show why."""
+    value = os.getenv(name, "").strip()
+    if not value:
+        return default
+    try:
+        return int(value)
+    except ValueError:
+        logger.warning("Ignoring %s=%r (expected a whole number); using %d.", name, value, default)
+        return default
+
+
 @dataclass
 class Config:
     """Browser control configuration."""
@@ -174,17 +202,10 @@ class Config:
 
         # Browser settings
         config.engine = _choice("BROWSER_ENGINE", config.engine, BROWSER_ENGINES)
-        if os.getenv("BROWSER_HEADLESS"):
-            config.headless = os.getenv("BROWSER_HEADLESS", "false").lower() == "true"
-
-        if os.getenv("BROWSER_VIEWPORT_WIDTH"):
-            config.viewport_width = int(os.getenv("BROWSER_VIEWPORT_WIDTH", "1280"))
-
-        if os.getenv("BROWSER_VIEWPORT_HEIGHT"):
-            config.viewport_height = int(os.getenv("BROWSER_VIEWPORT_HEIGHT", "720"))
-
-        if os.getenv("BROWSER_TIMEOUT"):
-            config.timeout_ms = int(os.getenv("BROWSER_TIMEOUT", "30000"))
+        config.headless = _flag("BROWSER_HEADLESS", config.headless)
+        config.viewport_width = _number("BROWSER_VIEWPORT_WIDTH", config.viewport_width)
+        config.viewport_height = _number("BROWSER_VIEWPORT_HEIGHT", config.viewport_height)
+        config.timeout_ms = _number("BROWSER_TIMEOUT", config.timeout_ms)
 
         # Paths
         user_data_dir = os.getenv("BROWSER_USER_DATA_DIR")
@@ -200,17 +221,12 @@ class Config:
             config.executable_path = Path(executable_path)
 
         config.cdp_url = os.getenv("BROWSER_CDP_URL") or None
-        if os.getenv("BROWSER_FIREFOX_PORT"):
-            config.firefox_port = int(os.getenv("BROWSER_FIREFOX_PORT", "9233"))
-
-        if os.getenv("BROWSER_SETTLE_TIMEOUT"):
-            config.settle_timeout_ms = int(os.getenv("BROWSER_SETTLE_TIMEOUT", "3000"))
-
-        config.isolate_clients = os.getenv("BROWSER_ISOLATE_CLIENTS", "").lower() == "true"
+        config.firefox_port = _number("BROWSER_FIREFOX_PORT", config.firefox_port)
+        config.settle_timeout_ms = _number("BROWSER_SETTLE_TIMEOUT", config.settle_timeout_ms)
+        config.isolate_clients = _flag("BROWSER_ISOLATE_CLIENTS")
         config.transport = os.getenv("BROWSER_TRANSPORT", config.transport).lower()
         config.host = os.getenv("BROWSER_HOST", config.host)
-        if os.getenv("BROWSER_PORT"):
-            config.port = int(os.getenv("BROWSER_PORT", "8000"))
+        config.port = _number("BROWSER_PORT", config.port)
 
         # Recordings and snapshots sit beside the profile unless overridden, so
         # pointing BROWSER_USER_DATA_DIR elsewhere keeps them together.
@@ -244,16 +260,13 @@ class Config:
             for d in os.getenv("BROWSER_ALLOWED_DOMAINS", "").split(",")
             if d.strip()
         ]
-        config.allow_unsafe_schemes = (
-            os.getenv("BROWSER_ALLOW_UNSAFE_SCHEMES", "").lower() == "true"
-        )
+        config.allow_unsafe_schemes = _flag("BROWSER_ALLOW_UNSAFE_SCHEMES")
 
         config.response_mode = _choice("BROWSER_RESPONSE_MODE", "image", RESPONSE_MODES)
         config.image_format = _choice("BROWSER_IMAGE_FORMAT", "webp", IMAGE_FORMATS)
-        if os.getenv("BROWSER_IMAGE_QUALITY"):
-            config.image_quality = min(100, max(1, int(os.getenv("BROWSER_IMAGE_QUALITY", "80"))))
-        if os.getenv("BROWSER_IMAGE_MAX_WIDTH"):
-            config.image_max_width = max(0, int(os.getenv("BROWSER_IMAGE_MAX_WIDTH", "1024")))
+        quality = _number("BROWSER_IMAGE_QUALITY", config.image_quality)
+        config.image_quality = min(100, max(1, quality))
+        config.image_max_width = max(0, _number("BROWSER_IMAGE_MAX_WIDTH", config.image_max_width))
         config.toolsets = parse_toolsets(os.getenv("BROWSER_TOOLSETS", ""))
 
         # Logging

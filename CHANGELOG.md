@@ -18,6 +18,10 @@ All notable changes to this project are documented here. The format follows
 - Chromium uses the system proxy. It was launched with the proxy switched off, so behind a corporate
   proxy every site failed to load. Loopback addresses still skip the proxy. If you relied on the
   browser ignoring a proxy, list those hosts in `no_proxy` or in your system's proxy exceptions.
+- On/off settings accept `1`, `yes`, and `on` as well as `true`. `BROWSER_HEADLESS=1` used to mean
+  *not* headless, and `BROWSER_ISOLATE_CLIENTS=1` left clients sharing a session. A number that can't
+  be read, such as `BROWSER_VIEWPORT_WIDTH=1280px`, now logs a warning and keeps the default instead
+  of stopping the server at startup.
 
 ## [0.9.0] - 2026-12-20
 

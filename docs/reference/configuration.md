@@ -7,6 +7,8 @@ description: Every BrowserControl environment variable and command-line flag, wi
 
 BrowserControl reads its settings from environment variables once, at startup. Change a value, then restart the server.
 
+On/off settings take `true` or `false`; `1`/`0`, `yes`/`no`, and `on`/`off` work too, in any case. A value BrowserControl can't read, such as `BROWSER_VIEWPORT_WIDTH=1280px`, is ignored with a warning in the server's log, and the default applies.
+
 ## At a glance
 
 | Variable | Default | What it does |

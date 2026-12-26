@@ -40,7 +40,6 @@ class TestGetPageContent:
                 assert "# Test" in result[0]
                 assert "Content" in result[0]
 
-
     async def test_markdown_leaves_out_script_and_style_text(
         self, mcp_server, mock_browser_manager, mock_page
     ):
