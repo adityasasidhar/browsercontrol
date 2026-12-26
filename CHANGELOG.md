@@ -30,6 +30,10 @@ All notable changes to this project are documented here. The format follows
   once, with the setting that fixes it, instead of downloading a second browser that would need the
   display too. A profile that is already in use is named if the download that follows fails; before,
   only the failed download was mentioned.
+- The docs, both READMEs, and `llms.txt` said element numbers are rebuilt after every action. They
+  have been stable since numbers were tied to their elements: an element keeps its number while it
+  stays on the page, and only a new page starts again from 1. `llms.txt` also gave the wrong number
+  of tools.
 
 ## [0.9.0] - 2026-12-20
 

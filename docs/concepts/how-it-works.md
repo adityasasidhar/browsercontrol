@@ -76,4 +76,4 @@ Tools that only read (like `get_console_logs`, `tabs()`, or `extract`) return te
 - **Nothing to invent.** The model picks a number it can see. It never writes `div.flex > button:nth-child(3)` and hopes.
 - **Both views at once.** The image shows layout, color, and state; the list names icon-only buttons and input types the image can't.
 - **Small.** A list of numbered elements costs far fewer tokens than a DOM or accessibility tree.
-- **Honest about change.** Numbers are rebuilt every time, and an out-of-date number is refused rather than silently applied to whatever moved into its place.
+- **Honest about change.** A number [stays with its element](/concepts/set-of-marks#stable-ids), and an out-of-date one is refused rather than silently applied to whatever moved into its place.

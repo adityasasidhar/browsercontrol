@@ -139,6 +139,8 @@ by the iframe border for elements inside cross-origin frames.
   `browser.log_action(kind, target, ...)` *after* success. `log_action` drops
   the text of password fields. New element actions should do the same, and
   `codegen._step` needs a renderer for any new action kind.
+- Page scrolling goes through `scroll_page` (`scrolling.py`), never `window.scrollBy`: many apps
+  scroll an inner box while the page itself can't move.
 - Emulation (`emulation.py`) uses a per-page CDP session for user agent, touch,
   timezone, and throttling, but screen size must go through
   `page.set_viewport_size`: Playwright re-applies its own viewport on every
@@ -202,7 +204,9 @@ import time, env changes require a server restart.
 Almost all tests **do not launch a real browser** — everything is mocked. The
 exceptions (marker `browser`, skipped when the selected browser is unavailable)
 drive a real headless Chromium, installed Chrome, or Playwright Firefox against
-local fixture pages:
+local fixture pages (besides the three described below, `test_scroll_real_browser.py`,
+`test_typing_real_browser.py`, and `test_launch_real_browser.py`; run the matching one after
+touching `scrolling.py`, text entry in `interaction.py`, or the launch flags):
 `tests/test_som_real_browser.py` (Set of Marks and stable IDs; run it after any change
 to `elements.py` or `stable_ids.py`: mocks cannot tell whether an ID reaches the right
 element),
@@ -257,7 +261,7 @@ handling, following the existing per-module test files.
 - Pre-commit hooks run on commit: ruff lint + format, bandit, actionlint on the
   workflows, `uv-lock`, `max-lines`, the standard whitespace/YAML/TOML/JSON file
   checks, and **Tach** import boundaries (`tach.toml`): the core modules
-  (`browser`, `codegen`, `config`, `elements`, `emulation`, `marks`, `session`) must not
+  (`browser`, `codegen`, `config`, `elements`, `emulation`, `marks`, `scrolling`, `session`) must not
   import `tools` or `server`, and `tools` must not import `server`.
   `git commit --no-verify` bypasses them but CI will still enforce them.
 - The version is set in `pyproject.toml`; `__version__` and the HAR creator read

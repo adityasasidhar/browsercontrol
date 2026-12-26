@@ -87,10 +87,10 @@ BrowserControl needs Python 3.11.5 or newer. `python --version` shows yours; `uv
 
 ### Element numbers stop working
 
-Numbers belong to the screenshot they came from. After any action, read the number from the **latest** response.
+An element [keeps its number](/concepts/set-of-marks#stable-ids) while it stays on the page. Numbering starts again from 1 on a new page, so after a navigation read the numbers from the **latest** response.
 
-- `Element 7 is stale (it moved)` (or *no longer on the page*, *no longer visible*, *its content changed*): the page changed after the screenshot. Nothing was clicked. Use the fresh screenshot that came with the error.
-- `Element 42 not found. Valid IDs: [...]`: that number isn't in the current map at all.
+- `Element 7 is stale`: the element has left the page, scrolled out of view, or now shows something else. Nothing was clicked. Use the fresh screenshot that came with the error.
+- `Element 42 not found. Valid IDs: [...]`: this tab never gave out that number.
 
 Inside [`act`](/reference/interaction#act), every number refers to the map from before the call, so a step after a navigation fails as stale. Put navigation last.
 

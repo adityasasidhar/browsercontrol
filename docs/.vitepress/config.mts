@@ -160,12 +160,12 @@ export default defineConfig({
         description:
           'A local MCP server for browser automation. BrowserControl marks interactive elements in Chromium screenshots with numbered boxes, and agents refer to those numbers in tool calls such as `click(7)`.',
         details: [
-          'Python 3.11.5+, built on FastMCP and Playwright. MIT licensed. 79 MCP tools; a machine-readable catalog of every tool with its parameters is at ' +
+          'Python 3.11.5+, built on FastMCP and Playwright. MIT licensed. A machine-readable catalog of every MCP tool with its parameters is at ' +
             `${SITE}${BASE}tools.json.`,
           '',
           'Two rules govern correct use:',
           '',
-          '- **Element IDs are ephemeral.** The element map is rebuilt after every action and screenshot. An ID is valid only against the most recent screenshot; never plan two actions from one screenshot. Use `act` to batch steps against one map.',
+          '- **Element IDs are stable.** An element keeps its number while it stays on the page, across actions, scrolls, and re-renders. Numbering starts again from 1 on a new page, so read the new map after a navigation. Use `act` to run several steps in one call.',
           '- **Only what is visible in the viewport is numbered.** A missing number usually means "scroll" or "covered by an overlay", not "absent". `find(query)` searches the whole page, including off-screen content, iframes, and shadow DOM.',
           '',
           `If you are an agent driving BrowserControl, read the agent skill first: ${REPO}/blob/main/skills/browsercontrol/SKILL.md`,

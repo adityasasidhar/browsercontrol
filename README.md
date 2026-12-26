@@ -115,7 +115,7 @@ Found 23 interactive elements:
   ...
 ```
 
-The agent reads the picture to understand the page, then picks a number for its next action. Numbers are rebuilt after every step, so they always match what's on screen right now. If something has moved or gone, the tool says so instead of clicking the wrong thing.
+The agent reads the picture to understand the page, then picks a number for its next action. An element keeps its number for as long as it stays on the page, and a new page starts again from 1. If something is gone, the tool says so instead of clicking the wrong thing.
 
 This is called [Set of Marks](https://adityasasidhar.github.io/browsercontrol/concepts/set-of-marks). It works on any site, including ones with messy markup, iframes, and shadow DOM.
 

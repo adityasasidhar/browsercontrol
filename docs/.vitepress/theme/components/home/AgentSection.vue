@@ -13,8 +13,8 @@ const shows = [
     out: [
       '# BrowserControl',
       '> A local MCP server for browser automation…',
-      '- **Element IDs are ephemeral.** Rebuilt after',
-      '  every action; act on the latest screenshot.',
+      '- **Element IDs are stable.** An element keeps',
+      '  its number while it stays on the page…',
       '## Get started',
       '- [Quickstart](…/guide/quickstart.md)',
     ],
@@ -37,9 +37,9 @@ const shows = [
     out: [
       '# Set of Marks',
       '',
-      'Every annotated screenshot rebuilds the map.',
-      'An ID is only valid against the screenshot',
-      'it came from…',
+      'Numbers are stable: an element keeps its number',
+      'for as long as it stays on the page. If 7 is the',
+      'Save button, it is still 7 after you scroll…',
       '',
     ],
   },
@@ -111,7 +111,7 @@ const items = [
   { title: 'llms.txt', body: 'A map of every page with a one-line summary, plus the two rules that matter most.', href: '/llms.txt' },
   { title: 'llms-full.txt', body: 'The entire documentation in one file, ready to drop into a context window.', href: '/llms-full.txt' },
   { title: 'Every page as Markdown', body: 'Add .md to any URL. Each page also has Copy page and Open in Claude buttons.', href: '/guide/quickstart.md' },
-  { title: 'tools.json', body: 'All 69 tools with signatures and parameters, generated from the server itself.', href: '/tools.json' },
+  { title: 'tools.json', body: 'Every tool with its signature and parameters, generated from the server itself.', href: '/tools.json' },
   { title: 'Agent skill', body: 'An operating playbook that loads only when the agent drives a browser.', href: '/guide/agent-skill' },
 ]
 </script>

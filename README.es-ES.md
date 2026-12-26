@@ -108,7 +108,7 @@ Found 23 interactive elements:
   ...
 ```
 
-El agente mira la imagen para entender la página y elige un número para su siguiente acción. Los números se rehacen después de cada paso, así que siempre coinciden con lo que hay en pantalla. Si algo se ha movido o ya no está, la herramienta lo dice en vez de hacer clic en lo que no es.
+El agente mira la imagen para entender la página y elige un número para su siguiente acción. Cada elemento conserva su número mientras siga en la página, y una página nueva vuelve a empezar desde el 1. Si algo ya no está, la herramienta lo dice en vez de hacer clic en lo que no es.
 
 Esta técnica se llama [Set of Marks](https://adityasasidhar.github.io/browsercontrol/concepts/set-of-marks). Funciona en cualquier sitio, también en los que tienen un HTML desordenado, iframes o shadow DOM.
 

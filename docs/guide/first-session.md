@@ -5,7 +5,7 @@ description: Fill in a public demo form with your agent and learn to read the el
 
 # Your first session
 
-This walkthrough uses Selenium's public demo form, so nothing you type goes anywhere that matters. It takes two prompts and shows the habit every good BrowserControl session depends on: read the newest numbers before acting.
+This walkthrough uses Selenium's public demo form, so nothing you type goes anywhere that matters. It takes two prompts and shows how an agent works: read the numbers, act on them, and check the result.
 
 <div class="steps">
 
@@ -35,13 +35,13 @@ Ask:
 The agent works in three moves:
 
 1. `type_text(3, "BrowserControl demo")`. The response is a **new** screenshot and map.
-2. It finds Submit again **in that new map** and calls `click` with its current number.
+2. It calls `click` with Submit's number, which typing didn't change.
 3. It checks the result in the returned screenshot, or reads the page with `get_page_content()`.
 
 </div>
 
-::: tip Why look up Submit again?
-Typing doesn't visibly change the form, but it does produce a new screenshot, and numbering is rebuilt from scratch every time. Here Submit probably kept number 2. On a page that shifts, it wouldn't. Reading the latest map costs nothing, while acting on an old number gets a [stale element](/concepts/set-of-marks#stale-ids) error at best.
+::: tip When do numbers change?
+An element [keeps its number](/concepts/set-of-marks#stable-ids) for as long as it stays on the page, so Submit is the same number before and after typing. Submitting opens a new page, where numbering starts again from 1. An old number there gets a [stale element](/concepts/set-of-marks#stale-ids) error, or names something else once the new map has been shown, so read the new map after a navigation.
 :::
 
 ## Do it in one call

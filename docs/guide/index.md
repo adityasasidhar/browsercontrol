@@ -27,7 +27,7 @@ To use a control, the agent passes its number: `type_text(3, "hello")`, then `cl
 
 ## The one rule
 
-Numbers belong to the screenshot they came from. Every action returns a new screenshot with a new map, and a control that was <Mark n="7">Submit</Mark> a moment ago may be number 9 now. An agent should read the newest map before every action that takes an ID.
+Read the newest map before acting. Every action returns one. A control that is <Mark n="7">Submit</Mark> stays number 7 for as long as it is on the page, but a new page starts numbering from 1 again, and controls that weren't there before get new numbers.
 
 If an ID has gone out of date, BrowserControl doesn't guess. It refuses to act and returns a fresh screenshot to pick again from.
 
