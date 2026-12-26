@@ -22,6 +22,10 @@ All notable changes to this project are documented here. The format follows
   *not* headless, and `BROWSER_ISOLATE_CLIENTS=1` left clients sharing a session. A number that can't
   be read, such as `BROWSER_VIEWPORT_WIDTH=1280px`, now logs a warning and keeps the default instead
   of stopping the server at startup.
+- `type_text` no longer repeats a typed password in its result; it shows `***`, as `act` already did.
+  Errors from either tool no longer quote it.
+- `type` steps in `act` work on widgets that only declare a text role (`textbox`, `searchbox`, or
+  `combobox`), as `type_text` does. They used to fail with "Element is not an \<input\>".
 
 ## [0.9.0] - 2026-12-20
 

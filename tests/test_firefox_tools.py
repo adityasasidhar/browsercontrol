@@ -393,6 +393,14 @@ async def test_type_text_in_firefox(tool: Any, fx: Any, firefox_browser_manager:
 
 
 @pytest.mark.asyncio
+async def test_type_text_hides_passwords_in_firefox(tool: Any, fx: Any) -> None:
+    fx.fill.return_value = FillResult("fill", password=True)
+    type_text = await tool("type_text")
+    text, _ = await type_text(3, "hunter2")
+    assert text.startswith("Typed ******* into element 3") and "hunter2" not in text
+
+
+@pytest.mark.asyncio
 async def test_type_text_non_field_refused_in_firefox(tool: Any, fx: Any) -> None:
     fx.fill.return_value = FillResult("none")
     type_text = await tool("type_text")

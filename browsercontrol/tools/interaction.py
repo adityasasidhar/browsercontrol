@@ -4,6 +4,8 @@ from typing import Any, Literal
 
 from fastmcp import FastMCP
 from fastmcp.utilities.types import Image
+from playwright.async_api import Error as PlaywrightError
+from playwright.async_api import Locator, Page
 
 from browsercontrol.browser import browser
 from browsercontrol.elements import ACTION_TIMEOUT_MS, ElementError
@@ -70,6 +72,43 @@ def _not_a_text_field(element_id: int, elem: dict[str, Any]) -> ValueError:
     )
 
 
+def shown_text(text: str, secret: bool) -> str:
+    """Typed text as a result may show it: a password only as stars."""
+    return "*" * len(text) if secret else repr(text)
+
+
+async def enter_text(
+    page: Page, locator: Locator, element_id: int, text: str, *, secret: bool = False
+) -> bool:
+    """Replace what a text field or text widget holds. False if it isn't one.
+
+    With ``secret``, an error never quotes the text: Playwright's own does, in its call log.
+    """
+    kind = await locator.evaluate(EDIT_KIND_JS)
+    if kind == "none":
+        return False
+    try:
+        if kind == "fill":
+            await locator.fill(text, timeout=ACTION_TIMEOUT_MS)
+            return True
+        # A widget that only declares a text role: focus it by clicking,
+        # then replace whatever it holds, as fill() would.
+        async with track_pointer(page):
+            await locator.click(timeout=ACTION_TIMEOUT_MS)
+        if not await locator.evaluate(FOCUS_IS_EDITABLE_JS):
+            raise ValueError(
+                f"Clicking element {element_id} did not focus a text field, so nothing was typed."
+            )
+        await page.keyboard.press("ControlOrMeta+a")
+        await page.keyboard.type(text)
+        return True
+    except PlaywrightError as e:
+        if not secret:
+            raise
+        safe = [line for line in str(e).splitlines() if 'fill("' not in line]
+        raise RuntimeError("\n".join(safe)) from None
+
+
 def _reaction_note(result: ActResult) -> str:
     """In Firefox, say so when a simulated action left the page unchanged."""
     return f"\n\n{NO_REACTION}" if result.mutations == 0 and not result.url_changed else ""
@@ -133,16 +172,18 @@ def register_interaction_tools(mcp: FastMCP) -> None:
             try:
                 ref = await browser.resolve_ref(element_id)
                 logger.info(f"Typing into element {element_id}")
-                kind = (await firefox.fill(ref, text)).kind
+                filled = await firefox.fill(ref, text)
             except ElementError as e:
                 return await element_error_result(browser, e)
             except ElementDisabledError:
                 return await disabled_result(browser, element_id, "typed into")
-            if kind == "none":
-                raise _not_a_text_field(element_id, browser.get_element_map().get(element_id, {}))
+            elem = browser.get_element_map().get(element_id, {})
+            if filled.kind == "none":
+                raise _not_a_text_field(element_id, elem)
+            shown = shown_text(text, filled.password or elem.get("type") == "password")
             await browser.settle()
             image, summary = await get_screenshot_with_summary(browser)
-            return f"Typed '{text}' into element {element_id}\n\n{summary}", image
+            return f"Typed {shown} into element {element_id}\n\n{summary}", image
         except FIREFOX_NOTICES:
             raise
         except Exception as e:
@@ -251,27 +292,14 @@ def register_interaction_tools(mcp: FastMCP) -> None:
 
             logger.info(f"Typing into element {element_id}")
             target = await browser.codegen_target(locator)
-            kind = await locator.evaluate(EDIT_KIND_JS)
-            if kind == "fill":
-                await locator.fill(text, timeout=ACTION_TIMEOUT_MS)
-            elif kind == "custom":
-                # A widget that only declares a text role: focus it by clicking,
-                # then replace whatever it holds, as fill() would.
-                async with track_pointer(browser.page):
-                    await locator.click(timeout=ACTION_TIMEOUT_MS)
-                if not await locator.evaluate(FOCUS_IS_EDITABLE_JS):
-                    raise ValueError(
-                        f"Clicking element {element_id} did not focus a text field, "
-                        "so nothing was typed."
-                    )
-                await browser.page.keyboard.press("ControlOrMeta+a")
-                await browser.page.keyboard.type(text)
-            else:
-                raise _not_a_text_field(element_id, browser.get_element_map().get(element_id, {}))
+            elem = browser.get_element_map().get(element_id, {})
+            secret = bool(target and target.get("password")) or elem.get("type") == "password"
+            if not await enter_text(browser.page, locator, element_id, text, secret=secret):
+                raise _not_a_text_field(element_id, elem)
 
             browser.log_action("fill", target, text=text)
             image, summary = await get_screenshot_with_summary(browser)
-            return f"Typed '{text}' into element {element_id}\n\n{summary}", image
+            return f"Typed {shown_text(text, secret)} into element {element_id}\n\n{summary}", image
 
         except Exception as e:
             logger.error(f"Type text failed: {e}")

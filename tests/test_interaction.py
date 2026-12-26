@@ -132,6 +132,30 @@ class TestTypeText:
         assert "Typed 'Hello World'" in result[0]
 
     @pytest.mark.asyncio
+    async def test_password_is_not_echoed(
+        self, mcp_server, mock_browser_manager, mock_page, sample_element_map
+    ):
+        """The result stays in the conversation and in client logs, so it shows only stars."""
+        register_interaction_tools(mcp_server)
+        locator = _wire(mock_browser_manager, sample_element_map)
+        locator.evaluate = AsyncMock(return_value="fill")
+        mock_browser_manager.codegen_target.return_value = {"password": True}
+
+        with patch("browsercontrol.tools.interaction.browser", mock_browser_manager):
+            mock_browser_manager.page = mock_page
+            tool = await mcp_server.get_tool("type_text")
+            text, _ = await tool.fn(element_id=2, text="hunter2")
+            assert text.startswith("Typed ******* into element 2") and "hunter2" not in text
+
+            # Playwright's error quotes the text it was typing.
+            locator.fill.side_effect = PlaywrightError(
+                'Timeout 5000ms exceeded.\n    - fill("hunter2")\n    - element is not editable'
+            )
+            with pytest.raises(RuntimeError, match="not editable") as caught:
+                await tool.fn(element_id=2, text="hunter2")
+        assert "hunter2" not in str(caught.value)
+
+    @pytest.mark.asyncio
     async def test_fill_errors_are_not_swallowed(
         self, mcp_server, mock_browser_manager, mock_page, sample_element_map
     ):

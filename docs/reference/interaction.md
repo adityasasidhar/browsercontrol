@@ -70,6 +70,8 @@ Returns text and a fresh annotated screenshot.
 
 **Replaces** whatever the field holds. To append, read the current value with `get_page_content(format="text", element_id=id)` and type the combined text. Works on inputs, textareas, contenteditable regions, and `textbox`, `searchbox`, and `combobox` widgets. Checkboxes, buttons, dropdowns, and file inputs are refused with the right tool to use instead.
 
+Text typed into a password field comes back as `***`, here and in [`act`](#act). It is still part of the call your agent made, so your client may keep it.
+
 ```text
 → type_text(3, "ada@example.com")
 ```

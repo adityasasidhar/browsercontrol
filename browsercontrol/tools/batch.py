@@ -26,7 +26,7 @@ from browsercontrol.pointer import track_pointer
 from browsercontrol.scrolling import describe_scroll, scroll_page
 from browsercontrol.tools._firefox_mode import FIREFOX_NOTICES, firefox_call
 from browsercontrol.tools._summary import get_screenshot_with_summary
-from browsercontrol.tools.interaction import EDIT_KIND_JS
+from browsercontrol.tools.interaction import enter_text, shown_text
 
 logger = logging.getLogger(__name__)
 
@@ -174,12 +174,12 @@ async def _run_step(step: dict[str, Any]) -> str:
         return f"hovered [{element_id}]"
     if action == "type":
         text = str(_need(step, "text"))
-        if await locator.evaluate(EDIT_KIND_JS) == "none":
+        elem = browser.get_element_map().get(element_id, {})
+        secret = bool(target and target.get("password")) or elem.get("type") == "password"
+        if not await enter_text(page, locator, element_id, text, secret=secret):
             raise ValueError(f"element {element_id} is not a text field")
-        await locator.fill(text, timeout=ACTION_TIMEOUT_MS)
         browser.log_action("fill", target, text=text)
-        shown = "*" * len(text) if target and target.get("password") else repr(text)
-        return f"typed {shown} into [{element_id}]"
+        return f"typed {shown_text(text, secret)} into [{element_id}]"
     if action == "select":
         option = str(_need(step, "option"))
         await locator.select_option(option, timeout=ACTION_TIMEOUT_MS)
