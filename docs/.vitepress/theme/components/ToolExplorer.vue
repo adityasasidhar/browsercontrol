@@ -57,7 +57,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
         ref="input"
         v-model="query"
         type="search"
-        placeholder="Search 69 tools: “upload”, “dialog”, “mock”…"
+        placeholder="Search tools: “upload”, “dialog”, “mock”…"
         aria-label="Search tools"
       />
       <kbd aria-hidden="true">/</kbd>
