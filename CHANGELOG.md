@@ -26,6 +26,10 @@ All notable changes to this project are documented here. The format follows
   Errors from either tool no longer quote it.
 - `type` steps in `act` work on widgets that only declare a text role (`textbox`, `searchbox`, or
   `combobox`), as `type_text` does. They used to fail with "Element is not an \<input\>".
+- When an installed Google Chrome can't start, the error says why. A missing display is reported at
+  once, with the setting that fixes it, instead of downloading a second browser that would need the
+  display too. A profile that is already in use is named if the download that follows fails; before,
+  only the failed download was mentioned.
 
 ## [0.9.0] - 2026-12-20
 

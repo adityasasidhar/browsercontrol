@@ -20,7 +20,7 @@ from playwright.async_api import (
 from browsercontrol.config import config, redact_url
 from browsercontrol.elements import ElementMap, collect_elements, locate
 from browsercontrol.firefox.mode import FirefoxMode, FirefoxModeError
-from browsercontrol.installer import install_browser
+from browsercontrol.installer import BrowserInstallError, chrome_problem, install_browser
 from browsercontrol.output import render
 from browsercontrol.pointer import HIDE_POINTER_STYLE
 from browsercontrol.session import Session, attach_page_listeners, network_quiet
@@ -331,25 +331,38 @@ class BrowserManager(FirefoxMode):
             ):
                 raise
 
+        problem = ""
         # Branded Chrome does not support loading unpacked extensions this way.
         if self.engine == "chromium" and config.extension_path is None:
             # Chrome gets its own profile: switching one profile between branded
             # Chrome and Playwright's Chromium builds can downgrade or corrupt it.
-            chrome_kwargs = {**launch_kwargs, "user_data_dir": str(chrome_profile_dir())}
+            chrome_profile = chrome_profile_dir()
+            chrome_kwargs = {**launch_kwargs, "user_data_dir": str(chrome_profile)}
             try:
                 context = await browser_type.launch_persistent_context(
                     channel="chrome", **chrome_kwargs
                 )
             except Exception as exc:
-                # Any Chrome failure (not installed, profile locked, crash) falls
-                # through to installing Playwright's Chromium.
-                logger.info(f"Installed Google Chrome unavailable: {exc}")
+                # Chrome not installed, its profile locked, or a crash: fall through to
+                # installing Playwright's Chromium. No display ends the launch here.
+                problem = chrome_problem(exc, chrome_profile)
+                if problem:
+                    logger.warning("Google Chrome did not start: %s", problem)
             else:
                 logger.info("Using installed Google Chrome")
                 return context
 
         logger.info("%s executable not found, installing automatically...", self.engine)
-        await install_browser(self.engine)
+        try:
+            await install_browser(self.engine)
+        except BrowserInstallError as exc:
+            if not problem:
+                raise
+            # Fixing Chrome is usually easier than fixing the download, so say both.
+            raise BrowserInstallError(
+                f"Google Chrome did not start: {problem}\n"
+                f"Downloading Chromium to use instead failed too. {exc}"
+            ) from exc
         return await browser_type.launch_persistent_context(**launch_kwargs)
 
     async def start(self) -> None:

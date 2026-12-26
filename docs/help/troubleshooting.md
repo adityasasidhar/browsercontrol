@@ -53,7 +53,7 @@ Only one BrowserControl can use a browser profile at a time. If two clients each
 
 ### Chromium won't launch {#chromium-won-t-launch}
 
-BrowserControl downloads Chromium if it can't find a browser. If that fails, the error shows the installer's output and the command to run. To install it yourself:
+If Playwright's Chromium isn't installed, BrowserControl uses your Google Chrome, and downloads Chromium if there is none or Chrome won't start. If the download fails too, the error shows why Chrome didn't start, the installer's output, and the command to run. To install Chromium yourself:
 
 ```bash
 uvx browsercontrol --install-browser

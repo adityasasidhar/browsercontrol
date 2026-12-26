@@ -7,6 +7,7 @@ import os
 import signal
 import subprocess  # nosec B404
 import sys
+from pathlib import Path
 
 logger = logging.getLogger("browsercontrol")
 
@@ -17,6 +18,32 @@ KILL_GRACE_SECONDS = 5
 
 class BrowserInstallError(RuntimeError):
     """The browser could not be downloaded."""
+
+
+class BrowserLaunchError(RuntimeError):
+    """The browser is installed but can't start, and downloading another would not help."""
+
+
+def chrome_problem(error: Exception, profile: Path) -> str:
+    """Why an installed Chrome didn't start, in a sentence or two; "" if it isn't installed.
+
+    Raises ``BrowserLaunchError`` when there is no display: any other browser needs one too.
+    """
+    message = str(error)
+    if "is not found at" in message:
+        return ""
+    if "having a XServer running" in message or "Missing X server" in message:
+        raise BrowserLaunchError(
+            "The browser window can't open because there is no display. Set BROWSER_HEADLESS=true, "
+            "or run the server under a virtual display: xvfb-run browsercontrol"
+        ) from error
+    if "ProcessSingleton" in message or "already in use" in message:
+        return (
+            f"its profile {profile} is already in use, probably by another BrowserControl. "
+            "Stop that one, or set BROWSER_USER_DATA_DIR to a different directory."
+        )
+    first_line = message.strip().partition("\n")[0]
+    return first_line.removeprefix("BrowserType.launch_persistent_context: ")
 
 
 def _command(engine: str, with_deps: bool) -> list[str]:
