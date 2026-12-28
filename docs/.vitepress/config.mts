@@ -213,7 +213,7 @@ export default defineConfig({
     },
     footer: {
       message: 'Released under the MIT License.',
-      copyright: `BrowserControl · <a href="${BASE}llms.txt">llms.txt</a> · <a href="${BASE}llms-full.txt">llms-full.txt</a> · <a href="${BASE}tools.json">tools.json</a>`,
+      copyright: `BrowserControl by <a href="https://adityasasidhar.github.io/">Aditya Sasidhar</a> · <a href="${BASE}llms.txt">llms.txt</a> · <a href="${BASE}llms-full.txt">llms-full.txt</a> · <a href="${BASE}tools.json">tools.json</a>`,
     },
     externalLinkIcon: true,
     notFound: {
