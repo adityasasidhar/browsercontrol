@@ -46,6 +46,17 @@
   <img alt="Real recording on nationalrail.co.uk: the agent rejects the cookie banner, opens the journey planner, types Kings Cross and Edinburgh into numbered fields and picks each station from the suggestions, unticks a Booking.com box, and gets times and prices, while a transcript beside the browser shows each BrowserControl tool call" src="https://raw.githubusercontent.com/adityasasidhar/browsercontrol/main/assets/demo.webp" width="100%">
 </p>
 
+## Benchmark
+
+The same agent and model on 34 [MiniWoB++](https://miniwob.farama.org/) web tasks, such as filling in forms, picking dates and dragging items, with only the browser server changed:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/adityasasidhar/browsercontrol/main/assets/benchmark-dark.png">
+  <img alt="Benchmark table. Task success: BrowserControl 98.0%, Playwright MCP 95.1%, Chrome DevTools MCP 91.2%. Steps per task: 6.7, 10.5, 11.0. Median task time: 14.4, 21.0, 23.2 seconds. Input tokens per task: 69.1K, 90.6K, 153.1K. Cost per task: $0.0023, $0.0024, $0.0036." src="https://raw.githubusercontent.com/adityasasidhar/browsercontrol/main/assets/benchmark-light.png" width="100%">
+</picture>
+
+<sub>Three rounds per server (102 runs each) in December 2026, with means unless noted and cost at list price: OpenCode with DeepSeek V4.1 Flash, `@playwright/mcp` 0.0.88, `chrome-devtools-mcp` 1.17.0, and OpenCode's own on-demand tool loading turned off. BrowserControl was improved using these same tasks, and it ran later than the other two, so times are approximate. The differences in tasks passed are small enough to be chance. MiniWoB++ pages are much smaller than most real sites. To run it yourself, see [`evals/`](https://github.com/adityasasidhar/browsercontrol/tree/main/evals).</sub>
+
 ## Install
 
 You need [uv](https://docs.astral.sh/uv/getting-started/installation/). Everything else, including the browser, is set up on first run.
@@ -89,17 +100,6 @@ opencode plugin add github:adityasasidhar/browsercontrol
 ```
 
 Restart your client and you're done. Setup for Claude Desktop, Gemini CLI, Zed, OpenCode, and others is in the [client guide](https://adityasasidhar.github.io/browsercontrol/guide/clients).
-
-## Benchmark
-
-The same agent and model on 34 [MiniWoB++](https://miniwob.farama.org/) web tasks, such as filling in forms, picking dates and dragging items, with only the browser server changed:
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/adityasasidhar/browsercontrol/main/assets/benchmark-dark.png">
-  <img alt="Benchmark table. Task success: BrowserControl 98.0%, Playwright MCP 95.1%, Chrome DevTools MCP 91.2%. Steps per task: 6.7, 10.5, 11.0. Median task time: 14.4, 21.0, 23.2 seconds. Input tokens per task: 69.1K, 90.6K, 153.1K. Cost per task: $0.0023, $0.0024, $0.0036." src="https://raw.githubusercontent.com/adityasasidhar/browsercontrol/main/assets/benchmark-light.png" width="100%">
-</picture>
-
-<sub>Three rounds per server (102 runs each) in December 2026, with means unless noted and cost at list price: OpenCode with DeepSeek V4.1 Flash, `@playwright/mcp` 0.0.88, `chrome-devtools-mcp` 1.17.0, and OpenCode's own on-demand tool loading turned off. BrowserControl was improved using these same tasks, and it ran later than the other two, so times are approximate. The differences in tasks passed are small enough to be chance. MiniWoB++ pages are much smaller than most real sites. To run it yourself, see [`evals/`](https://github.com/adityasasidhar/browsercontrol/tree/main/evals).</sub>
 
 ## What your agent can do
 
