@@ -19,12 +19,15 @@ This project uses `uv` for all dependency and task management. `make help` lists
 uv sync                                    # Install runtime + dev deps
 uv run playwright install chromium         # One-time: install the default browser engine
 uv run playwright install firefox          # Install Firefox for BROWSER_ENGINE=firefox
+browsercontrol --install-browser [--with-deps]   # Same, through installer.py (follows --browser)
 
 uv run pytest                              # Run all tests
 uv run pytest tests/test_navigation.py     # Run a single test file
 uv run pytest tests/test_navigation.py::TestScroll::test_scroll_down_medium   # Single test
 uv run pytest --cov=browsercontrol         # With coverage
 BROWSER_ENGINE=firefox uv run pytest -m browser   # Run the integration suite on Firefox
+uv run pytest -m firefox_extension         # Stock Firefox + the extension (needs firefox, geckodriver)
+(cd extension/firefox && npm ci && npm test && npm run lint)   # The extension's own JS tests
 
 uv run ruff check .                        # Lint
 uv run ruff check . --fix                  # Lint + autofix
@@ -33,16 +36,25 @@ uv run mypy browsercontrol/                # Type-check (strict mode)
 uv run bandit -c pyproject.toml -r . --exclude ./tests,./.venv   # Security scan
 uv run pre-commit run --all-files          # Run every hook (mirrors the CI lint job)
 uv run python scripts/gen_tools_json.py    # Regenerate docs/public/tools.json after changing a tool
+uv run python scripts/gen_extension_scripts.py   # Regenerate the extension's page scripts after changing shared JS
 (cd docs && npm ci && npm run build)       # Build the VitePress docs site (gated in docs.yml)
 
 uv run fastmcp dev inspector browsercontrol/server.py   # Run the server with the MCP Inspector
 browsercontrol                                # Run the installed server (also: python -m browsercontrol)
 browsercontrol --transport http --port 8000   # Streamable HTTP at /mcp (add --isolate-clients)
+
+uv run evals/run.py --selfcheck            # Benchmark harness check with a scripted model (free)
 ```
 
+`evals/` compares BrowserControl with Playwright MCP and Chrome DevTools MCP (see `evals/README.md`).
+Any run without `--selfcheck` spends model-provider credit, so ask first. Don't tune the server on
+its `heldout` suite.
+
 CI (`.github/workflows/ci.yml`) gates on the lint job first, then runs tests
-(Python 3.11 and 3.14 on Linux/Windows/macOS, 3.12 and 3.13 on Linux) plus
-bandit and mypy. Keep that matrix in step with `requires-python`. Run `ruff check`, `ruff format`, and
+(Python 3.11 and 3.14 on Linux/Windows/macOS, 3.12 and 3.13 on Linux; these skip
+`-m firefox_extension`) plus bandit and mypy. A separate `firefox-extension` job runs
+the extension's npm tests and lint, then the `firefox_extension` pytest suite. Keep the
+matrix in step with `requires-python`. Run `ruff check`, `ruff format`, and
 `pytest` locally before pushing.
 
 ## Architecture
@@ -70,10 +82,14 @@ touching anything:
   (event listeners) must capture its `Session` explicitly, never read
   `browser.session`.
 - Launch vs attach: `start()` launches a persistent context with the selected
-  `BROWSER_ENGINE`. A CDP URL set through `BROWSER_CDP_URL` or
+  `BROWSER_ENGINE`. If Playwright's build is missing, Chromium first tries the
+  installed Google Chrome (own profile, `<user_data>-chrome`), then `installer.py`
+  downloads the engine (`install_browser`; `--install-browser` does it ahead of time).
+  A CDP URL set through `BROWSER_CDP_URL` or
   `connect_over_cdp()` selects CDP mode and requires Chromium. In CDP mode
   the default context is the user's own browser: `stop()` only disconnects, and
-  the agent gets a new tab instead of taking over an existing one.
+  the agent gets a new tab instead of taking over an existing one. The third way in
+  is the user's Firefox through the extension (`firefox/`, below).
 - **Tools call `await browser.settle()` after acting**, not
   `wait_for_load_state`. It waits for DOMContentLoaded, then in-flight requests
   (`network_quiet` over the session's `request_map`), then DOM mutations, all
@@ -83,7 +99,10 @@ touching anything:
   `get_interactive_elements()`, **replaces the active tab's element map** with
   1-indexed IDs in reading order, and, if the response mode wants an image, takes
   the screenshot and draws the numbered boxes (`output.render`, which calls `marks.draw_marks` for the drawing). Maps are kept per
-  tab (`_element_maps`), so IDs never resolve against another tab.
+  tab (`_element_maps`), so IDs never resolve against another tab. That state lives
+  in an engine-neutral `SetOfMarks` (`som.py`, `browser._som`): collecting, the
+  screenshot, and re-finding an element come from a `TabHandle`, which is either a
+  Playwright page or a shared Firefox tab (`firefox/tab.py`).
 - **Response modes** (`output.py`): `image`/`text`/`diff`/`none`, from
   `session.response_mode` (set by `set_response_mode`) else `BROWSER_RESPONSE_MODE`.
   When no image is due, `screenshot_with_som` returns `b""`, `get_screenshot_with_summary`
@@ -118,6 +137,16 @@ frame-scoped locator and refuses it as stale if it is gone or moved. The moved
 check compares frame-local boxes on purpose: Playwright's `bounding_box()` is off
 by the iframe border for elements inside cross-origin frames.
 
+- Elements clickable only through JavaScript are found because `WATCH_CLICKS_JS`, an init
+  script, records which ones get click listeners. It must be installed before the page loads
+  (`add_init_script`), and it does not run in the Firefox extension.
+- SVG elements have no `innerText`; read labels through `visibleText(el)` in `ELEMENT_LABEL_JS`.
+- `page_text.py` adds the visible text that the element list leaves out, only lines new since
+  the last result. It reads the main frame only and does not run in the Firefox extension.
+- The Firefox extension ships generated copies of these scripts and of others in `tools/`
+  (listed in `scripts/gen_extension_scripts.py`); `tests/test_extension_scripts.py` fails when
+  they are stale.
+
 - The browser uses `launch_persistent_context` against a profile directory
   (`~/.browsercontrol/user_data` for Chromium or `~/.browsercontrol/user_data-firefox`
   for Firefox by default), so cookies, localStorage, and login state persist across
@@ -144,10 +173,36 @@ by the iframe border for elements inside cross-origin frames.
   screenshot, wiping a CDP device-metrics override. Settings are stored in
   `session.emulation` and re-applied to new tabs.
 
+**`firefox/` — the user's own Firefox, through the extension** (`extension/firefox/`
+holds the WebExtension itself). `connect(browser="firefox")` stops the managed
+Playwright browser and sets `browser.firefox` to a `FirefoxAttachment`; `FirefoxMode`
+(`firefox/mode.py`) is mixed into `BrowserManager` to keep `browser.py` under its cap.
+
+- The extension connects out to `bridge.py`, a WebSocket server on 127.0.0.1
+  (`BROWSER_FIREFOX_PORT`, default 9233) that accepts only `moz-extension://` origins.
+  `pairing.py` pairs once with a code shown in `connect`'s result, then both sides prove
+  they hold the stored secret (`firefox-pairing.json`) by HMAC without sending it. The
+  messages are in `protocol.py`; every user-facing string is in `messages.py`.
+- `attachment.py` sends one protocol operation per call and maps extension errors onto
+  the exceptions tools already handle. The agent sees only tabs the user shared.
+- Only the tools in `FIREFOX_TOOLS` (`tools/_firefox_mode.py`) work there;
+  `FirefoxModeMiddleware` refuses the rest with one message. A Firefox-capable tool
+  branches on `if (firefox := browser.firefox) is not None:` into an `_ff_*` helper and
+  runs it through `firefox_call(browser, ...)`, which syncs tab events first and turns
+  `FIREFOX_NOTICES` (no shared tab, a page Firefox keeps out) into the result. Making
+  another tool work in Firefox means a protocol operation, an extension handler, an
+  `_ff_*` path, and an entry in `FIREFOX_TOOLS`.
+
+**`turns.py` — one call at a time per session.** Models send several calls at once, and each
+result renumbers the page, so `SessionBindingMiddleware` runs a session's calls in arrival order
+(other sessions run in parallel). A tool that waits for another call to do something, like
+`wait_for_response`, must wait inside `async with let_others_run():`.
+
 **`server.py` — composition root.** Creates the `FastMCP` instance, attaches a
 `lifespan` context manager that only stops the browser (it starts on the first
 tool call, so the MCP handshake never waits on a launch or download), adds
-`SessionBindingMiddleware`, calls each `register_*_tools(mcp)`, and registers the
+`FirefoxModeMiddleware`, `SessionBindingMiddleware`, and `ImageOmissionMiddleware`,
+calls each `register_*_tools(mcp)`, and registers the
 `browser://` resources (`resources.py`; they read the caller's session and never
 start the browser). `__main__.py` picks the transport (`--transport`/
 `BROWSER_TRANSPORT`), wraps the HTTP/SSE app in bearer-token auth when
@@ -159,12 +214,22 @@ and don't repeat parameters there. It is hand-maintained; update it whenever you
 rename, or remove a tool, or `tests/test_server.py` fails. Tools register by toolset (`TOOLSET_REGISTRARS`, chosen with
 `BROWSER_TOOLSETS`), and each line of the overview belongs to one toolset
 (`SECTION_TOOLSETS`): list a new tool on the line of the toolset whose module
-registers it, or the per-toolset test fails.
+registers it, or the per-toolset test fails. The `CompactSchemas` transform
+(`tools/_compact_schema.py`) trims the listed schemas, not what the tools accept. With
+`BROWSER_TOOL_LOADING=on-demand` (`tools/_on_demand.py`) only `PINNED_TOOLS` are listed, and
+`call_tool` runs the others, passing through the middleware again under the tool's own name.
+
+Startup time matters: OpenCode waits only 2 seconds for a server's tools. Import heavy
+optional packages where they are used, and keep `show_banner=False` in `__main__.py` (FastMCP's
+banner asks PyPI about updates first).
 
 **`tools/` — one module per category** (navigation, search, interaction, batch,
-waiting, forms, content, extract, devtools, network, emulate, recording, tabs,
-sessions). Each exports a single `register_<category>_tools(mcp)`
+waiting, assertions, forms, content, extract, devtools, network, emulate, recording,
+tabs, sessions). Each exports a single `register_<category>_tools(mcp)`
 function that defines inner `async` functions decorated with `@mcp.tool()`.
+`assertions.py` holds `verify`, whose passing checks are logged so `export_test`
+writes them as `expect()` lines. Modules starting with `_` are shared helpers
+(`_summary.py`, `_actions.py` for clicking, typing and dragging, `_dates.py`, ...), not toolsets.
 Conventions every tool follows:
 
 - Signature returns `tuple[str, Image]`: a human-readable status string plus the
@@ -182,6 +247,9 @@ Conventions every tool follows:
   A dispatcher whose actions mix data and screenshots returns `str | tuple[str, Image]`.
 - `act` (`tools/batch.py`) has its own per-step executor rather than
   calling other tools; a new element action usually needs a step there too.
+- Mouse actions run inside `async with track_pointer(page):` (`pointer.py`), which
+  draws the agent's cursor in a headed browser (a no-op when headless). Screenshots
+  hide it with `HIDE_POINTER_STYLE`, so it never shows up in the agent's image.
 - Ends by building the result via `get_screenshot_with_summary(browser)` from
   `tools/_summary.py`. It takes the manager as an argument on purpose: passing
   the module's own `browser` keeps the per-module test patching working.
@@ -204,17 +272,17 @@ drive a real headless Chromium, installed Chrome, or Playwright Firefox against
 local fixture pages:
 `tests/test_som_real_browser.py` (Set of Marks and stable IDs; run it after any change
 to `elements.py` or `stable_ids.py`: mocks cannot tell whether an ID reaches the right
-element),
+element) and
 `tests/test_features_real_browser.py` (find, act, dialogs, downloads, settling,
-network, extraction, emulation, sessions, CDP attach, HTTP transport), and
-`tests/test_codegen_real_browser.py` (exports the session and replays the
-generated test in a separate Playwright process, which must reproduce the page's
-event log). Run the second after touching `session.py`, `emulation.py`, or the
-tools that use them: two of its bugs (viewport reset on screenshot, throttling
-undoing offline) were invisible to mocks. Run the third after touching
-`codegen.py` or anything that calls `log_action`; `tests/test_codegen.py` checks
-the rendered line of every logged action kind without a browser. The mocked
-pattern:
+network, extraction, emulation, sessions, CDP attach, HTTP transport, and a
+generated test replayed in a separate Playwright process). Run the second after
+touching `session.py`, `emulation.py`, `codegen.py`, or the tools that use them:
+two of its bugs (viewport reset on screenshot, throttling undoing offline) were
+invisible to mocks. `tests/test_launch_real_browser.py` checks launch settings the same
+way. The Firefox extension has its own marker, `firefox_extension`
+(`tests/test_firefox_extension_real.py`: stock Firefox under geckodriver with the unpacked
+extension, paired and shared through its popup); the other `test_firefox_*.py` files use
+the scripted bridge in `tests/firefox_fakes.py`. The mocked pattern:
 
 - `tests/conftest.py` provides `mock_browser_manager` (a fully stubbed
   `BrowserManager`), `mock_page`, `mock_context`, and `sample_element_map`. The
@@ -251,15 +319,22 @@ handling, following the existing per-module test files.
   `tests/test_element_summary.py` fails if a tool module defines its own copy.
 - Keep tool docstrings actionable: FastMCP exposes them to clients.
 - Every file is capped at 800 lines (pre-commit `max-lines`). `browser.py` is the largest
-  (about 670 lines), so put new manager-adjacent logic in its own module (as `session.py`,
-  `emulation.py`, `codegen.py`, and `marks.py` do) rather than growing the manager.
+  and close to the cap, so put new manager-adjacent logic in its own module (as
+  `session.py`, `emulation.py`, `codegen.py`, `marks.py`, `som.py`, and the
+  `firefox/mode.py` mixin do) rather than growing the manager.
 - Pre-commit hooks run on commit: ruff lint + format, bandit, actionlint on the
   workflows, `uv-lock`, `max-lines`, the standard whitespace/YAML/TOML/JSON file
-  checks, and **Tach** import boundaries (`tach.toml`): the core modules
-  (`browser`, `codegen`, `config`, `elements`, `emulation`, `marks`, `session`) must not
-  import `tools` or `server`, and `tools` must not import `server`.
+  checks, and **Tach** import boundaries (`tach.toml`): the core modules (`browser`,
+  `codegen`, `config`, `elements`, `emulation`, `firefox`, `marks`, `navigation_policy`,
+  `output`, `session`, `som`, `stable_ids`) must not import `tools` or `server`, and
+  `tools` must not import `server`.
   `git commit --no-verify` bypasses them but CI will still enforce them.
 - The version is set in `pyproject.toml`; `__version__` and the HAR creator read
-  it from package metadata. A release must also bump `plugin.json`,
-  `package.json`, and both files in `.claude-plugin/` (`tests/test_version.py`
-  checks). The steps are in `docs/project/contributing.md#release`.
+  it from package metadata. A release must also bump `plugin.json`, `package.json`,
+  both files in `.claude-plugin/`, `extension/firefox/addon/manifest.json`, and both
+  `version` fields in `server.json` (`tests/test_version.py` checks them all). The steps,
+  including submitting the extension to addons.mozilla.org by hand, are in
+  `docs/project/contributing.md#release`. `scripts/weekly_release.py` does the bump. Pushing a
+  `v*` tag publishes to PyPI. `weekly-release.yml` also releases `main` every Sunday if a `feat:`
+  or `fix:` landed, but skips when `pyproject.toml` is ahead of the last tag, so push a version
+  bump together with its tag.
