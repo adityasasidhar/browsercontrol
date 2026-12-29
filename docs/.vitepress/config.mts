@@ -10,6 +10,9 @@ const REPO = 'https://github.com/adityasasidhar/browsercontrol'
 const pyproject = readFileSync(new URL('../../pyproject.toml', import.meta.url), 'utf8')
 const VERSION = pyproject.match(/^version\s*=\s*"([^"]+)"/m)?.[1]
 if (!VERSION) throw new Error('docs config: could not read version from pyproject.toml')
+const toolsJson = JSON.parse(
+  readFileSync(new URL('../public/tools.json', import.meta.url), 'utf8'),
+) as { count: number }
 
 const description =
   'A local MCP server that gives AI agents a real Chromium or Firefox browser. Every action returns a screenshot with numbered boxes on what can be clicked, so agents act with click(7) instead of guessing selectors.'
@@ -160,7 +163,7 @@ export default defineConfig({
         description:
           'A local MCP server for browser automation. BrowserControl marks interactive elements in Chromium screenshots with numbered boxes, and agents refer to those numbers in tool calls such as `click(7)`.',
         details: [
-          'Python 3.11.5+, built on FastMCP and Playwright. MIT licensed. 79 MCP tools; a machine-readable catalog of every tool with its parameters is at ' +
+          `Python 3.11.5+, built on FastMCP and Playwright. MIT licensed. ${toolsJson.count} MCP tools; a machine-readable catalog of every tool with its parameters is at ` +
             `${SITE}${BASE}tools.json.`,
           '',
           'Two rules govern correct use:',

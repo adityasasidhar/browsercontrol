@@ -49,6 +49,17 @@ Check the install:
 browsercontrol --help
 ```
 
+## Launch commands for your client {#launch-commands}
+
+| How you installed | Command | Arguments |
+| --- | --- | --- |
+| Nothing (with `uvx`) | `uvx` | `["browsercontrol"]` |
+| Nothing (with `pipx run`) | `pipx` | `["run", "browsercontrol"]` |
+| `uv tool install`, `pip install`, or `pipx install` | `browsercontrol` | none |
+| Source checkout | `uv` | `["--directory", "/path/to/browsercontrol", "run", "browsercontrol"]` |
+
+A desktop app may not see the same `PATH` as your terminal. If the client can't find the command, use its full path (`which uvx` prints it).
+
 ## How it picks a browser
 
 With the default Chromium engine, BrowserControl looks for a browser in this order:

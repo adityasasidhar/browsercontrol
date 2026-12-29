@@ -7,7 +7,7 @@
 <h3 align="center">Give your AI agent a real browser</h3>
 
 <p align="center">
-  Set of Marks browser automation · MCP server · <b>39 tools</b>
+  Set of Marks browser automation · MCP server
 </p>
 
 <p align="center">
@@ -21,7 +21,7 @@
   <a href="https://mcpservers.org/servers/adityasasidhar/browsercontrol"><img src="https://mcpservers.org/badge.svg" height="20" alt="Listed on mcpservers.org"></a>
   <br>
   <a href="https://adityasasidhar.github.io/browsercontrol/"><img src="https://img.shields.io/badge/docs-read_the_guide-7c5cff?logo=readthedocs&logoColor=white" alt="Documentation"></a>
-  <a href="https://adityasasidhar.github.io/browsercontrol/reference/"><img src="https://img.shields.io/badge/MCP-39_tools-7c5cff?logo=modelcontextprotocol&logoColor=white" alt="39 MCP tools"></a>
+  <a href="https://adityasasidhar.github.io/browsercontrol/reference/"><img src="https://img.shields.io/badge/MCP-tools-7c5cff?logo=modelcontextprotocol&logoColor=white" alt="MCP tools"></a>
   <a href="https://adityasasidhar.github.io/browsercontrol/llms.txt"><img src="https://img.shields.io/badge/llms.txt-for_agents-555?logo=markdown&logoColor=white" alt="llms.txt"></a>
   <a href="https://registry.modelcontextprotocol.io/v0/servers?search=io.github.adityasasidhar/browsercontrol"><img src="https://img.shields.io/badge/MCP_Registry-listed-555" alt="MCP Registry"></a>
 </p>
@@ -75,20 +75,7 @@ opencode plugin add github:adityasasidhar/browsercontrol
 <a href="https://insiders.vscode.dev/redirect/mcp/install?name=browsercontrol&amp;config=%7B%22command%22%3A%22uvx%22%2C%22args%22%3A%5B%22browsercontrol%22%5D%7D"><img src="https://img.shields.io/badge/VS_Code-Install-0098FF?style=flat-square&logo=visualstudiocode&logoColor=white" alt="Install in VS Code"></a>
 <a href="https://cursor.com/en/install-mcp?name=browsercontrol&amp;config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyJicm93c2VyY29udHJvbCJdfQ%3D%3D"><img src="https://img.shields.io/badge/Cursor-Install-000000?style=flat-square&logo=cursor&logoColor=white" alt="Install in Cursor"></a>
 
-**Anything else:** add this to your client's MCP config.
-
-```json
-{
-  "mcpServers": {
-    "browsercontrol": {
-      "command": "uvx",
-      "args": ["browsercontrol"]
-    }
-  }
-}
-```
-
-Restart your client and you're done. Setup for Claude Desktop, Gemini CLI, Zed, OpenCode, and others is in the [client guide](https://adityasasidhar.github.io/browsercontrol/guide/clients).
+**Anything else:** add `uvx browsercontrol` as a stdio MCP server in your client. Restart your client and you're done. Setup for Claude Desktop, Gemini CLI, Zed, OpenCode, and others is in the [client guide](https://adityasasidhar.github.io/browsercontrol/guide/clients).
 
 ## Try it
 
@@ -132,75 +119,16 @@ This is called [Set of Marks](https://adityasasidhar.github.io/browsercontrol/co
 | **Test edge cases** | Fake or block API responses, slow the network, go offline, and emulate phones, locations, timezones, and dark mode. |
 | **Record** | Save Playwright traces, and turn what the agent did into a runnable Playwright test. |
 
-See [all 39 tools](https://adityasasidhar.github.io/browsercontrol/reference/), with every parameter.
-
-## Tools
-
-39 tools, one per family of actions. Each tool's arguments pick the variant, as in `tabs(action="new")` or `click(id, count=2)`.
-
-| Family | Tools |
-| --- | --- |
-| Navigation | `navigate`, `scroll`, `find` |
-| Interaction | `click`, `type_text`, `press_key`, `hover`, `drag`, `act` |
-| Waiting and dialogs | `wait_for`, `handle_dialog`, `list_downloads` |
-| Assertions | `verify` |
-| Forms | `select_option`, `check_checkbox`, `upload_file` |
-| Content | `screenshot`, `get_page_content`, `run_javascript`, `save_pdf`, `set_response_mode` |
-| Extraction | `extract` |
-| Tabs | `tabs` |
-| Sessions | `session`, `connect` |
-| DevTools | `get_console_logs`, `get_network_requests`, `get_page_performance`, `inspect_element`, `cookies`, `storage` |
-| Network | `mock_route`, `wait_for_response`, `get_request_details`, `export_har` |
-| Emulation | `emulate`, `list_devices` |
-| Recording | `recording`, `export_test` |
+See [all tools](https://adityasasidhar.github.io/browsercontrol/reference/), with every parameter.
 
 ## Common setups
 
-**Run it hidden.** The browser opens a visible window by default. To run it headless (servers, CI), set `BROWSER_HEADLESS`:
-
-```json
-"browsercontrol": {
-  "command": "uvx",
-  "args": ["browsercontrol"],
-  "env": { "BROWSER_HEADLESS": "true" }
-}
-```
-
-**Use Firefox.** Add `"BROWSER_ENGINE": "firefox"` to your MCP server's `env`, or launch with `uvx browsercontrol --browser firefox`. BrowserControl downloads Playwright's Firefox on first use and keeps its profile in `~/.browsercontrol/user_data-firefox`. Chromium is the default.
-
-**Use your own Chrome.** With the default Chromium engine (not Firefox), start Chrome with `--remote-debugging-port=9222`, then ask the agent to connect to it. It opens its own tab and leaves yours alone. [How to set it up](https://adityasasidhar.github.io/browsercontrol/recipes/your-chrome).
-
-**Use your own Firefox.** Load the BrowserControl extension into Firefox from this repository (it's coming to addons.mozilla.org), ask the agent to connect to Firefox, type the pairing code it shows into the extension, then choose **Share this tab** on the tab it should use. The agent sees and acts only in the tabs you share, with the core tools: navigating, finding, clicking, typing, forms, waiting, batched steps with `act`, and reading the page. [How to set it up](https://adityasasidhar.github.io/browsercontrol/recipes/your-firefox).
-
-**Share one browser between clients.** Run it as an HTTP server, and point your clients at `http://127.0.0.1:8000/mcp`:
-
-```bash
-uvx browsercontrol --transport http
-BROWSER_AUTH_TOKENS="alice:$(openssl rand -hex 32),bob:$(openssl rand -hex 32)" \
-  uvx browsercontrol --transport http --isolate-clients   # a separate session for each client
-```
-
-Isolation needs a token per client: clients on the current MCP protocol are told apart by their named token in `BROWSER_AUTH_TOKENS`.
-
-**Limit where it can go.** Allow only certain sites with `BROWSER_ALLOWED_DOMAINS` (comma-separated; subdomains included). Navigation tools refuse anything else, and always refuse `javascript:`, `file:`, `data:`, and `chrome:` URLs unless `BROWSER_ALLOW_UNSAFE_SCHEMES=true`:
-
-```json
-"env": { "BROWSER_ALLOWED_DOMAINS": "example.com,docs.python.org" }
-```
-
-**Protect the HTTP server.** Set `BROWSER_AUTH_TOKEN` and the server rejects requests without `Authorization: Bearer <token>`:
-
-```bash
-BROWSER_AUTH_TOKEN="$(openssl rand -hex 32)" uvx browsercontrol --transport http
-```
-
-**Spend fewer tokens.** Screenshots are most of an agent's token bill, so they're sent 1024 pixels wide, as WebP, by default. To spend less, offer only the everyday tools, or have the agent call `set_response_mode("diff")` to get a screenshot only when the page changes:
-
-```json
-"env": { "BROWSER_TOOLSETS": "core" }
-```
-
-For full-size, lossless screenshots instead, set `BROWSER_IMAGE_MAX_WIDTH` to `0` and `BROWSER_IMAGE_FORMAT` to `png`.
+- **Run it hidden.** Add `"BROWSER_HEADLESS": "true"` to your MCP server's `env`.
+- **Use Firefox.** Add `"BROWSER_ENGINE": "firefox"` to `env`, or launch with `--browser firefox`. See [Installation](https://adityasasidhar.github.io/browsercontrol/guide/installation#use-firefox).
+- **Use your own Chrome or Firefox.** Attach to your running Chrome or share a Firefox tab through the extension. See [your Chrome](https://adityasasidhar.github.io/browsercontrol/recipes/your-chrome) and [your Firefox](https://adityasasidhar.github.io/browsercontrol/recipes/your-firefox).
+- **Share one browser between clients.** Run `uvx browsercontrol --transport http`; use `BROWSER_AUTH_TOKENS` with `--isolate-clients`. See [Share over HTTP](https://adityasasidhar.github.io/browsercontrol/guide/http).
+- **Limit where it can go.** Set `BROWSER_ALLOWED_DOMAINS` (comma-separated; subdomains included). See [Configuration](https://adityasasidhar.github.io/browsercontrol/reference/configuration#navigation-policy).
+- **Spend fewer tokens.** Set `BROWSER_TOOLSETS=core` to offer only the everyday tools, or have the agent call `set_response_mode("diff")` to get a screenshot only when the page changes. See [Configuration](https://adityasasidhar.github.io/browsercontrol/reference/configuration).
 
 Every setting is listed in [Configuration](https://adityasasidhar.github.io/browsercontrol/reference/configuration).
 

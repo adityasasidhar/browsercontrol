@@ -5,7 +5,7 @@ description: MCP configuration for Codex, Claude Code, Claude Desktop, Cursor, V
 
 # Connect a client
 
-Your MCP client launches BrowserControl as a local server over stdio. Plugin installs and the manual `uvx browsercontrol` examples need [uv](https://docs.astral.sh/uv/getting-started/installation/). If you [installed](/guide/installation) the `browsercontrol` command yourself, use it directly in your manual configuration.
+Your MCP client launches BrowserControl as a local server over stdio. Plugin installs and the manual `uvx browsercontrol` examples need [uv](https://docs.astral.sh/uv/getting-started/installation/). If you [installed](/guide/installation) the `browsercontrol` command yourself, use the matching [launch command](/guide/installation#launch-commands) in your manual configuration.
 
 ## Codex
 
@@ -166,17 +166,6 @@ async def main() -> None:
 
 asyncio.run(main())
 ```
-
-## Launch commands
-
-| How you installed | Command | Arguments |
-| --- | --- | --- |
-| Nothing (uv) | `uvx` | `["browsercontrol"]` |
-| Nothing (pipx) | `pipx` | `["run", "browsercontrol"]` |
-| `uv tool`, `pip`, or `pipx install` | `browsercontrol` | none |
-| Source checkout | `uv` | `["--directory", "/path/to/browsercontrol", "run", "browsercontrol"]` |
-
-A desktop app may not see the same `PATH` as your terminal. If the client can't find the command, use its full path (`which uvx` prints it).
 
 ## Pass settings
 

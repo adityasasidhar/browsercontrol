@@ -1,11 +1,11 @@
 ---
 title: Tool reference
-description: Search and filter all 39 BrowserControl MCP tools, with signatures, parameters, and links to each category's reference.
+description: Search and filter the BrowserControl MCP tools, with signatures, parameters, and links to each category's reference.
 ---
 
 # Tool reference
 
-BrowserControl exposes 39 MCP tools. Related operations share one tool, chosen by its arguments: `tabs(action="new")`, `click(id, count=2)`, `emulate(device="iPhone 13")`. Search them below, filter by category, and open any tool for its signature and parameters. Tools marked **screenshot** return a fresh annotated screenshot with their result; tools marked **text** return text only. Either kind can change browser state: `cookies(action="clear")`, for example, returns text. A few tools, such as `tabs`, return a screenshot for some actions and text for others.
+BrowserControl exposes MCP tools grouped by family. Related operations share one tool, chosen by its arguments: `tabs(action="new")`, `click(id, count=2)`, `emulate(device="iPhone 13")`. Search them below, filter by category, and open any tool for its signature and parameters. Tools marked **screenshot** return a fresh annotated screenshot with their result; tools marked **text** return text only. Either kind can change browser state: `cookies(action="clear")`, for example, returns text. A few tools, such as `tabs`, return a screenshot for some actions and text for others.
 
 <ToolExplorer />
 

@@ -35,6 +35,20 @@ def test_tools_json_is_current() -> None:
     )
 
 
+def test_every_config_env_var_is_documented() -> None:
+    source = (ROOT / "browsercontrol" / "config.py").read_text(encoding="utf-8")
+    docs = (REFERENCE / "configuration.md").read_text(encoding="utf-8")
+    env_vars = set(re.findall(r'(?:os\.getenv|_choice)\("([A-Z][A-Z0-9_]*)"', source))
+    documented = set(re.findall(r"`((?:BROWSER_|LOG_)[A-Z0-9_]*)`", docs))
+
+    missing = sorted(name for name in env_vars if name not in documented)
+    unknown = sorted(name for name in documented if name not in env_vars)
+    assert not missing, f"docs/reference/configuration.md is missing: {', '.join(missing)}"
+    assert not unknown, (
+        f"docs/reference/configuration.md documents unknown settings: {', '.join(unknown)}"
+    )
+
+
 def _section(page: str, tool: str) -> str | None:
     """The reference text for one tool: from its heading to the next H2."""
     text = (REFERENCE / f"{page}.md").read_text(encoding="utf-8")
