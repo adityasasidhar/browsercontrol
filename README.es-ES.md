@@ -118,12 +118,13 @@ El mismo agente y el mismo modelo en 34 tareas web de [MiniWoB++](https://miniwo
 
 | | BrowserControl | Playwright MCP | Chrome DevTools MCP |
 |---|---|---|---|
-| **Pasos por tarea** | **7,0** | 9,9 | 10,9 |
-| **Tiempo por tarea (mediana)** | **14,9 s** | 18,9 s | 23,6 s |
-| **Tokens de entrada por tarea** | **77.425** | 83.777 | 150.964 |
-| **Tareas superadas** | **34/34** | 32/34 | 33/34 |
+| **Pasos por tarea** | **6,7** | 10,5 | 11,0 |
+| **Tiempo por tarea (mediana)** | **14,4 s** | 21,0 s | 23,2 s |
+| **Tokens de entrada por tarea** | **69.103** | 90.623 | 153.107 |
+| **Coste por tarea** | **0,0023 $** | 0,0024 $ | 0,0036 $ |
+| **Tareas superadas** | **100/102** | 97/102 | 93/102 |
 
-<sub>Una ronda por servidor en diciembre de 2026: OpenCode con DeepSeek V4.1 Flash, `@playwright/mcp` 0.0.88, `chrome-devtools-mcp` 1.17.0 y la carga de herramientas bajo demanda de OpenCode desactivada. BrowserControl se mejoró usando estas mismas tareas y se ejecutó más tarde que los otros dos, así que los tiempos son aproximados. Las diferencias en tareas superadas son tan pequeñas que pueden deberse al azar. Las páginas de MiniWoB++ son mucho más pequeñas que la mayoría de los sitios reales. Para ejecutarla tú mismo, consulta [`evals/`](https://github.com/adityasasidhar/browsercontrol/tree/main/evals).</sub>
+<sub>Tres rondas por servidor (102 ejecuciones cada uno) en diciembre de 2026, con medias salvo que se indique y coste a precio de lista: OpenCode con DeepSeek V4.1 Flash, `@playwright/mcp` 0.0.88, `chrome-devtools-mcp` 1.17.0 y la carga de herramientas bajo demanda de OpenCode desactivada. BrowserControl se mejoró usando estas mismas tareas y se ejecutó más tarde que los otros dos, así que los tiempos son aproximados. Las diferencias en tareas superadas son tan pequeñas que pueden deberse al azar. Las páginas de MiniWoB++ son mucho más pequeñas que la mayoría de los sitios reales. Para ejecutarla tú mismo, consulta [`evals/`](https://github.com/adityasasidhar/browsercontrol/tree/main/evals).</sub>
 
 ## Qué puede hacer tu agente
 

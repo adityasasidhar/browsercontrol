@@ -125,12 +125,13 @@ The same agent and model on 34 [MiniWoB++](https://miniwob.farama.org/) web task
 
 | | BrowserControl | Playwright MCP | Chrome DevTools MCP |
 |---|---|---|---|
-| **Steps per task** | **7.0** | 9.9 | 10.9 |
-| **Task time (median)** | **14.9s** | 18.9s | 23.6s |
-| **Input tokens per task** | **77,425** | 83,777 | 150,964 |
-| **Tasks passed** | **34/34** | 32/34 | 33/34 |
+| **Steps per task** | **6.7** | 10.5 | 11.0 |
+| **Task time (median)** | **14.4s** | 21.0s | 23.2s |
+| **Input tokens per task** | **69,103** | 90,623 | 153,107 |
+| **Cost per task** | **$0.0023** | $0.0024 | $0.0036 |
+| **Tasks passed** | **100/102** | 97/102 | 93/102 |
 
-<sub>One round per server in December 2026: OpenCode with DeepSeek V4.1 Flash, `@playwright/mcp` 0.0.88, `chrome-devtools-mcp` 1.17.0, and OpenCode's own on-demand tool loading turned off. BrowserControl was improved using these same tasks, and it ran later than the other two, so times are approximate. The differences in tasks passed are small enough to be chance. MiniWoB++ pages are much smaller than most real sites. To run it yourself, see [`evals/`](https://github.com/adityasasidhar/browsercontrol/tree/main/evals).</sub>
+<sub>Three rounds per server (102 runs each) in December 2026, with means unless noted and cost at list price: OpenCode with DeepSeek V4.1 Flash, `@playwright/mcp` 0.0.88, `chrome-devtools-mcp` 1.17.0, and OpenCode's own on-demand tool loading turned off. BrowserControl was improved using these same tasks, and it ran later than the other two, so times are approximate. The differences in tasks passed are small enough to be chance. MiniWoB++ pages are much smaller than most real sites. To run it yourself, see [`evals/`](https://github.com/adityasasidhar/browsercontrol/tree/main/evals).</sub>
 
 ## What your agent can do
 
