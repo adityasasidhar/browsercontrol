@@ -13,10 +13,10 @@ defineProps<{ n: string | number }>()
   display: inline-block;
   padding: 0 0.3em;
   margin: 0 0.15em 0 0.5em;
-  border: 1.5px solid var(--bc-mark);
+  border: 1.5px solid var(--bc-accent);
   border-radius: 4px;
   line-height: 1.35;
-  background: var(--bc-mark-soft);
+  background: var(--bc-accent-soft);
 }
 .bc-mark-n {
   position: absolute;
@@ -30,7 +30,7 @@ defineProps<{ n: string | number }>()
   line-height: 1.4;
   text-align: center;
   color: var(--vp-c-bg);
-  background: var(--bc-mark);
+  background: var(--bc-accent);
   border-radius: 3px;
 }
 </style>

@@ -6,11 +6,11 @@ html {
 }
 
 ::selection {
-  background: color-mix(in srgb, var(--bc-mark) 28%, transparent);
+  background: var(--bc-accent-soft);
 }
 
 :focus-visible {
-  outline: 2px solid var(--bc-mark);
+  outline: 2px solid var(--bc-accent);
   outline-offset: 2px;
   border-radius: 4px;
 }
@@ -19,59 +19,58 @@ body {
   font-feature-settings: 'ss01', 'cv11';
 }
 
-/* ---------- Reveal on scroll (v-reveal) ---------- */
-.reveal {
-  opacity: 0;
-  transform: translateY(14px);
-  filter: blur(4px);
-  transition:
-    opacity 0.7s var(--bc-ease) var(--reveal-delay, 0ms),
-    transform 0.7s var(--bc-ease) var(--reveal-delay, 0ms),
-    filter 0.7s var(--bc-ease) var(--reveal-delay, 0ms);
-}
-.reveal.is-visible {
-  opacity: 1;
-  transform: none;
-  filter: none;
-}
-
 /* ---------- Navbar ---------- */
 .VPNavBar,
 .VPNavBar.has-sidebar .content-body,
 .VPNavBar:not(.home.top) .content-body {
-  background: color-mix(in srgb, var(--vp-c-bg) 78%, transparent) !important;
-  backdrop-filter: saturate(1.4) blur(12px);
-}
-.VPNavBar.home.top .content-body {
-  background: transparent !important;
+  background: var(--vp-c-bg) !important;
   backdrop-filter: none;
 }
 .VPNavBar .divider-line {
   background: var(--bc-line) !important;
 }
 .VPNavBarTitle .title {
-  font-weight: 650;
+  font-weight: 600;
   letter-spacing: -0.02em;
   gap: 2px;
 }
 .VPNavBarTitle .logo {
-  height: 28px;
+  height: 26px;
   border-radius: 6px;
 }
 .VPNavBarMenuLink {
   font-weight: 500;
 }
+.VPNavBarMenuLink.active {
+  color: var(--bc-accent) !important;
+}
 .VPNavBarSearch .DocSearch-Button {
   border: 1px solid var(--bc-line);
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--bc-surface);
-  transition: border-color 0.2s;
+  transition: border-color 0.15s;
 }
 .VPNavBarSearch .DocSearch-Button:hover {
-  border-color: var(--bc-mark);
+  border-color: color-mix(in srgb, var(--bc-accent) 50%, transparent);
+}
+@media (min-width: 1440px) {
+  .VPNavBar.has-sidebar > .wrapper > .container > .title {
+    padding-left: 32px !important;
+    width: var(--vp-sidebar-width) !important;
+  }
+  .VPNavBar.has-sidebar .VPNavBarTitle > .title {
+    padding-left: 0 !important;
+  }
+  .VPNavBar.has-sidebar .content {
+    padding-left: var(--vp-sidebar-width) !important;
+    padding-right: 32px !important;
+  }
+  .VPNavBar.has-sidebar .divider {
+    padding-left: var(--vp-sidebar-width) !important;
+  }
 }
 
-/* Theme switch: the circular reveal handles the transition */
+/* Theme switch: keep it simple */
 .VPSwitchAppearance {
   width: 22px !important;
 }
@@ -81,15 +80,12 @@ body {
 
 /* ---------- Buttons ---------- */
 .VPButton {
-  border-radius: 10px !important;
+  border-radius: 8px !important;
   font-weight: 550 !important;
   transition:
-    transform 0.2s var(--bc-ease),
-    background-color 0.2s,
-    border-color 0.2s !important;
-}
-.VPButton:active {
-  transform: scale(0.98);
+    background-color 0.15s,
+    border-color 0.15s,
+    color 0.15s !important;
 }
 
 /* ---------- Footer ---------- */
@@ -103,23 +99,7 @@ body {
   text-underline-offset: 3px;
 }
 .VPFooter a:hover {
-  color: var(--bc-mark);
-}
-
-/* ---------- Shared keyframes ---------- */
-@keyframes bc-blink {
-  50% {
-    opacity: 0;
-  }
-}
-@keyframes bc-pulse {
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--bc-green) 50%, transparent);
-  }
-  50% {
-    box-shadow: 0 0 0 5px transparent;
-  }
+  color: var(--vp-c-text-1);
 }
 
 @media (prefers-reduced-motion: reduce) {

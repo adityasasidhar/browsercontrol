@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { withBase } from 'vitepress'
-import { onBeforeUnmount, onMounted, ref } from 'vue'
-import { onVisible, prefersReducedMotion } from '../../reveal'
+import { ref } from 'vue'
 import { tabKeyTarget } from '../../tabs'
 
 const SITE = 'https://adityasasidhar.github.io/browsercontrol'
@@ -46,66 +45,15 @@ const shows = [
 ]
 
 const index = ref(0)
-const typed = ref('')
-const shown = ref(0)
-const el = ref<HTMLElement>()
-let timer: ReturnType<typeof setTimeout> | undefined
-let visible = false
-let stop: () => void = () => {}
-
-function schedule(fn: () => void, ms: number) {
-  timer = setTimeout(() => (visible ? fn() : schedule(fn, 400)), ms)
-}
-
-function play(i: number) {
-  index.value = i
-  typed.value = ''
-  shown.value = 0
-  const cmd = shows[i].cmd
-  let c = 0
-  const typeNext = () => {
-    typed.value = cmd.slice(0, ++c)
-    if (c < cmd.length) schedule(typeNext, 18)
-    else schedule(printNext, 250)
-  }
-  const printNext = () => {
-    shown.value++
-    if (shown.value < shows[i].out.length) schedule(printNext, 110)
-    else schedule(() => play((i + 1) % shows.length), 3200)
-  }
-  schedule(typeNext, 300)
-}
-
-// Reduced motion: show the whole entry at once (the typing loop never runs).
-function showStatic(i: number) {
-  index.value = i
-  typed.value = shows[i].cmd
-  shown.value = shows[i].out.length
-}
 
 function pick(i: number) {
-  clearTimeout(timer)
-  if (prefersReducedMotion()) showStatic(i)
-  else play(i)
+  index.value = i
 }
 
 function onTabKey(e: KeyboardEvent) {
   const next = tabKeyTarget(e)
   if (next !== null) pick(next)
 }
-
-onMounted(() => {
-  if (prefersReducedMotion()) {
-    showStatic(0)
-    return
-  }
-  stop = onVisible(el.value!, (v) => (visible = v))
-  play(0)
-})
-onBeforeUnmount(() => {
-  clearTimeout(timer)
-  stop()
-})
 
 const items = [
   { title: 'llms.txt', body: 'A map of every page with a one-line summary, plus the two rules that matter most.', href: '/llms.txt' },
@@ -117,16 +65,16 @@ const items = [
 </script>
 
 <template>
-  <section ref="el" class="agents">
+  <section class="agents">
     <div class="agents-copy">
-      <p class="eyebrow" v-reveal>For agents and humans</p>
-      <h2 class="title" v-reveal="60">Docs your agent <em>can read too.</em></h2>
-      <p class="lede" v-reveal="120">
+      <p class="eyebrow">For agents and humans</p>
+      <h2 class="title">Docs your agent <em>can read too.</em></h2>
+      <p class="lede">
         Everything here is published twice: as pages for you, and as plain text and JSON for the
         model doing the work.
       </p>
       <ul class="items">
-        <li v-for="(it, i) in items" :key="it.title" v-reveal="160 + i * 60">
+        <li v-for="it in items" :key="it.title">
           <a :href="withBase(it.href)" :target="it.href.includes('.') ? '_blank' : undefined">
             <strong>{{ it.title }}</strong>
             <span>{{ it.body }}</span>
@@ -135,7 +83,7 @@ const items = [
       </ul>
     </div>
 
-    <div class="term" v-reveal="120">
+    <div class="term">
       <div class="term-tabs" role="tablist" aria-label="Machine-readable files">
         <button
           v-for="(s, i) in shows"
@@ -150,8 +98,8 @@ const items = [
           {{ s.file }}
         </button>
       </div>
-      <pre class="term-body"><code><span class="prompt">$</span> {{ typed }}<i v-if="shown === 0" class="caret" />
-<template v-for="(line, i) in shows[index].out" :key="`${index}-${i}`"><span v-if="i < shown" class="out" :class="{ head: line.startsWith('#') || line.startsWith('{') || line.startsWith('}') }">{{ line }}
+      <pre class="term-body"><code><span class="prompt">$</span> {{ shows[index].cmd }}
+<template v-for="(line, i) in shows[index].out" :key="`${index}-${i}`"><span class="out" :class="{ head: line.startsWith('#') || line.startsWith('{') || line.startsWith('}') }">{{ line }}
 </span></template></code></pre>
     </div>
   </section>
@@ -163,38 +111,38 @@ const items = [
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
   gap: clamp(32px, 5vw, 72px);
   align-items: center;
-  padding: clamp(72px, 10vw, 128px) 0 0;
+  padding: clamp(64px, 9vw, 112px) 0 0;
 }
 .eyebrow {
   font-family: var(--vp-font-family-mono);
   font-size: 12.5px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--bc-mark);
-  margin: 0 0 14px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--bc-accent);
+  margin: 0 0 12px;
 }
 .title {
-  font-size: clamp(2rem, 1.3rem + 2.8vw, 3.4rem);
-  line-height: 1.06;
-  letter-spacing: -0.04em;
-  font-weight: 640;
+  font-size: clamp(1.85rem, 1.35rem + 2.2vw, 2.9rem);
+  line-height: 1.1;
+  letter-spacing: -0.032em;
+  font-weight: 630;
   color: var(--bc-ink);
   margin: 0;
 }
 .title em {
   font-style: normal;
-  color: var(--bc-mark);
+  color: var(--bc-accent);
 }
 .lede {
-  margin: 18px 0 0;
-  font-size: 1.1rem;
+  margin: 16px 0 0;
+  font-size: 1.05rem;
   line-height: 1.65;
   color: var(--vp-c-text-2);
 }
 .items {
   list-style: none;
   padding: 0;
-  margin: 28px 0 0;
+  margin: 24px 0 0;
   border-top: 1px solid var(--bc-line);
 }
 .items li {
@@ -204,22 +152,21 @@ const items = [
   display: grid;
   grid-template-columns: 170px 1fr;
   gap: 16px;
-  padding: 12px 4px;
+  padding: 11px 4px;
   color: inherit;
-  transition: background-color 0.2s, padding 0.25s var(--bc-ease);
+  transition: background-color 0.12s;
 }
 .items a:hover {
-  background: var(--bc-surface);
-  padding-left: 10px;
+  background: var(--bc-accent-soft);
 }
 .items strong {
   font-family: var(--vp-font-family-mono);
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--vp-c-text-1);
 }
 .items span {
-  font-size: 14px;
+  font-size: 13.5px;
   line-height: 1.55;
   color: var(--vp-c-text-2);
 }
@@ -227,35 +174,37 @@ const items = [
   min-width: 0;
 }
 .term {
-  border: 1px solid var(--bc-line-strong);
-  border-radius: 14px;
-  background: var(--vp-c-bg-alt);
-  box-shadow: var(--bc-shadow);
+  border: 1px solid var(--bc-line);
+  border-radius: 12px;
+  background: var(--vp-code-block-bg);
   overflow: hidden;
 }
 .term-tabs {
   display: flex;
   gap: 4px;
-  padding: 8px;
+  padding: 7px;
   border-bottom: 1px solid var(--bc-line);
+  background: var(--vp-c-bg-alt);
   overflow-x: auto;
 }
 .term-tabs button {
   padding: 4px 10px;
-  border-radius: 7px;
+  border-radius: 6px;
   font-family: var(--vp-font-family-mono);
   font-size: 12px;
   color: var(--vp-c-text-3);
   white-space: nowrap;
-  transition: all 0.2s;
+  transition:
+    color 0.12s,
+    background-color 0.12s;
 }
 .term-tabs button:hover {
   color: var(--vp-c-text-1);
 }
 .term-tabs button.active {
-  color: var(--vp-c-text-1);
+  color: var(--bc-accent);
   background: var(--vp-c-bg);
-  box-shadow: inset 0 0 0 1px var(--bc-line);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bc-accent) 30%, transparent);
 }
 .term-body {
   margin: 0;
@@ -269,30 +218,14 @@ const items = [
   word-break: break-all;
 }
 .prompt {
-  color: var(--bc-mark);
+  color: var(--bc-accent);
 }
 .out {
   color: var(--vp-c-text-2);
-  animation: out 0.25s var(--bc-ease);
 }
 .out.head {
   color: var(--vp-c-text-1);
   font-weight: 600;
-}
-@keyframes out {
-  from {
-    opacity: 0;
-    transform: translateY(3px);
-  }
-}
-.caret {
-  display: inline-block;
-  width: 7px;
-  height: 1.1em;
-  vertical-align: -0.2em;
-  margin-left: 2px;
-  background: var(--bc-mark);
-  animation: bc-blink 1s steps(1) infinite;
 }
 @media (max-width: 960px) {
   .agents {

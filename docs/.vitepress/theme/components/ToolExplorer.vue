@@ -79,7 +79,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
       {{ results.length }} {{ results.length === 1 ? 'tool' : 'tools' }}
     </p>
 
-    <TransitionGroup name="row" tag="ul" class="explorer-list">
+    <ul class="explorer-list">
       <li v-for="t in results" :key="t.name" :class="{ open: open === t.name }">
         <button
           class="row-head"
@@ -128,7 +128,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
           </div>
         </div>
       </li>
-    </TransitionGroup>
+    </ul>
     <p v-if="!results.length" class="explorer-empty">
       No tool matches “{{ query }}”. Try a verb like <em>click</em>, <em>wait</em>, or <em>extract</em>.
     </p>
@@ -150,12 +150,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   background: var(--vp-c-bg);
   color: var(--vp-c-text-3);
   transition:
-    border-color 0.2s,
-    box-shadow 0.2s;
+    border-color 0.15s,
+    box-shadow 0.15s;
 }
 .explorer-search:focus-within {
-  border-color: var(--bc-mark);
-  box-shadow: 0 0 0 4px var(--bc-mark-soft);
+  border-color: color-mix(in srgb, var(--bc-accent) 55%, transparent);
+  box-shadow: 0 0 0 3px var(--bc-accent-soft);
 }
 .explorer-search input {
   flex: 1;
@@ -192,12 +192,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   margin-left: 2px;
 }
 .explorer-chips button:hover {
-  border-color: var(--bc-line-strong);
+  border-color: color-mix(in srgb, var(--bc-accent) 45%, transparent);
   color: var(--vp-c-text-1);
 }
 .explorer-chips button.active {
-  background: var(--vp-c-text-1);
-  border-color: var(--vp-c-text-1);
+  background: var(--bc-accent);
+  border-color: var(--bc-accent);
   color: var(--vp-c-bg);
 }
 .explorer-chips button.active span {
@@ -265,20 +265,23 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 }
 .tag {
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 550;
   padding: 1px 7px;
   border-radius: 5px;
-  color: var(--vp-c-text-2);
-  background: var(--vp-c-bg-alt);
+  color: var(--vp-c-text-3);
+  background: transparent;
+  border: 1px solid var(--bc-line);
   white-space: nowrap;
 }
 .tag-shot {
-  color: var(--bc-mark);
-  background: var(--bc-mark-soft);
+  color: var(--bc-red);
+  border-color: color-mix(in srgb, var(--bc-red) 28%, transparent);
+  background: color-mix(in srgb, var(--bc-red) 7%, transparent);
 }
 .tag-text {
   color: var(--bc-teal);
-  background: color-mix(in srgb, var(--bc-teal) 12%, transparent);
+  border-color: color-mix(in srgb, var(--bc-teal) 28%, transparent);
+  background: color-mix(in srgb, var(--bc-teal) 7%, transparent);
 }
 .row-chevron {
   color: var(--vp-c-text-3);
@@ -340,9 +343,8 @@ li.open .row-body {
 }
 .row-params th {
   text-align: left;
-  font-size: 11.5px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  font-size: 12px;
+  letter-spacing: 0;
   color: var(--vp-c-text-3);
   font-weight: 600;
   padding: 6px 8px;
@@ -368,30 +370,12 @@ li.open .row-body {
 .row-link {
   font-size: 14px;
   font-weight: 550;
-  color: var(--vp-c-brand-1);
+  color: var(--bc-accent);
 }
 .explorer-empty {
   text-align: center;
   padding: 24px;
   color: var(--vp-c-text-2);
-}
-.row-enter-active,
-.row-leave-active {
-  transition:
-    opacity 0.25s,
-    transform 0.25s var(--bc-ease);
-}
-.row-enter-from,
-.row-leave-to {
-  opacity: 0;
-  transform: translateY(-4px);
-}
-.row-leave-active {
-  position: absolute;
-  width: 100%;
-}
-.row-move {
-  transition: transform 0.3s var(--bc-ease);
 }
 @media (max-width: 640px) {
   .row-head {

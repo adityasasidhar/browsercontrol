@@ -25,20 +25,18 @@ const href = computed(() => (/^https?:/.test(props.link) ? props.link : withBase
   background: var(--vp-c-bg);
   text-decoration: none !important;
   transition:
-    border-color 0.2s,
-    transform 0.25s var(--bc-ease),
-    box-shadow 0.25s;
+    border-color 0.15s,
+    background-color 0.15s;
 }
 .bc-card:hover {
-  border-color: var(--bc-mark);
-  transform: translateY(-2px);
-  box-shadow: var(--bc-shadow);
+  border-color: color-mix(in srgb, var(--bc-accent) 45%, transparent);
+  background: var(--bc-surface);
 }
 .bc-card-icon {
   font-family: var(--vp-font-family-mono);
   font-size: 12px;
   font-weight: 700;
-  color: var(--bc-mark);
+  color: var(--bc-accent);
   margin-bottom: 4px;
 }
 .bc-card-title {
@@ -49,11 +47,10 @@ const href = computed(() => (/^https?:/.test(props.link) ? props.link : withBase
 .bc-card-arrow {
   display: inline-block;
   color: var(--vp-c-text-3);
-  transition: transform 0.25s var(--bc-ease), color 0.2s;
+  transition: color 0.15s;
 }
 .bc-card:hover .bc-card-arrow {
-  transform: translateX(3px);
-  color: var(--bc-mark);
+  color: var(--bc-accent);
 }
 .bc-card-body {
   font-size: 14px;

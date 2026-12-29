@@ -140,7 +140,6 @@ async function copy(index: number) {
   border: 1px solid var(--bc-line);
   border-radius: var(--bc-radius);
   background: var(--vp-c-bg);
-  box-shadow: var(--bc-shadow);
   overflow: hidden;
   max-width: 560px;
 }
@@ -164,9 +163,11 @@ async function copy(index: number) {
   white-space: nowrap;
   transition: color 0.2s;
 }
-.install-tabs button:hover,
-.install-tabs button.active {
+.install-tabs button:hover {
   color: var(--vp-c-text-1);
+}
+.install-tabs button.active {
+  color: var(--bc-accent);
 }
 .install-indicator {
   position: absolute;
@@ -175,10 +176,9 @@ async function copy(index: number) {
   border-radius: 7px;
   background: var(--vp-c-bg);
   border: 1px solid var(--bc-line);
-  box-shadow: 0 1px 2px color-mix(in srgb, var(--vp-c-text-1) 8%, transparent);
   transition:
-    transform 0.35s var(--bc-ease),
-    width 0.35s var(--bc-ease);
+    transform 0.2s var(--bc-ease),
+    width 0.2s var(--bc-ease);
 }
 .install-group {
   position: relative;
@@ -222,7 +222,7 @@ code {
   text-indent: -1.6em;
 }
 .prompt {
-  color: var(--bc-mark);
+  color: var(--bc-accent);
   margin-right: 10px;
   user-select: none;
 }
@@ -254,19 +254,10 @@ code {
 }
 .install-swap-enter-active,
 .install-swap-leave-active {
-  transition:
-    opacity 0.18s,
-    transform 0.18s var(--bc-ease),
-    filter 0.18s;
+  transition: opacity 0.12s;
 }
-.install-swap-enter-from {
-  opacity: 0;
-  transform: translateY(4px);
-  filter: blur(2px);
-}
+.install-swap-enter-from,
 .install-swap-leave-to {
   opacity: 0;
-  transform: translateY(-4px);
-  filter: blur(2px);
 }
 </style>
