@@ -31,7 +31,9 @@ _current: ContextVar[_Turn | None] = ContextVar("bc_turn", default=None)
 
 async def _acquire(lock: asyncio.Lock) -> bool:
     try:
-        await asyncio.wait_for(lock.acquire(), MAX_WAIT_S)
+        # Not wait_for: on Python 3.11 it can drop a cancellation that arrives as the wait ends.
+        async with asyncio.timeout(MAX_WAIT_S):
+            await lock.acquire()
     except TimeoutError:
         logger.warning(f"Another tool call is still running after {MAX_WAIT_S:.0f}s; going ahead")
         return False

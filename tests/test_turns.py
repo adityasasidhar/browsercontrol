@@ -188,6 +188,24 @@ async def test_errors_and_cancellation_free_the_session() -> None:
     assert not session.turn.locked()
 
 
+@pytest.mark.parametrize("ticks", range(1, 7))
+async def test_a_call_cancelled_as_its_turn_comes_does_not_run(ticks: int) -> None:
+    """Python 3.11's asyncio.wait_for drops a cancellation that arrives as the wait ends."""
+    session = Session("one")
+
+    async def call() -> None:
+        async with turns.take_turn(lambda: session):
+            await asyncio.sleep(0.05)
+
+    task = asyncio.create_task(call())
+    for _ in range(ticks):
+        await asyncio.sleep(0)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert not session.turn.locked()
+
+
 async def test_a_stuck_call_does_not_block_the_session_for_good(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
