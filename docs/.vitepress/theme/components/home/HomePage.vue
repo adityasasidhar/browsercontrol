@@ -2,6 +2,7 @@
 import { withBase } from 'vitepress'
 import FeatureGrid from './FeatureGrid.vue'
 import AgentSection from './AgentSection.vue'
+import Benchmarks from '../Benchmarks.vue'
 import InstallBox from '../InstallBox.vue'
 import { data } from '../../tools.data'
 
@@ -52,6 +53,16 @@ const clients = [
           alt="Real recording on nationalrail.co.uk: the agent rejects the cookie banner, opens the journey planner, types Kings Cross and Edinburgh into numbered fields and picks each station from the suggestions, unticks a Booking.com box, and gets times and prices"
         />
       </div>
+    </section>
+
+    <!-- Benchmark -->
+    <section id="benchmark" class="section">
+      <p class="eyebrow">Benchmark</p>
+      <h2 class="section-title">Fewer steps, <em>fewer tokens.</em></h2>
+      <p class="section-lede">
+        The same agent and model on the same web tasks, with only the browser server changed.
+      </p>
+      <Benchmarks />
     </section>
 
     <!-- The loop -->

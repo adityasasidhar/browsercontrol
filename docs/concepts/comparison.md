@@ -45,6 +45,26 @@ Libraries such as [Browser Use](https://browser-use.com) and [Stagehand](https:/
 
 Computer-use agents click at coordinates on a plain screenshot. It works on anything, including canvases and native apps, but the model must locate targets precisely by itself, which is where most mistakes happen. BrowserControl keeps [`click(x=..., y=...)`](/reference/interaction#click) for the cases where nothing has a number.
 
+## Benchmark
+
+The same agent and model on the same web tasks, with only the browser server changed.
+
+<Benchmarks />
+
+<llm-only>
+
+| | BrowserControl | Playwright MCP | Chrome DevTools MCP |
+| --- | --- | --- | --- |
+| Tasks passed | 100/102 | 97/102 | 93/102 |
+| Steps per task | 6.7 | 10.5 | 11.0 |
+| Median time per task | 14.4s | 21.0s | 23.2s |
+| Input tokens per task | 69,103 | 90,623 | 153,107 |
+| Cost per task at list price | $0.0023 | $0.0024 | $0.0036 |
+
+34 MiniWoB++ tasks, three rounds per server, December 2026, OpenCode with DeepSeek V4.1 Flash. BrowserControl was improved using these same tasks and ran later than the other two. The differences in tasks passed are small enough to be chance, and MiniWoB++ pages are much smaller than most real sites.
+
+</llm-only>
+
 ## Where BrowserControl fits
 
 Choose it when you want:

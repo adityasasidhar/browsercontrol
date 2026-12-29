@@ -16,6 +16,7 @@ import Layout from './Layout.vue'
 import HomePage from './components/home/HomePage.vue'
 import InstallBox from './components/InstallBox.vue'
 import ToolExplorer from './components/ToolExplorer.vue'
+import Benchmarks from './components/Benchmarks.vue'
 import Mark from './components/Mark.vue'
 import CardGrid from './components/CardGrid.vue'
 import Card from './components/Card.vue'
@@ -28,6 +29,7 @@ export default {
     app.component('HomePage', HomePage)
     app.component('InstallBox', InstallBox)
     app.component('ToolExplorer', ToolExplorer)
+    app.component('Benchmarks', Benchmarks)
     app.component('Mark', Mark)
     app.component('CardGrid', CardGrid)
     app.component('Card', Card)
