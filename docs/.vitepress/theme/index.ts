@@ -5,7 +5,6 @@ import { nextTick, onMounted, watch } from 'vue'
 import mediumZoom from 'medium-zoom'
 import CopyOrDownloadAsMarkdownButtons from 'vitepress-plugin-llms/vitepress-components/CopyOrDownloadAsMarkdownButtons.vue'
 
-import '@catppuccin/vitepress/theme/mocha/red.css'
 import '@fontsource-variable/geist'
 import '@fontsource-variable/geist-mono'
 import 'virtual:group-icons.css'
@@ -20,7 +19,6 @@ import ToolExplorer from './components/ToolExplorer.vue'
 import Mark from './components/Mark.vue'
 import CardGrid from './components/CardGrid.vue'
 import Card from './components/Card.vue'
-import { reveal } from './reveal'
 
 export default {
   extends: DefaultTheme,
@@ -33,7 +31,6 @@ export default {
     app.component('Mark', Mark)
     app.component('CardGrid', CardGrid)
     app.component('Card', Card)
-    app.directive('reveal', reveal)
   },
   setup() {
     const route = useRoute()

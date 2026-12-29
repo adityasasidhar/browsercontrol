@@ -36,6 +36,7 @@ const reference: DefaultTheme.SidebarItem[] = [
 const sidebar: DefaultTheme.Sidebar = [
   {
     text: 'Get started',
+    collapsed: true,
     items: [
       { text: 'Introduction', link: '/guide/' },
       { text: 'Quickstart', link: '/guide/quickstart' },
@@ -48,7 +49,7 @@ const sidebar: DefaultTheme.Sidebar = [
   },
   {
     text: 'Concepts',
-    collapsed: false,
+    collapsed: true,
     items: [
       { text: 'How it works', link: '/concepts/how-it-works' },
       { text: 'Set of Marks', link: '/concepts/set-of-marks' },
@@ -59,7 +60,7 @@ const sidebar: DefaultTheme.Sidebar = [
   },
   {
     text: 'Recipes',
-    collapsed: false,
+    collapsed: true,
     items: [
       { text: 'Overview', link: '/recipes/' },
       { text: 'Research a question', link: '/recipes/research' },
@@ -75,10 +76,10 @@ const sidebar: DefaultTheme.Sidebar = [
       { text: 'Record & export tests', link: '/recipes/record-tests' },
     ],
   },
-  { text: 'Reference', collapsed: false, items: reference },
+  { text: 'Reference', collapsed: true, items: reference },
   {
     text: 'Help',
-    collapsed: false,
+    collapsed: true,
     items: [
       { text: 'Troubleshooting', link: '/help/troubleshooting' },
       { text: 'FAQ', link: '/help/faq' },
@@ -109,7 +110,7 @@ export default defineConfig({
 
   head: [
     ['link', { rel: 'icon', type: 'image/svg+xml', href: `${BASE}images/favicon.svg` }],
-    ['meta', { name: 'theme-color', content: '#1e1e2e' }],
+    ['meta', { name: 'theme-color', content: '#111111' }],
     ['meta', { property: 'og:type', content: 'website' }],
     ['meta', { property: 'og:site_name', content: 'BrowserControl' }],
     ['meta', { property: 'og:image', content: `${SITE}${BASE}og-card.png` }],
