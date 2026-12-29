@@ -193,7 +193,8 @@ def register_devtools(mcp: FastMCP) -> None:
                     tag: el.tagName.toLowerCase(),
                     id: el.id || null,
                     classes: Array.from(el.classList),
-                    text: el.innerText?.substring(0, 200) || '',
+                    text: (el.innerText ||
+                        (el.matches('text, text *') ? el.textContent : '')).substring(0, 200),
                     href: el.href || null,
                     src: el.src || null,
                     value: el.value || null,

@@ -110,8 +110,10 @@ def main(argv: list[str] | None = None) -> None:
 
     from browsercontrol.server import mcp
 
+    # The banner first asks PyPI about FastMCP updates. Offline that takes over 2 seconds, and
+    # OpenCode carries on without a server that has not answered by then.
     if args.transport == "stdio":
-        mcp.run()
+        mcp.run(show_banner=False)
         return
     if not _is_loopback(args.host):
         logger.warning(non_loopback_warning(args.host))
@@ -124,6 +126,7 @@ def main(argv: list[str] | None = None) -> None:
         logger.warning(ISOLATION_WARNING)
     mcp.run(
         transport=args.transport,
+        show_banner=False,
         host=args.host,
         port=args.port,
         middleware=auth_middleware(),

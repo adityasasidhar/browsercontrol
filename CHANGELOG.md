@@ -51,6 +51,10 @@ All notable changes to this project are documented here. The format follows
   to convert the positions it returns, so clicks at `x`, `y` land when screenshots are downscaled.
 - `act` lists the valid actions when given an unknown one.
 - `get_page_content` no longer includes the page's scripts and styles in its markdown.
+- Text drawn inside SVG graphics, such as chart and diagram labels, is shown in the element list
+  and found by `find`. An SVG shape without text is listed by its `<title>`.
+- The server no longer asks PyPI about FastMCP updates before it starts, which could delay startup
+  by 2 seconds on a slow or missing connection.
 
 ## [0.9.0] - 2026-12-20
 

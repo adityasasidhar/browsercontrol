@@ -46,7 +46,7 @@ el => {
         label = Array.from(el.labels).map(l => l.textContent).join(' ');
     }
     label = clean(label);
-    const text = clean(el.innerText || '');
+    const text = clean(el.innerText || (el.matches('text, text *') ? el.textContent : ''));
     const nameFromText = ['button', 'link', 'checkbox', 'radio', 'tab', 'menuitem', 'option',
                           'heading', 'switch'].includes(role);
     let name = label || (nameFromText ? text : '');

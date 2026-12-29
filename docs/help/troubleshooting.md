@@ -41,6 +41,10 @@ Claude Code, `/mcp`):
 uvx browsercontrol --help
 ```
 
+OpenCode waits only 2 seconds and then carries on without the server. If its agent has no
+BrowserControl tools, run the command above and start a new session; the first start after an
+install or update is the slowest.
+
 On a slow connection, raise the client's limit instead. In Claude Code, start it with
 `MCP_TIMEOUT=60000 claude` (milliseconds).
 

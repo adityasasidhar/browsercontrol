@@ -280,3 +280,46 @@ async def test_find_places_an_item_inside_a_larger_numbered_element(
     assert "at x=" in (await call(tools, "find", query="Alpha")).splitlines()[1]
     line = (await call(tools, "find", query="Delta")).splitlines()[1]
     assert "at x=" in line and f"inside element [{eid(manager, 'board')}]" in line
+
+
+SVG_PAGE = """<body style="margin:0">
+<svg id="pie" width="600" height="300">
+  <style>text { font: 20px Arial }</style>
+  <text id="title-5" x="20" y="40" style="cursor:pointer"
+    onclick="document.title='seven'">Seven</text>
+  <g id="slice" style="cursor:pointer" onclick="document.title='slice'">
+    <rect x="200" y="20" width="120" height="60" fill="#ccc"></rect>
+    <text x="210" y="55" pointer-events="none">Five <tspan>items</tspan></text>
+    <text x="210" y="75" style="display:none">Secret</text>
+  </g>
+  <circle id="reply" cx="450" cy="50" r="30" style="cursor:pointer"
+    onclick="document.title='reply'"><title>Reply</title></circle>
+</svg></body>"""
+
+
+class TestSvgText:
+    """Chart and diagram labels: SVG elements have no innerText."""
+
+    @pytest.fixture(autouse=True)
+    async def svg_page(self, manager: BrowserManager) -> None:
+        await manager.page.set_content(SVG_PAGE)
+        await manager.screenshot_with_som()
+
+    async def test_elements_are_listed_by_the_text_drawn_in_them(self, manager: BrowserManager):
+        texts = {info["text"] for info in manager.get_element_map().values()}
+        assert {"Seven", "Five items", "Reply"} <= texts
+        assert not any("Secret" in text or "font" in text for text in texts)
+
+    async def test_find_and_click_name_the_label(self, manager: BrowserManager, tools: FastMCP):
+        find = await tools.get_tool("find")
+        found = str(await find.fn(query="Seven"))
+        number = next(n for n, i in manager.get_element_map().items() if i["text"] == "Seven")
+        assert "Seven" in found and str(number) in found
+        click = await tools.get_tool("click")
+        text, _ = await click.fn(element_id=number)
+        assert "Seven" in text and await manager.page.title() == "seven"
+
+    async def test_a_click_at_a_position_says_what_it_hit(self, tools: FastMCP):
+        click = await tools.get_tool("click")
+        text, _ = await click.fn(x=30, y=27)
+        assert '"Seven"' in text

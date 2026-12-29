@@ -47,6 +47,15 @@ ElementMap = dict[int, dict[str, Any]]
 # control's own DOM tree so the same markup works inside frames and shadow roots.
 ELEMENT_LABEL_JS = r"""
     const clean = value => (value || '').replace(/\s+/g, ' ').trim();
+    // SVG elements have no innerText: use the text drawn in them, else their own <title>.
+    function visibleText(el) {
+        if (!(el instanceof SVGElement)) return el.innerText || '';
+        if (el.matches('text, text *')) return el.textContent;
+        const drawn = Array.from(el.querySelectorAll('text'))
+            .filter(node => node.getClientRects().length).map(node => node.textContent).join(' ');
+        const title = el.querySelector(':scope > title');
+        return drawn || (title ? title.textContent : '');
+    }
     function controlLabel(el) {
         const refs = clean(el.getAttribute('aria-labelledby'));
         if (refs) {
@@ -75,7 +84,7 @@ FINGERPRINT_EXPR = """JSON.stringify([
     el.tagName, el.id || '', el.getAttribute('role') || '', el.getAttribute('href') || '',
     el.getAttribute('name') || '', controlLabel(el), el.getAttribute('type') || '',
     el.getAttribute('placeholder') || '', el.title || '',
-    clean(el.innerText).substring(0, 80).replace(/[0-9]+/g, '#')
+    clean(visibleText(el)).substring(0, 80).replace(/[0-9]+/g, '#')
 ])"""
 
 # Init script: remember which elements a page gives a click handler, since listeners added
@@ -232,7 +241,7 @@ COLLECT_JS = (
     }
 
     function describe(el, rect, ref) {
-        const text = (el.innerText || '').trim().substring(0, 80);
+        const text = visibleText(el).trim().substring(0, 80);
         const className = typeof el.className === 'string' ? el.className : el.getAttribute('class');
         return {
             ref: ref,

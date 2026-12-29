@@ -3,6 +3,15 @@ globalThis.__bc = Object.freeze({
   collect: ((prefix) => {
 
     const clean = value => (value || '').replace(/\s+/g, ' ').trim();
+    // SVG elements have no innerText: use the text drawn in them, else their own <title>.
+    function visibleText(el) {
+        if (!(el instanceof SVGElement)) return el.innerText || '';
+        if (el.matches('text, text *')) return el.textContent;
+        const drawn = Array.from(el.querySelectorAll('text'))
+            .filter(node => node.getClientRects().length).map(node => node.textContent).join(' ');
+        const title = el.querySelector(':scope > title');
+        return drawn || (title ? title.textContent : '');
+    }
     function controlLabel(el) {
         const refs = clean(el.getAttribute('aria-labelledby'));
         if (refs) {
@@ -117,7 +126,7 @@ globalThis.__bc = Object.freeze({
     el.tagName, el.id || '', el.getAttribute('role') || '', el.getAttribute('href') || '',
     el.getAttribute('name') || '', controlLabel(el), el.getAttribute('type') || '',
     el.getAttribute('placeholder') || '', el.title || '',
-    clean(el.innerText).substring(0, 80).replace(/[0-9]+/g, '#')
+    clean(visibleText(el)).substring(0, 80).replace(/[0-9]+/g, '#')
 ]);
 
     // Tag-and-position path from the document (through shadow hosts), so an
@@ -149,7 +158,7 @@ globalThis.__bc = Object.freeze({
     }
 
     function describe(el, rect, ref) {
-        const text = (el.innerText || '').trim().substring(0, 80);
+        const text = visibleText(el).trim().substring(0, 80);
         const className = typeof el.className === 'string' ? el.className : el.getAttribute('class');
         return {
             ref: ref,
@@ -250,6 +259,15 @@ globalThis.__bc = Object.freeze({
 }),
   locate: (el => {
     const clean = value => (value || '').replace(/\s+/g, ' ').trim();
+    // SVG elements have no innerText: use the text drawn in them, else their own <title>.
+    function visibleText(el) {
+        if (!(el instanceof SVGElement)) return el.innerText || '';
+        if (el.matches('text, text *')) return el.textContent;
+        const drawn = Array.from(el.querySelectorAll('text'))
+            .filter(node => node.getClientRects().length).map(node => node.textContent).join(' ');
+        const title = el.querySelector(':scope > title');
+        return drawn || (title ? title.textContent : '');
+    }
     function controlLabel(el) {
         const refs = clean(el.getAttribute('aria-labelledby'));
         if (refs) {
@@ -272,11 +290,20 @@ const r = el.getBoundingClientRect(); return {rect: [r.x, r.y, r.width, r.height
     el.tagName, el.id || '', el.getAttribute('role') || '', el.getAttribute('href') || '',
     el.getAttribute('name') || '', controlLabel(el), el.getAttribute('type') || '',
     el.getAttribute('placeholder') || '', el.title || '',
-    clean(el.innerText).substring(0, 80).replace(/[0-9]+/g, '#')
+    clean(visibleText(el)).substring(0, 80).replace(/[0-9]+/g, '#')
 ])}; }),
   find: (({query, role, attr, prefix, limit}) => {
 
     const clean = value => (value || '').replace(/\s+/g, ' ').trim();
+    // SVG elements have no innerText: use the text drawn in them, else their own <title>.
+    function visibleText(el) {
+        if (!(el instanceof SVGElement)) return el.innerText || '';
+        if (el.matches('text, text *')) return el.textContent;
+        const drawn = Array.from(el.querySelectorAll('text'))
+            .filter(node => node.getClientRects().length).map(node => node.textContent).join(' ');
+        const title = el.querySelector(':scope > title');
+        return drawn || (title ? title.textContent : '');
+    }
     function controlLabel(el) {
         const refs = clean(el.getAttribute('aria-labelledby'));
         if (refs) {
@@ -345,14 +372,14 @@ const r = el.getBoundingClientRect(); return {rect: [r.x, r.y, r.width, r.height
         if (role && actualRole !== role) continue;
         if (!role && !q) continue;
         const label = controlLabel(el);
-        const text = clean(el.innerText);
+        const text = clean(visibleText(el));
         const value = ['INPUT', 'TEXTAREA'].includes(el.tagName) && el.type !== 'password'
             ? el.value : '';
         const names = [label, el.getAttribute('placeholder'), el.getAttribute('title'), value]
             .map(clean).filter(Boolean);
         // Without a role filter, prefer the deepest holder of visible text.
         const textMatches = hits(text) && (role ||
-            !Array.from(el.children).some(child => hits(clean(child.innerText))));
+            !Array.from(el.children).some(child => hits(clean(visibleText(child)))));
         if (!textMatches && !names.some(hits)) continue;
         if (!rendered(el)) continue;
         const exact = Boolean(q) && (textMatches && text.toLowerCase() === q ||

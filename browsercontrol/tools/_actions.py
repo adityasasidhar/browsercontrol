@@ -77,7 +77,8 @@ HIT_JS = """
         el = inner;
     }
     if (!el) return '';
-    const text = (el.innerText || (el.type === 'password' ? '' : el.value) || '')
+    const text = (el.innerText || (el.type === 'password' ? '' : el.value)
+        || (el.matches('text, text *') ? el.textContent : ''))
         .toString().replace(/\\s+/g, ' ').trim().substring(0, 40);
     return '<' + el.tagName.toLowerCase() + (el.id ? ' id="' + el.id + '"' : '') + '>'
         + (text ? ' ' + JSON.stringify(text) : '');

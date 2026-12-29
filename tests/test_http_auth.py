@@ -155,7 +155,7 @@ class TestWiring:
 
         with patch.object(config, "auth_token", TOKEN), patch.object(mcp, "run") as run:
             main(["--transport", "stdio"])
-        run.assert_called_once_with()
+        run.assert_called_once_with(show_banner=False)
 
 
 class TestNonLoopbackWarning:

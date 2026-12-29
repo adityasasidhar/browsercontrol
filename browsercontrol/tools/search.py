@@ -76,14 +76,14 @@ FIND_JS = (
         if (role && actualRole !== role) continue;
         if (!role && !q) continue;
         const label = controlLabel(el);
-        const text = clean(el.innerText);
+        const text = clean(visibleText(el));
         const value = ['INPUT', 'TEXTAREA'].includes(el.tagName) && el.type !== 'password'
             ? el.value : '';
         const names = [label, el.getAttribute('placeholder'), el.getAttribute('title'), value]
             .map(clean).filter(Boolean);
         // Without a role filter, prefer the deepest holder of visible text.
         const textMatches = hits(text) && (role ||
-            !Array.from(el.children).some(child => hits(clean(child.innerText))));
+            !Array.from(el.children).some(child => hits(clean(visibleText(child)))));
         if (!textMatches && !names.some(hits)) continue;
         if (!rendered(el)) continue;
         const exact = Boolean(q) && (textMatches && text.toLowerCase() === q ||
