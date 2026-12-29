@@ -90,35 +90,6 @@ opencode plugin add github:adityasasidhar/browsercontrol
 
 Restart your client and you're done. Setup for Claude Desktop, Gemini CLI, Zed, OpenCode, and others is in the [client guide](https://adityasasidhar.github.io/browsercontrol/guide/clients).
 
-## Try it
-
-Ask your agent something that needs a browser:
-
-> Open Hacker News and tell me the top three stories.
-
-> Go to my app on localhost:3000, sign up with a test account, and tell me if anything breaks.
-
-> Find the cheapest flight from Berlin to Lisbon next Friday and show me the options.
-
-## How it works
-
-Each time the agent does something, BrowserControl waits for the page to settle, takes a screenshot, numbers everything you can interact with, and sends back both:
-
-```text
-Clicked element 5
-
-Found 23 interactive elements:
-  [1] a - Home
-  [2] input[search] - Search products
-  [3] button - Search
-  [4] a - Sign in
-  ...
-```
-
-The agent reads the picture to understand the page, then picks a number for its next action. Numbers are rebuilt after every step, so they always match what's on screen right now. If something has moved or gone, the tool says so instead of clicking the wrong thing.
-
-This is called [Set of Marks](https://adityasasidhar.github.io/browsercontrol/concepts/set-of-marks). It works on any site, including ones with messy markup, iframes, and shadow DOM.
-
 ## Benchmark
 
 The same agent and model on 34 [MiniWoB++](https://miniwob.farama.org/) web tasks, such as filling in forms, picking dates and dragging items, with only the browser server changed:
@@ -129,19 +100,6 @@ The same agent and model on 34 [MiniWoB++](https://miniwob.farama.org/) web task
 </picture>
 
 <sub>Three rounds per server (102 runs each) in December 2026, with means unless noted and cost at list price: OpenCode with DeepSeek V4.1 Flash, `@playwright/mcp` 0.0.88, `chrome-devtools-mcp` 1.17.0, and OpenCode's own on-demand tool loading turned off. BrowserControl was improved using these same tasks, and it ran later than the other two, so times are approximate. The differences in tasks passed are small enough to be chance. MiniWoB++ pages are much smaller than most real sites. To run it yourself, see [`evals/`](https://github.com/adityasasidhar/browsercontrol/tree/main/evals).</sub>
-
-<details>
-<summary>The same numbers as text</summary>
-
-| | BrowserControl | Playwright MCP | Chrome DevTools MCP |
-|---|---|---|---|
-| **Steps per task** | **6.7** | 10.5 | 11.0 |
-| **Task time (median)** | **14.4s** | 21.0s | 23.2s |
-| **Input tokens per task** | **69,103** | 90,623 | 153,107 |
-| **Cost per task** | **$0.0023** | $0.0024 | $0.0036 |
-| **Tasks passed** | **100/102** | 97/102 | 93/102 |
-
-</details>
 
 ## What your agent can do
 

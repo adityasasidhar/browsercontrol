@@ -83,35 +83,6 @@ opencode plugin add github:adityasasidhar/browsercontrol
 
 Reinicia el cliente y listo. La configuración para Claude Desktop, Gemini CLI, Zed, OpenCode y otros está en la [guía de clientes](https://adityasasidhar.github.io/browsercontrol/guide/clients).
 
-## Pruébalo
-
-Pídele a tu agente algo que necesite un navegador:
-
-> Abre Hacker News y dime las tres noticias principales.
-
-> Entra en mi app en localhost:3000, regístrate con una cuenta de prueba y dime si algo falla.
-
-> Busca el vuelo más barato de Berlín a Lisboa para el próximo viernes y enséñame las opciones.
-
-## Cómo funciona
-
-Cada vez que el agente hace algo, BrowserControl espera a que la página se estabilice, hace una captura, numera todo lo que se puede usar y devuelve ambas cosas:
-
-```text
-Clicked element 5
-
-Found 23 interactive elements:
-  [1] a - Home
-  [2] input[search] - Search products
-  [3] button - Search
-  [4] a - Sign in
-  ...
-```
-
-El agente mira la imagen para entender la página y elige un número para su siguiente acción. Los números se rehacen después de cada paso, así que siempre coinciden con lo que hay en pantalla. Si algo se ha movido o ya no está, la herramienta lo dice en vez de hacer clic en lo que no es.
-
-Esta técnica se llama [Set of Marks](https://adityasasidhar.github.io/browsercontrol/concepts/set-of-marks). Funciona en cualquier sitio, también en los que tienen un HTML desordenado, iframes o shadow DOM.
-
 ## Comparativa
 
 El mismo agente y el mismo modelo en 34 tareas web de [MiniWoB++](https://miniwob.farama.org/), como rellenar formularios, elegir fechas y arrastrar elementos, cambiando solo el servidor de navegador:
@@ -122,19 +93,6 @@ El mismo agente y el mismo modelo en 34 tareas web de [MiniWoB++](https://miniwo
 </picture>
 
 <sub>Tres rondas por servidor (102 ejecuciones cada uno) en diciembre de 2026, con medias salvo que se indique y coste a precio de lista: OpenCode con DeepSeek V4.1 Flash, `@playwright/mcp` 0.0.88, `chrome-devtools-mcp` 1.17.0 y la carga de herramientas bajo demanda de OpenCode desactivada. BrowserControl se mejoró usando estas mismas tareas y se ejecutó más tarde que los otros dos, así que los tiempos son aproximados. Las diferencias en tareas superadas son tan pequeñas que pueden deberse al azar. Las páginas de MiniWoB++ son mucho más pequeñas que la mayoría de los sitios reales. Para ejecutarla tú mismo, consulta [`evals/`](https://github.com/adityasasidhar/browsercontrol/tree/main/evals).</sub>
-
-<details>
-<summary>Los mismos datos en texto</summary>
-
-| | BrowserControl | Playwright MCP | Chrome DevTools MCP |
-|---|---|---|---|
-| **Pasos por tarea** | **6,7** | 10,5 | 11,0 |
-| **Tiempo por tarea (mediana)** | **14,4 s** | 21,0 s | 23,2 s |
-| **Tokens de entrada por tarea** | **69.103** | 90.623 | 153.107 |
-| **Coste por tarea** | **0,0023 $** | 0,0024 $ | 0,0036 $ |
-| **Tareas superadas** | **100/102** | 97/102 | 93/102 |
-
-</details>
 
 ## Qué puede hacer tu agente
 

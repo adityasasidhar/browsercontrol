@@ -3,7 +3,7 @@
     uv run python assets/benchmark/render.py
 
 The numbers come from the reports that evals/run.py writes. Change them here, in both READMEs'
-image descriptions, and in the text tables together.
+image descriptions, and on the docs site together.
 """
 
 from pathlib import Path
