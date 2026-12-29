@@ -60,6 +60,9 @@ class Session:
     call_started: float = 0.0
     previous_call_started: float = 0.0
 
+    # Held by the tool call whose turn it is (turns.py).
+    turn: asyncio.Lock = field(default_factory=asyncio.Lock)
+
     # Response mode chosen with set_response_mode; None means BROWSER_RESPONSE_MODE.
     response_mode: str | None = None
     # Image pixels per page pixel in the last screenshot, so click(x=, y=) can map back.

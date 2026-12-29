@@ -82,7 +82,7 @@ Returns text only.
 | --- | --- | --- | --- |
 | `element_id` | `int` | required | The number label of the element to inspect |
 
-Tag, id, classes, text, size, position, attributes, and key computed styles: what the browser actually rendered. Useful for "why is this invisible?" or "why did my click miss?".
+Tag, id, classes, text, value, size, position, center on the screenshot (as `click(x, y)` takes it), and key computed styles: what the browser actually rendered. Useful for "why is this invisible?" or "why did my click miss?".
 
 ## `get_page_performance` {#get_page_performance}
 

@@ -112,6 +112,19 @@ El agente mira la imagen para entender la página y elige un número para su sig
 
 Esta técnica se llama [Set of Marks](https://adityasasidhar.github.io/browsercontrol/concepts/set-of-marks). Funciona en cualquier sitio, también en los que tienen un HTML desordenado, iframes o shadow DOM.
 
+## Comparativa
+
+El mismo agente y el mismo modelo en 34 tareas web de [MiniWoB++](https://miniwob.farama.org/), como rellenar formularios, elegir fechas y arrastrar elementos, cambiando solo el servidor de navegador:
+
+| | BrowserControl | Playwright MCP | Chrome DevTools MCP |
+|---|---|---|---|
+| **Pasos por tarea** | **7,0** | 9,9 | 10,9 |
+| **Tiempo por tarea (mediana)** | **14,9 s** | 18,9 s | 23,6 s |
+| **Tokens de entrada por tarea** | **77.425** | 83.777 | 150.964 |
+| **Tareas superadas** | **34/34** | 32/34 | 33/34 |
+
+<sub>Una ronda por servidor en diciembre de 2026: OpenCode con DeepSeek V4.1 Flash, `@playwright/mcp` 0.0.88, `chrome-devtools-mcp` 1.17.0 y la carga de herramientas bajo demanda de OpenCode desactivada. BrowserControl se mejoró usando estas mismas tareas y se ejecutó más tarde que los otros dos, así que los tiempos son aproximados. Las diferencias en tareas superadas son tan pequeñas que pueden deberse al azar. Las páginas de MiniWoB++ son mucho más pequeñas que la mayoría de los sitios reales. Para ejecutarla tú mismo, consulta [`evals/`](https://github.com/adityasasidhar/browsercontrol/tree/main/evals).</sub>
+
 ## Qué puede hacer tu agente
 
 | | |

@@ -254,27 +254,19 @@ def register_session_tools(mcp: FastMCP) -> None:
         auth_state: str | None = None,
     ) -> str | tuple[str, Image]:
         """
-        Manage browser sessions: isolated contexts with their own cookies, storage, and tabs.
+        Manage isolated sessions with their own cookies, storage and tabs.
 
-        - "list" (default): the sessions, their tabs, and which one you are using.
-        - "create": open an isolated session called name and switch to it, to log in
-          as a second user, test signed-out flows, or keep agents apart. It is in
-          memory only and is lost when closed. Optional device (see list_devices),
-          url, and auth_state (start already signed in from a saved state).
-        - "switch": switch to session name; "default" is the persistent, logged-in profile.
-        - "close": close isolated session name and discard its cookies and tabs.
-        - "save_auth": save this session's login state (cookies, localStorage,
-          IndexedDB) to a file called name, to load later with "create" and
-          auth_state. The file holds session tokens: treat it like a password.
-        - "list_auth": list the saved login states.
+        - "create": open one and switch to it, e.g. to log in as a second user. Lost when closed.
+        - "switch": "default" is the persistent, logged-in profile.
+        - "save_auth": save this session's login to load later with "create" and auth_state.
+          The file holds session tokens: treat it like a password.
 
         Args:
-            action: "list" (default), "create", "switch", "close", "save_auth", or "list_auth"
-            name: The session name (create, switch, close) or saved-state name (save_auth;
-                letters, digits, '.', '_', '-')
-            device: For "create": a device to emulate (mobile layout requires Chromium)
-            url: For "create": a URL to open in the new session
-            auth_state: For "create": a saved login state to load
+            action: What to do
+            name: Session name, or saved login name
+            device: For "create": device to emulate
+            url: For "create": URL to open
+            auth_state: For "create": saved login to load
         """
         if action == "list":
             return await _list_sessions()
@@ -297,25 +289,16 @@ def register_session_tools(mcp: FastMCP) -> None:
         disconnect: bool = False,
     ) -> str | tuple[str, Image]:
         """
-        Attach to the user's own browser, so the agent works with their logged-in sessions.
+        Attach to the user's own browser and its logged-in sessions.
 
-        browser="chrome": attach to a Chrome started with remote debugging (needs the
-        Chromium engine). The agent works in a new tab; tabs() reaches the others.
-        browser="firefox": attach to the user's Firefox through the BrowserControl
-        extension. The first time, the result shows a pairing code for the user to type
-        into the extension. The agent then works in the tab the user shares; only
-        navigate, scroll, find, click, type_text, press_key, select_option,
-        check_checkbox, get_page_content, screenshot, tabs, wait_for, act and
-        set_response_mode work there, and clicks and typing are simulated, so some
-        sites ignore them.
-        Disconnecting never closes the user's browser.
+        "chrome" needs Chrome started with remote debugging; the agent works in a new tab.
+        "firefox" needs the BrowserControl extension: the first result shows a pairing code for
+        the user, who then shares a tab. Only basic browsing tools work there.
 
         Args:
-            browser: "chrome" (over CDP) or "firefox" (through the extension)
-            cdp_url: Chrome's remote debugging endpoint (default http://localhost:9222);
-                only for browser="chrome"
-            disconnect: Detach from whichever browser is attached (leaving it open) and
-                go back to BrowserControl's own browser
+            browser: Which browser
+            cdp_url: Chrome's debugging endpoint
+            disconnect: Detach, leaving that browser open
         """
         if disconnect:
             return await _disconnect()

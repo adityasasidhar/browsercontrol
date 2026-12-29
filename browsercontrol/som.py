@@ -16,6 +16,7 @@ from browsercontrol.config import config
 from browsercontrol.elements import ElementError, ElementMap, StaleElementError
 from browsercontrol.output import render as default_render
 from browsercontrol.output import wants_image
+from browsercontrol.page_text import new_lines
 from browsercontrol.session import Session
 from browsercontrol.stable_ids import IdRegistry
 
@@ -43,6 +44,10 @@ class TabHandle(Protocol):
         """Visible controls in main-viewport coordinates, plus the main document token."""
         ...
 
+    async def text(self) -> list[str]:
+        """Lines of visible text that no numbered element shows (page_text.py)."""
+        ...
+
     async def capture(self) -> bytes:
         """A viewport PNG in CSS pixels, with the pointer overlay hidden."""
         ...
@@ -60,6 +65,10 @@ class SetOfMarks:
     def __init__(self) -> None:
         self.element_maps: dict[Hashable, ElementMap] = {}
         self.registries: dict[Hashable, IdRegistry] = {}
+        # Visible text per tab: all of it at the last result, and what was new then (with
+        # whether the page was shown for the first time).
+        self.texts: dict[Hashable, list[str]] = {}
+        self.new_text: dict[Hashable, tuple[list[str], bool]] = {}
         # Makes each collection's data-bc-id values unique.
         self.generation = 0
 
@@ -109,6 +118,9 @@ class SetOfMarks:
         revision = registry.revision
         url = tab.url
         mode = "image" if force_image else mode
+        # An explicit screenshot repeats the text: the agent asked to see the page again.
+        fresh = force_image or revision != registry.shown_revision or previous_url is None
+        await self._read_text(tab, fresh, mode)
         # After a renumbering (a new document) the old map says nothing about this one.
         send = wants_image(
             mode,
@@ -136,6 +148,18 @@ class SetOfMarks:
         registry.shown_revision = revision
         logger.debug(f"Captured screenshot with {len(new_map)} elements")
         return data, new_map
+
+    async def _read_text(self, tab: TabHandle, fresh: bool, mode: str) -> None:
+        """Note which of the tab's visible text the agent has not been given yet."""
+        if mode == "none":
+            self.new_text.pop(tab.key, None)
+            return
+        text = await tab.text()
+        previous = None if fresh else self.texts.get(tab.key)
+        self.texts = {k: t for k, t in self.texts.items() if _alive(k)}
+        self.new_text = {k: t for k, t in self.new_text.items() if _alive(k)}
+        self.texts[tab.key] = text
+        self.new_text[tab.key] = (new_lines(previous, text), previous is None)
 
     async def resolve(
         self,
@@ -172,7 +196,11 @@ class SetOfMarks:
     def forget(self, key: Hashable) -> None:
         self.element_maps.pop(key, None)
         self.registries.pop(key, None)
+        self.texts.pop(key, None)
+        self.new_text.pop(key, None)
 
     def clear(self) -> None:
         self.element_maps.clear()
         self.registries.clear()
+        self.texts.clear()
+        self.new_text.clear()

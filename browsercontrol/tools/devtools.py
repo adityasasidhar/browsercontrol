@@ -5,6 +5,7 @@ from fastmcp import FastMCP
 
 from browsercontrol.browser import browser
 from browsercontrol.elements import ElementError
+from browsercontrol.tools._actions import screenshot_center
 
 logger = logging.getLogger(__name__)
 
@@ -89,16 +90,11 @@ def register_devtools(mcp: FastMCP) -> None:
     @mcp.tool()
     async def get_network_requests(num_requests: int | None = None, clear: bool = False) -> str:
         """
-        Get captured network requests (API calls, resources, etc.).
-
-        Each line starts with a #id; pass it to get_request_details for headers and body.
+        List captured network requests; get_request_details takes their #id.
 
         Args:
-            num_requests: Number of recent requests to return. Defaults to 30.
-            clear: If True, clear the captured requests after returning them
-
-        Returns:
-            Network requests
+            num_requests: How many recent ones (30)
+            clear: Forget them afterwards
         """
         try:
             await browser.ensure_started()
@@ -175,13 +171,10 @@ def register_devtools(mcp: FastMCP) -> None:
     @mcp.tool()
     async def inspect_element(element_id: int) -> str:
         """
-        Inspect an element to get its computed styles, dimensions, and properties.
+        Get an element's styles, size, position and properties.
 
         Args:
-            element_id: The number label of the element to inspect
-
-        Returns:
-            Element details
+            element_id: Its number on the screenshot
         """
         try:
             await browser.ensure_started()
@@ -204,6 +197,7 @@ def register_devtools(mcp: FastMCP) -> None:
                     href: el.href || null,
                     src: el.src || null,
                     value: el.value || null,
+                    type: el.type || null,
                     dimensions: {
                         width: Math.round(rect.width),
                         height: Math.round(rect.height),
@@ -241,6 +235,10 @@ def register_devtools(mcp: FastMCP) -> None:
             dims = info.get("dimensions", {})
             lines.append(f"  Size: {dims.get('width', '?')}x{dims.get('height', '?')}px")
             lines.append(f"  Position: ({dims.get('left', '?')}, {dims.get('top', '?')})")
+            if (center := await screenshot_center(browser, locator)) is not None:
+                lines.append(f"  Center on the screenshot: x={center[0]}, y={center[1]}")
+            if info.get("value") and info.get("type") != "password":
+                lines.append(f"  Value: {str(info['value'])[:100]}")
 
             styles = info.get("styles", {})
             lines.append("  Styles:")
@@ -259,10 +257,7 @@ def register_devtools(mcp: FastMCP) -> None:
     @mcp.tool()
     async def get_page_performance() -> str:
         """
-        Get page performance metrics (load time, Core Web Vitals).
-
-        Returns:
-            Performance metrics
+        Get load times and Core Web Vitals.
         """
         try:
             await browser.ensure_started()
@@ -474,11 +469,11 @@ def register_devtools(mcp: FastMCP) -> None:
     @mcp.tool()
     async def get_console_logs(clear: bool = False, errors_only: bool = False) -> str:
         """
-        Get the browser console logs (errors, warnings, info, log) and uncaught page errors.
+        Get console logs and uncaught page errors.
 
         Args:
-            clear: If True, clear the captured console logs after returning them
-            errors_only: Only return uncaught JavaScript errors (with the first stack line)
+            clear: Forget them afterwards
+            errors_only: Only uncaught errors
         """
         if errors_only:
             errors = await _get_page_errors()
@@ -499,16 +494,14 @@ def register_devtools(mcp: FastMCP) -> None:
         """
         Read or change the session's cookies.
 
-        "get" lists every cookie; "set" needs name and value (domain defaults to the
-        current page's); "delete" removes every cookie called name, on all domains;
-        "clear" removes all cookies.
+        "delete" removes every cookie called name, on all domains; "clear" removes all cookies.
 
         Args:
-            action: "get" (default), "set", "delete", or "clear"
-            name: Cookie name, for "set" and "delete"
-            value: Cookie value, for "set"
-            domain: Cookie domain, for "set" (defaults to the current page's domain)
-            path: Cookie path, for "set" (default "/")
+            action: What to do
+            name: For "set" and "delete"
+            value: For "set"
+            domain: For "set"; defaults to the page's
+            path: For "set"
         """
         if action == "get":
             return await _get_cookies()
@@ -530,16 +523,15 @@ def register_devtools(mcp: FastMCP) -> None:
         value: str | None = None,
     ) -> str:
         """
-        Read or change localStorage or sessionStorage for the current page's origin.
+        Read or change localStorage or sessionStorage for the page's origin.
 
-        "get" reads key, or lists every key with a value preview; "set" stores value
-        under key; "clear" removes key, or every key when key is omitted.
+        Without key, "get" lists and "clear" removes every key.
 
         Args:
-            action: "get" (default), "set", or "clear"
-            kind: "local" for localStorage (default) or "session" for sessionStorage
-            key: The key to read, set, or remove
-            value: String value to store, for "set"
+            action: What to do
+            kind: localStorage or sessionStorage
+            key: The key
+            value: For "set"
         """
         if action == "get":
             return await _get_storage(kind, key)

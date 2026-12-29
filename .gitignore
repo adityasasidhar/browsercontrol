@@ -71,3 +71,7 @@ extension/firefox/web-ext-artifacts/
 # Local agent state and planning docs
 .superpowers/
 docs/superpowers/
+
+# Benchmark output and the servers it installs
+evals/results/
+evals/.tools/

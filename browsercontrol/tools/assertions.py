@@ -115,20 +115,16 @@ def register_assertion_tools(mcp: FastMCP) -> None:
         present: bool = True,
     ) -> str:
         """
-        Check the page: text on it, its URL, or a form field's value. Give exactly one
-        of text, url, or value.
+        Check text on the page, its URL, or a field's value; give exactly one.
 
-        Returns "PASS: ..." or "FAIL: ...". A passing check is recorded, so
-        export_test turns it into an expect() assertion.
+        Returns PASS or FAIL. Passing checks become expect() lines in export_test.
 
         Args:
-            text: Text that should be visible on the page (or inside element_id)
-            url: A pattern the current URL should match: a plain substring, a glob
-                with * or ?, or "re:<regex>"
-            value: The exact value the input, textarea, or select element_id holds
-            element_id: For text, only look inside this element; for value, the field
-                (number from the latest screenshot)
-            present: With text, False checks that the text is NOT there
+            text: Text that should be visible
+            url: Substring, glob, or "re:<regex>" the URL should match
+            value: Exact value of the field element_id
+            element_id: The field for value, or where to look for text
+            present: With text: false checks it is absent
         """
         given = [
             name for name, v in (("text", text), ("url", url), ("value", value)) if v is not None

@@ -40,6 +40,7 @@ BrowserControl reads its settings from environment variables once, at startup. C
 | [`BROWSER_IMAGE_QUALITY`](#images) | `80` | JPEG and WebP quality, 1 to 100. |
 | [`BROWSER_IMAGE_MAX_WIDTH`](#images) | `1024` | Downscale screenshots wider than this; `0` keeps the viewport size. |
 | [`BROWSER_TOOLSETS`](#browser_toolsets) | all | Comma-separated tool groups to offer, such as `core` or `core,devtools`. |
+| [`BROWSER_TOOL_LOADING`](#browser_tool_loading) | `all` | `on-demand` lists only the everyday tools and lets the agent search for the rest. |
 | [`LOG_LEVEL`](#log_level) | `INFO` | `DEBUG`, `INFO`, `WARNING`, or `ERROR`. |
 
 ## Setting them
@@ -194,6 +195,17 @@ Which tool groups the server offers. Every tool definition takes up the agent's 
 | `recording` | [Recording](/reference/recording) |
 
 `core` is shorthand for `navigation,interaction,waiting,forms,content,tabs`, enough for most browsing tasks. Combine names, as in `core,extraction`. Unknown names are ignored with a warning. The server's instructions to the agent list only the tools offered.
+
+### `BROWSER_TOOL_LOADING` {#browser_tool_loading}
+
+`all` lists every tool of the offered toolsets. `on-demand` lists 13 everyday tools (such as `navigate`, `click`, `type_text`, `act`, `find`, and `screenshot`) plus two more:
+
+- `search_tools(query)` returns the parameters of the unlisted tools that match.
+- `call_tool(name, arguments)` runs one of them.
+
+The tool definitions take up about two thirds less context, and every tool stays available. A rarely used tool costs an extra step the first time the agent looks it up. To remove tools instead of hiding them, use [`BROWSER_TOOLSETS`](#browser_toolsets); the two work together.
+
+Some clients, such as Claude Code and OpenCode, can already load MCP tools on demand. Leave this at `all` there.
 
 ## Files {#paths}
 

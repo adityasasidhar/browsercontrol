@@ -35,6 +35,10 @@ BrowserControl takes a screenshot, finds the interactive elements in every frame
 
 </div>
 
+## Several calls at once
+
+Agents often send several tool calls together. Calls in the same [session](/reference/sessions) run one after another in the order they arrive, so each sees the page the previous one left. Separate sessions run side by side. A call that has waited 60 seconds for a stuck one goes ahead anyway.
+
 ## What a response looks like
 
 A tool like `click` returns a status line, any notices, the element list, and the annotated image:
@@ -52,11 +56,15 @@ Found 23 interactive elements:
   [5] input[checkbox] - In stock only
   [6] button (disabled) - Checkout
   ...
+
+New text on the page:
+  Added to cart. Subtotal: $129.00
 ```
 
 - **Status line.** What the tool did, or `Error: …` and why.
 - **Notices.** Things that happened during the action that the screenshot can't show, such as a [JS dialog](/reference/waiting#handle_dialog) that was answered or a file that was downloaded.
 - **Element list.** One line per element: number, tag, input type, `(disabled)` when relevant, and up to 40 characters of its text. It lists the first 30 elements; higher numbers still work.
+- **Page text.** Visible text that isn't in the element list, so the agent doesn't have to read small print from the image. Only text that is new since the last result is sent, up to 600 characters (2,000 without a screenshot). Text inside iframes isn't included, nor is text from your own Firefox; `get_page_content` reads a page in full.
 - **Image.** The screenshot with the same numbers drawn on it.
 
 Tools that only read (like `get_console_logs`, `tabs()`, or `extract`) return text without a screenshot. The [tool explorer](/reference/) marks which is which.

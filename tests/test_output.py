@@ -344,7 +344,8 @@ async def test_screenshot_tool_always_takes_an_image(
     tool = await content_tools.get_tool("screenshot")
     assert tool is not None
     await tool.fn()  # type: ignore[attr-defined]
-    mock_browser_manager.screenshot_with_som.assert_awaited_once_with(force_image=True)
+    mock_browser_manager.screenshot_with_som.assert_awaited_once()
+    assert mock_browser_manager.screenshot_with_som.await_args.kwargs["force_image"] is True
 
 
 @pytest.mark.asyncio

@@ -68,7 +68,9 @@ Returns text and a fresh annotated screenshot.
 | `element_id` | `int` | required | The number label shown on the element |
 | `text` | `str` | required | Text to type |
 
-**Replaces** whatever the field holds. To append, read the current value with `get_page_content(format="text", element_id=id)` and type the combined text. Works on inputs, textareas, contenteditable regions, and `textbox`, `searchbox`, and `combobox` widgets. Checkboxes, buttons, dropdowns, and file inputs are refused with the right tool to use instead.
+**Replaces** whatever the field holds. To append, read the current value with `get_page_content(format="text", element_id=id)` and type the combined text. Works on inputs, textareas, contenteditable regions, and `textbox`, `searchbox`, and `combobox` widgets. Checkboxes, buttons, dropdowns, and file inputs are refused with the right tool to use instead. Read-only fields are refused at once.
+
+Date and time inputs store ISO values (`2015-04-21`, `22:19`, `2015-04-21T22:19`). Other common forms, such as `04/21/2015`, `April 21, 2015`, or `10:19 PM`, are converted, and the result shows the value entered. A date that could be read two ways, such as `04/05/2015`, is refused.
 
 ```text
 → type_text(3, "ada@example.com")
@@ -116,11 +118,12 @@ Runs several steps and returns one screenshot. Element IDs are [stable](/concept
 
 | `action` | Fields |
 | --- | --- |
-| `click`, `double_click`, `right_click`, `hover` | `element_id` |
+| `click`, `double_click`, `right_click` | `element_id`, or `x` and `y` |
+| `hover` | `element_id` |
 | `type` | `element_id`, `text` |
 | `select` | `element_id`, `option` |
 | `check` | `element_id`, `checked` (default `true`) |
-| `drag` | `element_id`, `target_id` |
+| `drag` | `element_id` (or `x`, `y`), `target_id` (or `to_x`, `to_y`) |
 | `press` | `key` |
 | `scroll` | `direction`, `amount` |
 | `navigate` | `url` |
@@ -158,17 +161,27 @@ Moves the pointer over the element, for tooltips, hover menus, and `:hover` styl
 Drag one element and drop it onto another (sortable lists, kanban cards, sliders).
 
 ```python
-drag(source_id: int, target_id: int)
+drag(source_id: int | None = None, target_id: int | None = None, x: int | None = None, y: int | None = None, to_x: int | None = None, to_y: int | None = None)
 ```
 
 Returns text and a fresh annotated screenshot.
 
 | Parameter | Type | Default | Description |
 | --- | --- | --- | --- |
-| `source_id` | `int` | required | The number label of the element to drag |
-| `target_id` | `int` | required | The number label of the element to drop onto |
+| `source_id` | `int \| None` | `None` | The number label of the element to drag |
+| `target_id` | `int \| None` | `None` | The number label of the element to drop onto |
+| `x` | `int \| None` | `None` | Start X in screenshot pixels (with y, instead of source_id) |
+| `y` | `int \| None` | `None` | Start Y in screenshot pixels (with x, instead of source_id) |
+| `to_x` | `int \| None` | `None` | Drop X in screenshot pixels (with to_y, instead of target_id) |
+| `to_y` | `int \| None` | `None` | Drop Y in screenshot pixels (with to_x, instead of target_id) |
 
-Drags one element onto another: sortable lists, kanban cards, sliders, and HTML5 drop zones. Both IDs come from the same, latest screenshot.
+Drags one thing onto another: sortable lists, kanban cards, sliders, canvases, and HTML5 drop zones. Give each end as a number or as a position on the latest viewport screenshot; the two can be mixed. [`find`](/reference/navigation#find) gives the position of anything on screen that has no number.
+
+```text
+→ drag(3, 7)
+→ drag(x=80, y=155, to_x=80, to_y=126)
+→ drag(source_id=4, to_x=300, to_y=90)
+```
 
 ## See also
 

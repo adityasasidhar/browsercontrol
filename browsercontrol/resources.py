@@ -16,6 +16,7 @@ from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 
 from browsercontrol.auth import CLIENT_STATE_KEY
 from browsercontrol.browser import browser, current_client
+from browsercontrol.turns import take_turn
 
 logger = logging.getLogger(__name__)
 
@@ -131,7 +132,10 @@ def _client_key(context: MiddlewareContext[Any]) -> str:
 
 
 class SessionBindingMiddleware(Middleware):
-    """Run each tool call and resource read in the calling client's browser session."""
+    """Run each tool call and resource read in the calling client's browser session.
+
+    Tool calls in one session take turns (turns.py).
+    """
 
     async def on_call_tool(
         self, context: MiddlewareContext[Any], call_next: CallNext[Any, Any]
@@ -140,8 +144,10 @@ class SessionBindingMiddleware(Middleware):
         token = current_client.set(client)
         try:
             await browser.ensure_client_session(client)
-            browser.mark_call_started()
-            return await call_next(context)
+            async with take_turn(lambda: browser.session) as first:
+                if first:  # Not again for the tool that call_tool runs.
+                    browser.mark_call_started()
+                return await call_next(context)
         finally:
             current_client.reset(token)
 

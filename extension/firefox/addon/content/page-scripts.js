@@ -47,6 +47,12 @@ globalThis.__bc = Object.freeze({
     const parentOf = (el) =>
         el.parentElement || (el.parentNode instanceof ShadowRoot ? el.parentNode.host : null);
 
+    // Elements the page made clickable from JavaScript only.
+    const CONTROL = 'a[href], button, summary, label, [role="button"], [role="link"]';
+    const clickable = window[Symbol.for('browsercontrol.clickable')];
+    const hasHandler = (el) =>
+        typeof el.onclick === 'function' || Boolean(clickable && clickable.has(el));
+
     function isCandidate(el) {
         if (el.matches(SELECTOR)) return true;
         // Framework click handlers leave no attribute behind. A pointer cursor that
@@ -161,13 +167,26 @@ globalThis.__bc = Object.freeze({
         };
     }
 
-    function consider(el) {
-        if (SKIP.has(el.tagName) || !isCandidate(el)) return;
+    // A handler alone may belong to a wrapper that listens for its children (event
+    // delegation) or to a part of a control that has its own number: neither is a target.
+    const GROUPS = new Set(['UL', 'OL', 'DL', 'TABLE', 'THEAD', 'TBODY', 'FORM', 'NAV', 'MAIN',
+                            'HEADER', 'FOOTER']);
+    function isHandlerTarget(el, rect) {
+        if (GROUPS.has(el.tagName) || wrappers.has(el) || rect.width * rect.height > vw * vh / 4) return false;
+        for (let up = parentOf(el); up; up = parentOf(up)) {
+            if (up.matches(CONTROL)) return false;
+        }
+        return true;
+    }
+
+    function consider(el, candidate) {
+        if (!candidate && !handled.has(el)) return;
         // Leave rich-text editors' own DOM alone: tagging nodes inside them
         // trips their mutation observers, which re-render and drop the tag.
         const parent = parentOf(el);
         if (parent && parent.isContentEditable) return;
         const rect = el.getBoundingClientRect();
+        if (!candidate && !isHandlerTarget(el, rect)) return;
         const transparentOk = isTransparentOk(el);
         if (!isRendered(el, rect, transparentOk)) return;
         if (!isUnobscured(el, rect, transparentOk)) return;
@@ -177,15 +196,30 @@ globalThis.__bc = Object.freeze({
         out.push(describe(el, rect, ref));
     }
 
+    const handled = new Set(); // Elements with a click handler and nothing else to tell.
+    const wrappers = new Set(); // Elements around something clickable.
+    const found = []; // [element, whether it is a candidate without its handler]
+
     function walk(root) {
         for (const el of root.querySelectorAll('*')) {
             if (el.hasAttribute(ATTR)) el.removeAttribute(ATTR);
-            consider(el);
+            if (!SKIP.has(el.tagName)) {
+                const candidate = isCandidate(el);
+                if (!candidate && hasHandler(el)) handled.add(el);
+                if (candidate || handled.has(el)) found.push([el, candidate]);
+            }
             if (el.shadowRoot) walk(el.shadowRoot);
         }
     }
 
     walk(document);
+    if (handled.size) {
+        for (const [el] of found) {
+            if (!el.getClientRects().length) continue;
+            for (let up = parentOf(el); up && !wrappers.has(up); up = parentOf(up)) wrappers.add(up);
+        }
+    }
+    for (const [el, candidate] of found) consider(el, candidate);
     // One token per document, kept while it lives, so a new document is
     // recognized even when none of its elements look new (stable_ids.py).
     const DOC = Symbol.for('browsercontrol.doc');
@@ -340,8 +374,12 @@ const r = el.getBoundingClientRect(); return {rect: [r.x, r.y, r.width, r.height
 }),
   ref: (el => {
     let ref = null;
+    let marked = null;
     for (let n = el; n && !ref; ) {
-        if (n.nodeType === 1 && n.hasAttribute('data-bc-id')) ref = n.getAttribute('data-bc-id');
+        if (n.nodeType === 1 && n.hasAttribute('data-bc-id')) {
+            ref = n.getAttribute('data-bc-id');
+            marked = n;
+        }
         n = n.parentNode instanceof ShadowRoot ? n.parentNode.host : n.parentNode;
     }
     if (!ref) {
@@ -351,7 +389,12 @@ const r = el.getBoundingClientRect(); return {rect: [r.x, r.y, r.width, r.height
     const r = el.getBoundingClientRect();
     const inView = r.bottom > 0 && r.right > 0 && r.top < window.innerHeight
         && r.left < window.innerWidth;
-    return {ref, inView};
+    // The match is a small part of what is numbered, so acting on the number may miss it.
+    const area = b => b.width * b.height;
+    const part = Boolean(marked) && marked !== el
+        && !marked.matches('a, button, label, summary, [role="button"], [role="link"]')
+        && area(marked.getBoundingClientRect()) > 4 * area(r);
+    return {ref, inView, part};
 }),
   readText: ((el) => {
     if (['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)) return String(el.value ?? '');

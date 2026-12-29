@@ -139,16 +139,16 @@ class TestCheckCheckbox:
     """Test check_checkbox tool."""
 
     @pytest.mark.asyncio
-    async def test_check_uses_check_not_click(
+    async def test_check_clicks_an_unchecked_box(
         self, mcp_server, mock_browser_manager, mock_page, sample_element_map
     ):
-        """Checking must use the idempotent check(), not a raw toggle click."""
+        """type -> hit test -> current state -> final state."""
         register_form_tools(mcp_server)
 
         checkbox_map = {**sample_element_map, 5: CHECKBOX_MAP_ENTRY}
 
         element = AsyncMock()
-        element.evaluate = AsyncMock(side_effect=["checkbox", "self", True])
+        element.evaluate = AsyncMock(side_effect=["checkbox", "self", False, True])
         _attach_element(mock_browser_manager, element)
 
         with patch("browsercontrol.tools.forms.browser", mock_browser_manager):
@@ -162,21 +162,20 @@ class TestCheckCheckbox:
                 tool = await mcp_server.get_tool("check_checkbox")
                 result = await tool.fn(element_id=5)
 
-                element.check.assert_awaited_once()
-                element.click.assert_not_awaited()
+                element.click.assert_awaited_once()
                 assert "Checked element 5" in result[0]
 
     @pytest.mark.asyncio
-    async def test_uncheck_uses_uncheck(
+    async def test_uncheck_leaves_an_unchecked_box_alone(
         self, mcp_server, mock_browser_manager, mock_page, sample_element_map
     ):
-        """check=False must uncheck, not toggle."""
+        """check=False sets the state; it must not toggle."""
         register_form_tools(mcp_server)
 
         checkbox_map = {**sample_element_map, 5: CHECKBOX_MAP_ENTRY}
 
         element = AsyncMock()
-        element.evaluate = AsyncMock(side_effect=["checkbox", "self", False])
+        element.evaluate = AsyncMock(side_effect=["checkbox", "self", False, False])
         _attach_element(mock_browser_manager, element)
 
         with patch("browsercontrol.tools.forms.browser", mock_browser_manager):
@@ -190,8 +189,7 @@ class TestCheckCheckbox:
                 tool = await mcp_server.get_tool("check_checkbox")
                 result = await tool.fn(element_id=5, check=False)
 
-                element.uncheck.assert_awaited_once()
-                element.check.assert_not_awaited()
+                element.click.assert_not_awaited()
                 assert "Unchecked element 5" in result[0]
 
     async def _run_check(self, mcp_server, manager, mock_page, element, check=True):
@@ -216,8 +214,9 @@ class TestCheckCheckbox:
 
         result = await self._run_check(mcp_server, mock_browser_manager, mock_page, element)
 
-        element.dispatch_event.assert_awaited_once_with("click")
-        element.check.assert_not_awaited()
+        element.dispatch_event.assert_awaited_once()
+        assert element.dispatch_event.await_args.args == ("click",)
+        element.click.assert_not_awaited()
         assert "Checked element 1" in result[0]
 
     @pytest.mark.asyncio
@@ -244,14 +243,14 @@ class TestCheckCheckbox:
         with pytest.raises(RuntimeError, match="covered by another element"):
             await self._run_check(mcp_server, mock_browser_manager, mock_page, element)
 
-        element.check.assert_not_awaited()
+        element.click.assert_not_awaited()
         element.dispatch_event.assert_not_awaited()
 
     @pytest.mark.asyncio
     async def test_unchanged_state_is_an_error(self, mcp_server, mock_browser_manager, mock_page):
         register_form_tools(mcp_server)
         element = AsyncMock()
-        element.evaluate = AsyncMock(side_effect=["checkbox", "self", False])
+        element.evaluate = AsyncMock(side_effect=["checkbox", "self", False, False])
         _attach_element(mock_browser_manager, element)
 
         with pytest.raises(RuntimeError, match="did not change"):
@@ -267,7 +266,7 @@ class TestCheckCheckbox:
         result = await self._run_check(mcp_server, mock_browser_manager, mock_page, element)
 
         assert "element 1 is disabled" in result[0]
-        element.check.assert_not_awaited()
+        element.click.assert_not_awaited()
 
     @pytest.mark.asyncio
     async def test_non_checkbox_raises(
@@ -294,7 +293,7 @@ class TestCheckCheckbox:
                 with pytest.raises(RuntimeError, match="not a checkbox or radio"):
                     await tool.fn(element_id=2)
 
-                element.check.assert_not_awaited()
+                element.click.assert_not_awaited()
 
     @pytest.mark.asyncio
     async def test_uncheck_radio_raises(
@@ -321,7 +320,7 @@ class TestCheckCheckbox:
                 with pytest.raises(RuntimeError, match="cannot be unchecked"):
                     await tool.fn(element_id=5, check=False)
 
-                element.uncheck.assert_not_awaited()
+                element.click.assert_not_awaited()
 
 
 class TestUploadFile:

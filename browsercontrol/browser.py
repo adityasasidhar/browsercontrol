@@ -18,10 +18,11 @@ from playwright.async_api import (
 )
 
 from browsercontrol.config import config, redact_url
-from browsercontrol.elements import ElementMap, collect_elements, locate
+from browsercontrol.elements import ElementMap, collect_elements, locate, watch_clicks
 from browsercontrol.firefox.mode import FirefoxMode, FirefoxModeError
 from browsercontrol.installer import install_browser
 from browsercontrol.output import render
+from browsercontrol.page_text import visible_text
 from browsercontrol.pointer import HIDE_POINTER_STYLE
 from browsercontrol.session import Session, attach_page_listeners, network_quiet
 from browsercontrol.som import SetOfMarks, TabHandle
@@ -78,6 +79,9 @@ class PlaywrightTab:
 
     async def collect(self, generation: int) -> tuple[list[dict[str, Any]], str | None]:
         return await collect_elements(self._page, generation)
+
+    async def text(self) -> list[str]:
+        return await visible_text(self._page)
 
     async def capture(self) -> bytes:
         # CSS pixels, like the element boxes and click(x=, y=), whatever the device scale factor.
@@ -239,6 +243,7 @@ class BrowserManager(FirefoxMode):
             context = await owner.new_context(**kwargs)
             session = Session(name, isolated=True)
             self._wire_context(session, context)
+            await watch_clicks(context)
             session.page = await context.new_page()
             self._sessions[name] = session
         finally:
@@ -372,6 +377,8 @@ class BrowserManager(FirefoxMode):
 
             default = self._sessions[DEFAULT_SESSION]
             self._wire_context(default, context)
+            if not self._cdp_url:  # Leave the tabs of someone's own Chrome alone.
+                await watch_clicks(context)
 
             # Set up event listeners for the existing page(s)
             for page in context.pages:
@@ -382,7 +389,7 @@ class BrowserManager(FirefoxMode):
             if context.pages and not self._cdp_url:
                 default.page = context.pages[0]
             else:
-                default.page = await context.new_page()
+                default.page = await self._open_page(context)
 
             self._started = True
             logger.info("Browser started successfully")
@@ -391,6 +398,13 @@ class BrowserManager(FirefoxMode):
             logger.error(f"Failed to start browser: {e}")
             await self.stop()
             raise
+
+    async def _open_page(self, context: BrowserContext) -> Page:
+        """Open a tab. In an attached Chrome, only the agent's own tabs watch for click handlers."""
+        page = await context.new_page()
+        if self._cdp_url and not self.session.isolated:
+            await watch_clicks(page)
+        return page
 
     async def _attach_over_cdp(self, cdp_url: str) -> BrowserContext:
         """Connect to a running Chrome and use its default (logged-in) context."""
@@ -531,7 +545,7 @@ class BrowserManager(FirefoxMode):
         if not self.is_started:
             await self.start()
 
-        self._page = await self._context.new_page()  # type: ignore[union-attr]
+        self._page = await self._open_page(self._context)  # type: ignore[arg-type]
         if url:
             await self._page.goto(url)
 
@@ -561,7 +575,7 @@ class BrowserManager(FirefoxMode):
                 if pages:
                     self._page = pages[-1]
                 else:
-                    self._page = await self._context.new_page()  # type: ignore[union-attr]
+                    self._page = await self._open_page(self._context)  # type: ignore[arg-type]
         else:
             raise ValueError(f"Tab index {index} out of range (0-{len(pages) - 1})")
 
@@ -698,6 +712,10 @@ class BrowserManager(FirefoxMode):
         """Return the element map last shown to the agent with a screenshot or summary."""
         return self._som.shown_map(self.tab) if self._has_tab else {}
 
+    def page_text(self) -> tuple[list[str], bool]:
+        """Text the last result has yet to report, and whether it is the page's first."""
+        return self._som.new_text.get(self.tab.key, ([], True)) if self._has_tab else ([], True)
+
     async def resolve_element(self, element_id: int) -> Locator:
         """Resolve an element ID from the active tab's map to a verified, live locator.
 
@@ -742,18 +760,21 @@ class BrowserManager(FirefoxMode):
             self.session.image_scale = scale
         return data
 
-    async def screenshot_with_som(self, force_image: bool = False) -> tuple[bytes, ElementMap]:
+    async def screenshot_with_som(
+        self, force_image: bool = False, only_if_changed: bool = False
+    ) -> tuple[bytes, ElementMap]:
         """
         Collect interactive elements and, when the response mode wants one, take a
         screenshot with Set of Marks (numbered bounding boxes) drawn over it.
 
         Returns the encoded image (empty bytes when no image is due) and the
-        active tab's new element map. ``force_image`` always takes the image.
+        active tab's new element map. ``force_image`` always takes the image;
+        ``only_if_changed`` skips it while the elements look as they last did.
         """
+        mode = self.response_mode
+        mode = "changed" if only_if_changed and mode == "image" else mode
         # The session is resolved now: a session switch during the capture must not get its scale.
-        return await self._som.capture(
-            self.tab, self.session, self.response_mode, force_image, render=render
-        )
+        return await self._som.capture(self.tab, self.session, mode, force_image, render=render)
 
 
 # Global browser manager instance

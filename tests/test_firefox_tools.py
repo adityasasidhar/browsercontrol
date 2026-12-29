@@ -392,6 +392,16 @@ async def test_type_text_in_firefox(tool: Any, fx: Any, firefox_browser_manager:
     assert text.startswith("Typed 'hello' into element 3")
 
 
+async def test_type_text_converts_dates_in_firefox(
+    tool: Any, fx: Any, firefox_browser_manager: MagicMock
+) -> None:
+    firefox_browser_manager.get_element_map.return_value = {3: {"tag": "input", "type": "date"}}
+    type_text = await tool("type_text")
+    text, _ = await type_text(element_id=3, text="April 21, 2015")
+    fx.fill.assert_awaited_once_with(firefox_browser_manager.resolve_ref.return_value, "2015-04-21")
+    assert text.startswith("Typed '2015-04-21'")
+
+
 @pytest.mark.asyncio
 async def test_type_text_non_field_refused_in_firefox(tool: Any, fx: Any) -> None:
     fx.fill.return_value = FillResult("none")

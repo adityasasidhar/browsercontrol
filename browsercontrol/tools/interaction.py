@@ -1,6 +1,5 @@
-import json
 import logging
-from typing import Any, Literal
+from typing import Literal
 
 from fastmcp import FastMCP
 from fastmcp.utilities.types import Image
@@ -10,6 +9,16 @@ from browsercontrol.elements import ACTION_TIMEOUT_MS, ElementError
 from browsercontrol.firefox.attachment import ActResult, ElementDisabledError, FirefoxAttachment
 from browsercontrol.firefox.messages import KEY_NOT_EMULATED, NO_REACTION
 from browsercontrol.pointer import track_pointer
+from browsercontrol.tools._actions import (
+    click_point,
+    drag_ends,
+    enter_text,
+    explain,
+    image_scale,
+    not_a_text_field,
+    one_end,
+)
+from browsercontrol.tools._dates import picker_value
 from browsercontrol.tools._firefox_mode import FIREFOX_NOTICES, firefox_call
 from browsercontrol.tools._summary import (
     disabled_result,
@@ -19,64 +28,10 @@ from browsercontrol.tools._summary import (
 
 logger = logging.getLogger(__name__)
 
-NON_TEXT_INPUT_TYPES = (
-    "checkbox",
-    "radio",
-    "button",
-    "submit",
-    "reset",
-    "file",
-    "image",
-    "range",
-    "color",
-    "hidden",
-)
-
-# How type_text should enter text: "fill" for native fields and contenteditable,
-# "custom" for widgets that only declare a text role, "none" for everything else.
-EDIT_KIND_JS = (
-    """
-el => {
-    const NON_TEXT = """
-    + json.dumps(NON_TEXT_INPUT_TYPES)
-    + """;
-    const tag = el.tagName;
-    if (tag === 'TEXTAREA' || el.isContentEditable) return 'fill';
-    if (tag === 'INPUT') {
-        return NON_TEXT.includes((el.type || 'text').toLowerCase()) ? 'none' : 'fill';
-    }
-    const role = (el.getAttribute('role') || '').toLowerCase();
-    return ['textbox', 'searchbox', 'combobox'].includes(role) ? 'custom' : 'none';
-}
-"""
-)
-
-# True when keyboard focus (in the element's own document, through shadow roots)
-# sits in something that accepts typed text.
-FOCUS_IS_EDITABLE_JS = """
-el => {
-    let a = el.ownerDocument.activeElement;
-    while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement;
-    return !!a && (a.isContentEditable || a.tagName === 'TEXTAREA' || a.tagName === 'INPUT');
-}
-"""
-
-
-def _not_a_text_field(element_id: int, elem: dict[str, Any]) -> ValueError:
-    return ValueError(
-        f"Element {element_id} ({elem.get('tag', 'element')}"
-        f"[{elem.get('type', '')}]) is not a text field. Use click, "
-        "check_checkbox, select_option, or upload_file for it instead."
-    )
-
 
 def _reaction_note(result: ActResult) -> str:
     """In Firefox, say so when a simulated action left the page unchanged."""
     return f"\n\n{NO_REACTION}" if result.mutations == 0 and not result.url_changed else ""
-
-
-def _image_scale(scale: Any) -> float:
-    return float(scale) if isinstance(scale, (int, float)) and scale > 0 else 1.0
 
 
 def register_interaction_tools(mcp: FastMCP) -> None:
@@ -115,7 +70,7 @@ def register_interaction_tools(mcp: FastMCP) -> None:
     ) -> tuple[str, Image]:
         try:
             logger.info(f"Clicking at ({x}, {y}) in Firefox")
-            scale = _image_scale(browser.image_scale)
+            scale = image_scale(browser)
             result = await firefox.click_at(x / scale, y / scale, button, count)
             await browser.settle()
             image, summary = await get_screenshot_with_summary(browser)
@@ -133,13 +88,15 @@ def register_interaction_tools(mcp: FastMCP) -> None:
             try:
                 ref = await browser.resolve_ref(element_id)
                 logger.info(f"Typing into element {element_id}")
+                elem = browser.get_element_map().get(element_id, {})
+                text = picker_value(str(elem.get("type", "")), text)
                 kind = (await firefox.fill(ref, text)).kind
             except ElementError as e:
                 return await element_error_result(browser, e)
             except ElementDisabledError:
                 return await disabled_result(browser, element_id, "typed into")
             if kind == "none":
-                raise _not_a_text_field(element_id, browser.get_element_map().get(element_id, {}))
+                raise not_a_text_field(element_id, elem)
             await browser.settle()
             image, summary = await get_screenshot_with_summary(browser)
             return f"Typed '{text}' into element {element_id}\n\n{summary}", image
@@ -193,33 +150,18 @@ def register_interaction_tools(mcp: FastMCP) -> None:
             logger.error(f"Click failed: {e}")
             try:
                 image, summary = await get_screenshot_with_summary(browser)
-                return f"Error clicking element {element_id}: {e}\n\n{summary}", image
+                return f"Error clicking element {element_id}: {explain(e)}\n\n{summary}", image
             except Exception:
-                raise RuntimeError(f"Click failed: {e}")
+                raise RuntimeError(f"Click failed: {explain(e)}") from None
 
     async def _click_at(x: int, y: int, button: str, click_count: int) -> tuple[str, Image]:
         try:
             await browser.ensure_started()
             logger.info(f"Clicking at ({x}, {y})")
-            page = browser.page
-            scale = _image_scale(browser.image_scale)
-            page_x, page_y = x / scale, y / scale
-            async with track_pointer(page):
-                if button == "left" and click_count == 1:
-                    await page.mouse.click(page_x, page_y)
-                else:
-                    await page.mouse.click(
-                        page_x,
-                        page_y,
-                        button=button,  # type: ignore[arg-type]
-                        click_count=click_count,
-                    )
-            browser.log_action(
-                "click_at", x=page_x, y=page_y, button=button, click_count=click_count
-            )
+            hit = await click_point(browser, x, y, button, click_count)
             await browser.settle()
             image, summary = await get_screenshot_with_summary(browser)
-            return f"Clicked at ({x}, {y})\n\n{summary}", image
+            return f"Clicked at ({x}, {y}){hit}\n\n{summary}", image
         except Exception as e:
             logger.error(f"Click at coordinates failed: {e}")
             raise RuntimeError(f"Click at ({x}, {y}) failed: {e}")
@@ -227,14 +169,12 @@ def register_interaction_tools(mcp: FastMCP) -> None:
     @mcp.tool()
     async def type_text(element_id: int, text: str) -> str | tuple[str, Image]:
         """
-        Type text into a text field by its ID number, replacing what it holds.
+        Type into a text field, replacing what it holds.
 
-        Works on text inputs, textareas, contenteditable regions, and widgets with
-        role=textbox/searchbox/combobox. Checkboxes, buttons, dropdowns and file
-        inputs are refused; use check_checkbox, click, select_option or upload_file.
+        Date and time fields take 2015-04-21 and 22:19, or common forms such as "April 21, 2015".
 
         Args:
-            element_id: The number label shown on the element
+            element_id: Its number on the screenshot
             text: Text to type
         """
         if (firefox := browser.firefox) is not None:
@@ -251,41 +191,22 @@ def register_interaction_tools(mcp: FastMCP) -> None:
 
             logger.info(f"Typing into element {element_id}")
             target = await browser.codegen_target(locator)
-            kind = await locator.evaluate(EDIT_KIND_JS)
-            if kind == "fill":
-                await locator.fill(text, timeout=ACTION_TIMEOUT_MS)
-            elif kind == "custom":
-                # A widget that only declares a text role: focus it by clicking,
-                # then replace whatever it holds, as fill() would.
-                async with track_pointer(browser.page):
-                    await locator.click(timeout=ACTION_TIMEOUT_MS)
-                if not await locator.evaluate(FOCUS_IS_EDITABLE_JS):
-                    raise ValueError(
-                        f"Clicking element {element_id} did not focus a text field, "
-                        "so nothing was typed."
-                    )
-                await browser.page.keyboard.press("ControlOrMeta+a")
-                await browser.page.keyboard.type(text)
-            else:
-                raise _not_a_text_field(element_id, browser.get_element_map().get(element_id, {}))
-
+            text = await enter_text(browser, locator, element_id, text)
             browser.log_action("fill", target, text=text)
             image, summary = await get_screenshot_with_summary(browser)
             return f"Typed '{text}' into element {element_id}\n\n{summary}", image
 
         except Exception as e:
             logger.error(f"Type text failed: {e}")
-            raise RuntimeError(f"Type text failed: {e}")
+            raise RuntimeError(f"Type text failed: {explain(e)}") from None
 
     @mcp.tool()
     async def press_key(key: str) -> str | tuple[str, Image]:
         """
-        Press a keyboard key or key combination on the focused element.
+        Press a key or key combination on the focused element.
 
         Args:
-            key: Key to press (e.g., "Enter", "Tab", "Escape", "ArrowDown", "Backspace"),
-                 or a combination joined with "+" (e.g., "Control+A", "Shift+Tab",
-                 "ControlOrMeta+C" for copy on any OS, "Control+Shift+T")
+            key: e.g. "Enter", "ArrowDown", "Shift+Tab", or "ControlOrMeta+C" for copy on any OS
         """
         if (firefox := browser.firefox) is not None:
             return await firefox_call(browser, _ff_press_key(firefox, key))
@@ -304,10 +225,10 @@ def register_interaction_tools(mcp: FastMCP) -> None:
     @mcp.tool()
     async def hover(element_id: int) -> tuple[str, Image]:
         """
-        Hover over an element by its ID number.
+        Hover over an element.
 
         Args:
-            element_id: The number label shown on the element
+            element_id: Its number on the screenshot
         """
         try:
             await browser.ensure_started()
@@ -328,7 +249,7 @@ def register_interaction_tools(mcp: FastMCP) -> None:
 
         except Exception as e:
             logger.error(f"Hover failed: {e}")
-            raise RuntimeError(f"Hover failed: {e}")
+            raise RuntimeError(f"Hover failed: {explain(e)}") from None
 
     async def _click_variant(
         element_id: int, verb: str, button: str, click_count: int
@@ -355,37 +276,46 @@ def register_interaction_tools(mcp: FastMCP) -> None:
         return f"{verb.capitalize()} element {element_id}\n\n{summary}", image
 
     @mcp.tool()
-    async def drag(source_id: int, target_id: int) -> tuple[str, Image]:
+    async def drag(
+        source_id: int | None = None,
+        target_id: int | None = None,
+        x: int | None = None,
+        y: int | None = None,
+        to_x: int | None = None,
+        to_y: int | None = None,
+    ) -> tuple[str, Image]:
         """
-        Drag one element and drop it onto another (sortable lists, kanban cards, sliders).
+        Drag something and drop it elsewhere: lists, sliders, canvas.
 
-        Both IDs come from the same, latest screenshot.
+        Give each end as an element number or, if it has none, a position on the latest screenshot.
 
         Args:
-            source_id: The number label of the element to drag
-            target_id: The number label of the element to drop onto
+            source_id: Element to drag
+            target_id: Element to drop onto
+            x: Start, instead of source_id
+            y: Start, with x
+            to_x: Drop, instead of target_id
+            to_y: Drop, with to_x
         """
+        start = one_end("source_id", source_id, "x", x, "y", y)
+        drop = one_end("target_id", target_id, "to_x", to_x, "to_y", to_y)
         try:
             await browser.ensure_started()
+            logger.info(f"Dragging {start} onto {drop}")
             try:
-                source = await browser.resolve_element(source_id)
-                dest = await browser.resolve_element(target_id)
+                await drag_ends(browser, start, drop)
             except ElementError as e:
                 return await element_error_result(browser, e)
-
-            logger.info(f"Dragging element {source_id} onto element {target_id}")
-            source_desc = await browser.codegen_target(source)
-            dest_desc = await browser.codegen_target(dest)
-            async with track_pointer(browser.page):
-                await source.drag_to(dest, timeout=ACTION_TIMEOUT_MS)
-            browser.log_action("drag", source_desc, dest=dest_desc)
             await browser.settle()
 
             image, summary = await get_screenshot_with_summary(browser)
-            return f"Dragged element {source_id} onto element {target_id}\n\n{summary}", image
+            names = [
+                f"element {end}" if isinstance(end, int) else str(end) for end in (start, drop)
+            ]
+            return f"Dragged {names[0]} onto {names[1]}\n\n{summary}", image
         except Exception as e:
             logger.error(f"Drag failed: {e}")
-            raise RuntimeError(f"Drag failed: {e}")
+            raise RuntimeError(f"Drag failed: {explain(e)}") from None
 
     @mcp.tool()
     async def click(
@@ -396,19 +326,17 @@ def register_interaction_tools(mcp: FastMCP) -> None:
         y: int | None = None,
     ) -> str | tuple[str, Image]:
         """
-        Click an element by the number shown in the screenshot, or click at x,y.
+        Click an element by its number on the screenshot.
 
-        Use button="right" for a context menu and count=2 to double-click. Pass x and y
-        instead of element_id only when nothing usable is numbered (canvas, maps):
-        they are measured on the latest viewport screenshot (not a full-page one),
-        and mapped back to the page if screenshots are downscaled.
+        For something without a number (canvas, maps), pass x and y instead: pixels on the latest
+        viewport screenshot, not a full-page one. The result names what was hit.
 
         Args:
-            element_id: The number label shown on the element in the screenshot
-            button: "left" (default), "right", or "middle"
-            count: 1 for a click, 2 for a double-click, 3 for a triple-click
-            x: X coordinate in screenshot pixels (with y, instead of element_id)
-            y: Y coordinate in screenshot pixels (with x, instead of element_id)
+            element_id: Its number on the screenshot
+            button: Right opens a context menu
+            count: 2 for a double-click
+            x: Instead of element_id
+            y: With x
         """
         if element_id is None:
             if x is None or y is None:
@@ -432,6 +360,6 @@ def register_interaction_tools(mcp: FastMCP) -> None:
             return await _click_variant(element_id, verb, button, count)
         except Exception as e:
             logger.error(f"Click failed: {e}")
-            raise RuntimeError(f"Click failed: {e}")
+            raise RuntimeError(f"Click failed: {explain(e)}") from None
 
     logger.debug("Registered interaction tools")

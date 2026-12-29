@@ -69,6 +69,8 @@ Found 2 match(es) for 'Delete account'; scrolled to match 1.
   2. h2 'Delete account' -> off-screen; find('Delete account', nth=2) scrolls to it
 ```
 
+A match on screen that has no number is listed with its position, to pass to `click` or `drag` as `x` and `y`.
+
 Use `find("Billing email", role="textbox")` to find a field by its label or `find("", role="button")` to browse buttons.
 
 ## `scroll` {#scroll}
@@ -76,14 +78,14 @@ Use `find("Billing email", role="textbox")` to find a field by its label or `fin
 Scroll the page, or bring one element into view.
 
 ```python
-scroll(direction: Literal['up', 'down', 'left', 'right'] = 'down', amount: str = 'medium', element_id: int | None = None)
+scroll(direction: Literal['up', 'down', 'left', 'right', 'top', 'bottom'] = 'down', amount: str = 'medium', element_id: int | None = None)
 ```
 
 Returns text and a fresh annotated screenshot.
 
 | Parameter | Type | Default | Description |
 | --- | --- | --- | --- |
-| `direction` | `Literal["up", "down", "left", "right"]` | `"down"` | "up", "down", "left", or "right" |
+| `direction` | `Literal["up", "down", "left", "right", "top", "bottom"]` | `"down"` | "up", "down", "left", or "right"; "top" and "bottom" go straight there, whatever the amount |
 | `amount` | `str` | `"medium"` | "small" (100px), "medium" (400px), "large" (800px), "page" (full viewport), "top", "bottom", or pixels like "500" |
 | `element_id` | `int \| None` | `None` | Scroll this element (number label) into the middle of the viewport instead; direction and amount are ignored |
 
@@ -101,6 +103,8 @@ Returns text and a fresh annotated screenshot.
 → scroll("up", "small")
 → scroll("down", "bottom")
 ```
+
+When the page itself cannot scroll that way, the largest scrollable panel on screen moves instead, and a named amount is kept below the panel's own size so nothing is skipped. The result says which panel moved, or that nothing on screen could scroll.
 
 With `element_id`, it scrolls that element into the middle of the viewport instead, which also works inside nested scroll containers; `direction` and `amount` are ignored. To reach something that has no number yet, use [`find`](#find).
 

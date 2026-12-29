@@ -112,16 +112,12 @@ def register_tab_tools(mcp: FastMCP) -> None:
         url: str | None = None,
     ) -> str | tuple[str, Image]:
         """
-        List, open, switch, or close tabs.
-
-        "list" returns the tabs as text (the active one starred). "new" opens a tab
-        (at url, if given) and switches to it; "switch" and "close" take the 0-based
-        index from the list. Every action but "list" returns the screenshot.
+        List, open, switch or close tabs.
 
         Args:
-            action: "list" (default), "new", "switch", or "close"
-            index: The 0-based tab index, for "switch" and "close"
-            url: URL to open, for "new"
+            action: What to do
+            index: 0-based, for "switch" and "close"
+            url: For "new"
         """
         if action in ("switch", "close") and index is None:
             raise ValueError(f"tabs(action={action!r}) needs index")

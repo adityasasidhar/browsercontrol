@@ -153,12 +153,12 @@ start the browser). `__main__.py` picks the transport (`--transport`/
 `BROWSER_TRANSPORT`), wraps the HTTP/SSE app in bearer-token auth when
 `BROWSER_AUTH_TOKEN` is set (`auth.py`), and warns when HTTP binds a non-loopback
 host, saying whether the token is set. The server-level `instructions` string is the prompt the
-agent sees describing available tools. It is hand-maintained; update it whenever
-you add, rename, or remove a tool or change its parameters.
-`tests/test_server.py` fails if the `- name(params)` lines drift from the
-registered tools. Tools register by toolset (`TOOLSET_REGISTRARS`, chosen with
-`BROWSER_TOOLSETS`), and each instructions section belongs to one toolset
-(`SECTION_TOOLSETS`): list a new tool in the section of the toolset whose module
+agent sees: a few usage notes and the tool names by group. Clients send it and every tool
+definition with each model step, so keep both short (`tests/test_server.py` has a budget)
+and don't repeat parameters there. It is hand-maintained; update it whenever you add,
+rename, or remove a tool, or `tests/test_server.py` fails. Tools register by toolset (`TOOLSET_REGISTRARS`, chosen with
+`BROWSER_TOOLSETS`), and each line of the overview belongs to one toolset
+(`SECTION_TOOLSETS`): list a new tool on the line of the toolset whose module
 registers it, or the per-toolset test fails.
 
 **`tools/` — one module per category** (navigation, search, interaction, batch,

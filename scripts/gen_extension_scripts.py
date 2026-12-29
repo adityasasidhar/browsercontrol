@@ -22,9 +22,8 @@ from browsercontrol.elements import (
     MOVE_TOLERANCE_PX,
     SETTLE_DELAY_S,
 )
+from browsercontrol.tools._actions import CHECK_HIT_JS, EDIT_KIND_JS, FOCUS_IS_EDITABLE_JS
 from browsercontrol.tools.content import READ_TEXT_JS
-from browsercontrol.tools.forms import CHECK_HIT_JS
-from browsercontrol.tools.interaction import EDIT_KIND_JS, FOCUS_IS_EDITABLE_JS
 from browsercontrol.tools.search import FIND_JS, REF_JS
 
 ROOT = Path(__file__).resolve().parent.parent

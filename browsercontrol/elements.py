@@ -14,8 +14,8 @@ import re
 from collections.abc import Hashable, Sequence
 from typing import Any
 
+from playwright.async_api import BrowserContext, Frame, Locator, Page
 from playwright.async_api import Error as PlaywrightError
-from playwright.async_api import Frame, Locator, Page
 
 logger = logging.getLogger(__name__)
 
@@ -78,6 +78,28 @@ FINGERPRINT_EXPR = """JSON.stringify([
     clean(el.innerText).substring(0, 80).replace(/[0-9]+/g, '#')
 ])"""
 
+# Init script: remember which elements a page gives a click handler, since listeners added
+# from JavaScript leave no trace that collection could see. A Proxy keeps the native
+# function's name, length and source text.
+WATCH_CLICKS_JS = """
+(() => {
+    const NAME = Symbol.for('browsercontrol.clickable');
+    if (window[NAME]) return;
+    const clickable = new WeakSet();
+    Object.defineProperty(window, NAME, {value: clickable});
+    const TYPES = new Set(['click', 'dblclick', 'mousedown', 'pointerdown']);
+    const proto = EventTarget.prototype;
+    proto.addEventListener = new Proxy(proto.addEventListener, {
+        apply(add, target, args) {
+            if (args[1] && target instanceof Element && TYPES.has(String(args[0]))) {
+                clickable.add(target);
+            }
+            return Reflect.apply(add, target, args);
+        }
+    });
+})()
+"""
+
 # Runs inside one frame. Takes a ref prefix, returns that frame's viewport size
 # and the visible, unobscured interactive elements in frame-local coordinates.
 COLLECT_JS = (
@@ -110,6 +132,12 @@ COLLECT_JS = (
 
     const parentOf = (el) =>
         el.parentElement || (el.parentNode instanceof ShadowRoot ? el.parentNode.host : null);
+
+    // Elements the page made clickable from JavaScript only.
+    const CONTROL = 'a[href], button, summary, label, [role="button"], [role="link"]';
+    const clickable = window[Symbol.for('browsercontrol.clickable')];
+    const hasHandler = (el) =>
+        typeof el.onclick === 'function' || Boolean(clickable && clickable.has(el));
 
     function isCandidate(el) {
         if (el.matches(SELECTOR)) return true;
@@ -222,13 +250,26 @@ COLLECT_JS = (
         };
     }
 
-    function consider(el) {
-        if (SKIP.has(el.tagName) || !isCandidate(el)) return;
+    // A handler alone may belong to a wrapper that listens for its children (event
+    // delegation) or to a part of a control that has its own number: neither is a target.
+    const GROUPS = new Set(['UL', 'OL', 'DL', 'TABLE', 'THEAD', 'TBODY', 'FORM', 'NAV', 'MAIN',
+                            'HEADER', 'FOOTER']);
+    function isHandlerTarget(el, rect) {
+        if (GROUPS.has(el.tagName) || wrappers.has(el) || rect.width * rect.height > vw * vh / 4) return false;
+        for (let up = parentOf(el); up; up = parentOf(up)) {
+            if (up.matches(CONTROL)) return false;
+        }
+        return true;
+    }
+
+    function consider(el, candidate) {
+        if (!candidate && !handled.has(el)) return;
         // Leave rich-text editors' own DOM alone: tagging nodes inside them
         // trips their mutation observers, which re-render and drop the tag.
         const parent = parentOf(el);
         if (parent && parent.isContentEditable) return;
         const rect = el.getBoundingClientRect();
+        if (!candidate && !isHandlerTarget(el, rect)) return;
         const transparentOk = isTransparentOk(el);
         if (!isRendered(el, rect, transparentOk)) return;
         if (!isUnobscured(el, rect, transparentOk)) return;
@@ -238,15 +279,30 @@ COLLECT_JS = (
         out.push(describe(el, rect, ref));
     }
 
+    const handled = new Set(); // Elements with a click handler and nothing else to tell.
+    const wrappers = new Set(); // Elements around something clickable.
+    const found = []; // [element, whether it is a candidate without its handler]
+
     function walk(root) {
         for (const el of root.querySelectorAll('*')) {
             if (el.hasAttribute(ATTR)) el.removeAttribute(ATTR);
-            consider(el);
+            if (!SKIP.has(el.tagName)) {
+                const candidate = isCandidate(el);
+                if (!candidate && hasHandler(el)) handled.add(el);
+                if (candidate || handled.has(el)) found.push([el, candidate]);
+            }
             if (el.shadowRoot) walk(el.shadowRoot);
         }
     }
 
     walk(document);
+    if (handled.size) {
+        for (const [el] of found) {
+            if (!el.getClientRects().length) continue;
+            for (let up = parentOf(el); up && !wrappers.has(up); up = parentOf(up)) wrappers.add(up);
+        }
+    }
+    for (const [el, candidate] of found) consider(el, candidate);
     // One token per document, kept while it lives, so a new document is
     // recognized even when none of its elements look new (stable_ids.py).
     const DOC = Symbol.for('browsercontrol.doc');
@@ -291,6 +347,14 @@ FRAME_HIT_JS = """
 FIND_ATTR = "data-bc-find"
 
 _ATTR_RE = re.compile(r"\s(?:" + ATTR + "|" + KEY_ATTR + "|" + FIND_ATTR + r')="[^"]*"')
+
+
+async def watch_clicks(target: BrowserContext | Page) -> None:
+    """Make every document opened from now on remember its elements' click handlers."""
+    try:
+        await target.add_init_script(WATCH_CLICKS_JS)
+    except PlaywrightError as e:
+        logger.debug(f"Could not watch click handlers: {e}")
 
 
 def strip_marks(html: str) -> str:

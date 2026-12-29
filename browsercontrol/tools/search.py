@@ -9,6 +9,7 @@ from fastmcp.utilities.types import Image
 from browsercontrol.browser import browser
 from browsercontrol.elements import ACTION_TIMEOUT_MS, ELEMENT_LABEL_JS, FIND_ATTR
 from browsercontrol.firefox.attachment import FirefoxAttachment
+from browsercontrol.tools._actions import screenshot_center
 from browsercontrol.tools._firefox_mode import FIREFOX_NOTICES, firefox_call
 from browsercontrol.tools._summary import get_screenshot_with_summary
 
@@ -111,8 +112,12 @@ FIND_JS = (
 REF_JS = """
 el => {
     let ref = null;
+    let marked = null;
     for (let n = el; n && !ref; ) {
-        if (n.nodeType === 1 && n.hasAttribute('data-bc-id')) ref = n.getAttribute('data-bc-id');
+        if (n.nodeType === 1 && n.hasAttribute('data-bc-id')) {
+            ref = n.getAttribute('data-bc-id');
+            marked = n;
+        }
         n = n.parentNode instanceof ShadowRoot ? n.parentNode.host : n.parentNode;
     }
     if (!ref) {
@@ -122,7 +127,12 @@ el => {
     const r = el.getBoundingClientRect();
     const inView = r.bottom > 0 && r.right > 0 && r.top < window.innerHeight
         && r.left < window.innerWidth;
-    return {ref, inView};
+    // The match is a small part of what is numbered, so acting on the number may miss it.
+    const area = b => b.width * b.height;
+    const part = Boolean(marked) && marked !== el
+        && !marked.matches('a, button, label, summary, [role="button"], [role="link"]')
+        && area(marked.getBoundingClientRect()) > 4 * area(r);
+    return {ref, inView, part};
 }
 """
 
@@ -158,8 +168,11 @@ def _format_matches(
         label = f"{match['role'] or match['name']} {match['text']!r}"
         if element_id is not None:
             where = f"element [{element_id}]"
+            if (at := info.get("at")) is not None:
+                where = f"on screen at x={at[0]}, y={at[1]}, inside {where}"
         elif info.get("inView"):
-            where = "on screen, not clickable by ID"
+            at = info.get("at")
+            where = "on screen" + (f" at x={at[0]}, y={at[1]}" if at else "") + ", not numbered"
         else:
             role_arg = f", role={role!r}" if role else ""
             where = f"off-screen; find({query!r}{role_arg}, nth={i}) scrolls to it"
@@ -217,18 +230,15 @@ def register_search_tools(mcp: FastMCP) -> None:
     @mcp.tool()
     async def find(query: str, role: str | None = None, nth: int = 1) -> str | tuple[str, Image]:
         """
-        Search the whole page, including content scrolled out of view, and scroll to a match.
+        Search the whole page, out of view included, and scroll to a match.
 
-        Matches visible text, form labels, ARIA labels, placeholders, titles, alt text,
-        and non-password field values. Exact matches appear before partial matches.
-        With role (e.g. "button", "link", "textbox", "heading", "checkbox"), query
-        may be empty to list elements of that role. Lists up to 15 of the first 50
-        matches, including the chosen match, with IDs where available.
+        Matches visible text, labels, placeholders, titles, alt text and field values, exact
+        matches first. Lists matches with their number, else the x, y to click or drag.
 
         Args:
-            query: Text to look for (case-insensitive substring)
-            role: Optional ARIA role to restrict matches to
-            nth: Which match to scroll to, 1-based (default 1)
+            query: Text to look for; may be empty with role
+            role: ARIA role to match, e.g. "button", "link", "textbox"
+            nth: Which match to scroll to, from 1
         """
         if not query and not role:
             raise RuntimeError("Find failed: Give a query, a role, or both.")
@@ -279,6 +289,8 @@ def register_search_tools(mcp: FastMCP) -> None:
                     info = await loc.evaluate(REF_JS)
                 except Exception:
                     info = {"ref": None, "inView": False}
+                if info.get("inView") and (info.get("part") or info.get("ref") not in ref_to_id):
+                    info["at"] = await screenshot_center(browser, loc)
                 listed.append((i, match, info))
             lines = _format_matches(listed, len(matches), nth, what, query, role, ref_to_id)
             return "\n".join(lines) + f"\n\n{summary}", image

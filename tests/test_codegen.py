@@ -56,6 +56,11 @@ STEPS: dict[str, tuple[dict[str, Any], list[str], list[str]]] = {
         ["page.mouse.wheel(-100, 400)"],
         ["await page.mouse.wheel(-100, 400);"],
     ),
+    "scroll_at": (
+        {"action": "scroll_at", "x": 80, "y": 90.5, "dx": 0, "dy": 120},
+        ["page.mouse.move(80, 90.5)", "page.mouse.wheel(0, 120)"],
+        ["await page.mouse.move(80, 90.5);", "await page.mouse.wheel(0, 120);"],
+    ),
     "wait": (
         {"action": "wait", "ms": 1500.0},
         ["page.wait_for_timeout(1500)"],
@@ -125,6 +130,21 @@ STEPS: dict[str, tuple[dict[str, Any], list[str], list[str]]] = {
         [
             'await page.getByRole("button", { name: "Go", exact: true })'
             '.dragTo(page.getByTestId("bin"));'
+        ],
+    ),
+    "drag_at": (
+        {"action": "drag_at", "x": 10, "y": 20.5, "to_x": 30, "to_y": 40},
+        [
+            "page.mouse.move(10, 20.5)",
+            "page.mouse.down()",
+            "page.mouse.move(30, 40, steps=12)",
+            "page.mouse.up()",
+        ],
+        [
+            "await page.mouse.move(10, 20.5);",
+            "await page.mouse.down();",
+            "await page.mouse.move(30, 40, { steps: 12 });",
+            "await page.mouse.up();",
         ],
     ),
     "assert_text": (

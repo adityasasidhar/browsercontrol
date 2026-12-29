@@ -87,9 +87,12 @@ class TestWaitFor:
 
 
 class TestGetPageContent:
-    async def test_text_needs_an_element(self, use: Any) -> None:
+    async def test_text_without_an_element_reads_the_page(
+        self, use: Any, mock_page: MagicMock
+    ) -> None:
+        mock_page.evaluate = AsyncMock(return_value="Enter the date")
         read = await use(register_content_tools, "content", "get_page_content")
-        assert "needs element_id" in await read(format="text")
+        assert await read(format="text") == "Page text:\nEnter the date"
 
     async def test_info(self, use: Any, mock_page: MagicMock) -> None:
         mock_page.url = "https://example.com/"

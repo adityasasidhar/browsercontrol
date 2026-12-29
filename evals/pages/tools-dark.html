@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Dark Mode Task</title>
+<link rel="stylesheet" type="text/css" href="../core/core.css">
+<script src="../core/core.js"></script>
+<script>
+var code = function () {
+  var out = '';
+  for (var i = 0; i < 6; i++) out += core.sample('ABCDEFGHJKLMNPQRSTUVWXYZ23456789'.split(''));
+  return out;
+};
+var finish = function (ok) { core.endEpisode(ok ? 1 : -1); };
+var genProblem = function () {
+  var $ = function (id) { return document.getElementById(id); };
+  $('go').onclick = function () { finish(matchMedia('(prefers-color-scheme: dark)').matches); };
+};
+window.onload = function () { core.startEpisode(); };
+</script>
+</head>
+<body>
+<div id="wrap"><div id="query">Make the browser prefer a dark color scheme, then click Continue.</div><div id="area"><button id="go">Continue</button></div></div>
+</body>
+</html>

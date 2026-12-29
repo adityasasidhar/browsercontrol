@@ -41,10 +41,10 @@ def register_emulation_tools(mcp: FastMCP) -> None:
     @mcp.tool()
     async def list_devices(contains: str = "") -> str:
         """
-        List device names for session(action="create") and Chromium's emulate(device=...).
+        List device names for emulate and session.
 
         Args:
-            contains: Only names containing this (case-insensitive), e.g. "iphone"
+            contains: Filter, e.g. "iphone"
         """
         await browser.ensure_started()
         names = sorted(n for n in browser.devices() if contains.lower() in n.lower())
@@ -207,32 +207,23 @@ def register_emulation_tools(mcp: FastMCP) -> None:
         reset: bool = False,
     ) -> str | tuple[str, Image]:
         """
-        Emulate a device, screen size, color scheme, timezone, location, or slow network.
+        Emulate a device, screen size, color scheme, timezone, location or slow network.
 
-        Set any of the options in one call; settings apply to every tab of the session
-        and to tabs opened later, until changed or reset. With no options, it reports
-        the active emulation, offline mode and an explicit viewport size included. Returns the screenshot when the page's look changes
-        (device, viewport, color scheme, reset).
-
-        A device sets screen size, user agent, and touch input (the page reloads);
-        "none" goes back to the desktop. Pixel ratio and the mobile layout viewport
-        need a new context: use session(action="create", device=...) for a fully
-        faithful device on Chromium. Changing the device or timezone in an existing
-        session, and throttling network speed, require Chromium.
+        Applies to every tab of the session until reset. With no options, reports what is active.
+        For a fully faithful device use session(action="create", device=...). Changing device,
+        timezone or network speed needs Chromium.
 
         Args:
-            device: A device from list_devices(), e.g. "iPhone 13" or "Pixel 7"; "none" clears it
-            width: Viewport width in pixels (with height)
-            height: Viewport height in pixels (with width)
-            color_scheme: prefers-color-scheme: "dark", "light", or "no-preference"
-            timezone: IANA name such as "America/New_York" or "Asia/Tokyo"; "" resets it
-            latitude: Fake location latitude in degrees, e.g. 51.5074 (with longitude);
-                also grants the geolocation permission
-            longitude: Fake location longitude in degrees, e.g. -0.1278 (with latitude)
-            accuracy: Location accuracy radius in meters (default 10)
-            network: "slow-3g", "fast-3g", "4g", "offline", or "none" to remove throttling
-            reset: Undo all emulation (device, viewport size, location,
-                timezone, color scheme, throttling); use it alone
+            device: Name from list_devices, or "none"; reloads the page
+            width: Viewport width, with height
+            height: Viewport height, with width
+            color_scheme: prefers-color-scheme
+            timezone: IANA name like "Asia/Tokyo"; "" resets it
+            latitude: With longitude; also grants the permission
+            longitude: With latitude
+            accuracy: Of the location, in meters
+            network: "none" removes throttling
+            reset: Undo all emulation; use alone
         """
         others = (device, width, height, color_scheme, timezone, latitude, longitude, network)
         try:

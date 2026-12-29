@@ -100,6 +100,9 @@ class FirefoxTab:
         doc = result.get("doc")
         return elements, doc if isinstance(doc, str) else None
 
+    async def text(self) -> list[str]:
+        return []  # The extension does not report it; get_page_content reads it.
+
     async def capture(self) -> bytes:
         result = await self._request("capture", {"tabId": self.tab_id})
         return base64.b64decode(result["png"])

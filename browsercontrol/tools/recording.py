@@ -172,17 +172,14 @@ def register_recording_tools(mcp: FastMCP) -> None:
         name: str = "",
     ) -> str:
         """
-        Record the session as a Playwright trace, or save snapshots.
+        Record a Playwright trace, or save snapshots.
 
-        - "start": start a trace (and restart the action log, so export_test()
-          afterwards covers exactly this recording).
-        - "stop": stop and save the trace; open it with `playwright show-trace`.
-        - "snapshot": save a screenshot and the page HTML for later reference.
-        - "list" (default): the saved recordings and snapshots.
+        "start" also restarts the action log that export_test uses. "snapshot" saves a screenshot
+        and the page's HTML.
 
         Args:
-            action: "start", "stop", "snapshot", or "list" (default)
-            name: For "start" and "snapshot": a file name (default: timestamp)
+            action: What to do
+            name: File name, for "start" and "snapshot"
         """
         if action == "start":
             return await _start_recording(name)
@@ -197,20 +194,14 @@ def register_recording_tools(mcp: FastMCP) -> None:
         name: str = "", language: Literal["python", "typescript"] = "python", clear: bool = False
     ) -> str:
         """
-        Turn the actions taken so far into a replayable Playwright test file.
+        Turn the actions since the session or recording started into a Playwright test file.
 
-        Covers navigation, clicks (also at x, y), typing, keys, selects, checkboxes,
-        uploads, drags, scrolls, waits for text, dialog answers, request mocks and
-        their removal, tabs, and emulation, since the session started or since
-        recording(action="start"). Elements are located by test id, role and name,
-        label, placeholder, text, or CSS, never by SoM IDs. Timezone, throttling, and
-        a device's user agent are left as comments: Playwright sets them per context.
-        Typed passwords become environment variables. Review before committing.
+        Typed passwords become environment variables. Review it before committing.
 
         Args:
-            name: Test name and file name (default: timestamp)
-            language: "python" (pytest-playwright) or "typescript" (@playwright/test)
-            clear: Empty the action log afterwards, to start the next test fresh
+            name: Test and file name
+            language: pytest-playwright or @playwright/test
+            clear: Empty the action log afterwards
         """
         try:
             await browser.ensure_started()

@@ -11,6 +11,7 @@ from browsercontrol.browser import BrowserManager
 from browsercontrol.config import config
 from browsercontrol.elements import ElementError
 from browsercontrol.output import diff_elements, element_label
+from browsercontrol.page_text import MAX_CHARS, MAX_CHARS_WITHOUT_IMAGE, format_text
 
 MAX_SUMMARY_ELEMENTS = 30
 # Without an image the list is all the agent sees, so it may run longer.
@@ -63,6 +64,11 @@ def _text_summary(
     elem_map: dict[int, dict[str, Any]],
 ) -> str:
     """The summary for a result that carries no image."""
+    if mode == "image":  # Skipped by only_if_changed.
+        return (
+            f"No new screenshot: the {len(elem_map)} interactive elements look the same as in "
+            "the last one, with the same IDs. Call screenshot() if other content changed."
+        )
     if mode == "none":
         return (
             f"Found {len(elem_map)} interactive elements. No screenshot or element list "
@@ -79,19 +85,23 @@ def _text_summary(
 
 
 async def get_screenshot_with_summary(
-    manager: BrowserManager, force_image: bool = False
+    manager: BrowserManager, force_image: bool = False, only_if_changed: bool = False
 ) -> tuple[Image, str]:
     """Take an annotated SoM screenshot and summarize its elements.
 
     The response mode (set_response_mode, else BROWSER_RESPONSE_MODE) decides whether
-    the result carries the image; ``force_image`` always includes it. The manager is
+    the result carries the image; ``force_image`` always includes it, and
+    ``only_if_changed`` leaves it out while the elements look as they last did (for tools
+    that read the page rather than act on it). The manager is
     passed in (rather than imported here) so each tool module uses its own ``browser``
     reference, which is what tests patch.
     """
     # The map the agent last saw, before this call replaces it.
     previous = manager.shown_element_map()
     previous = previous if isinstance(previous, dict) else {}
-    screenshot_bytes, elem_map = await manager.screenshot_with_som(force_image=force_image)
+    screenshot_bytes, elem_map = await manager.screenshot_with_som(
+        force_image=force_image, only_if_changed=only_if_changed
+    )
     image = Image(data=screenshot_bytes, format=config.image_format)
     if screenshot_bytes:
         summary = format_element_summary(elem_map)
@@ -103,6 +113,11 @@ async def get_screenshot_with_summary(
         holder = _omit_image.get()
         if holder is not None:
             holder[0] = True
+    unread = manager.page_text()
+    if isinstance(unread, tuple):
+        limit = MAX_CHARS if screenshot_bytes else MAX_CHARS_WITHOUT_IMAGE
+        if text := format_text(unread[0], limit, first=unread[1]):
+            summary += "\n\n" + text
     # Dialogs and downloads happen outside any tool's view; report them here so
     # the agent learns about them with its next screenshot.
     notices = manager.drain_notices()

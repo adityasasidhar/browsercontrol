@@ -6,6 +6,52 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `BROWSER_TOOL_LOADING=on-demand` lists 13 everyday tools and lets the agent find and run the
+  others with `search_tools` and `call_tool`, so tool definitions take about two thirds less of
+  the agent's context.
+
+- `drag` and `act` take positions (`x`, `y`, `to_x`, `to_y`) as well as element numbers, for
+  sortable lists, canvases and other things without a number. `find` gives the position of a
+  match on screen that has no number, and a click at a position says what it hit.
+- `get_page_content(format="text")` without an `element_id` returns the whole page's text.
+
+- Elements that are clickable only through JavaScript listeners now get a number, and elements
+  without text are listed by their id or class.
+
+- Results quote the visible text that is not in the element list, such as instructions and
+  messages, so small print does not have to be read from the image. Only text that is new since
+  the last result is sent, up to 600 characters (2,000 without a screenshot). Text inside iframes
+  and in Firefox through the extension is not included.
+
+### Changed
+
+- Tool descriptions, parameter schemas and the server instructions are shorter, so every model
+  step carries less of them. The tools and their parameters are unchanged.
+- `run_javascript` and `get_page_content` leave out the screenshot when the interactive
+  elements look the same as in the last one.
+
+### Fixed
+
+- `type_text` and `act` no longer report success on date and time fields that stayed empty.
+  Common forms ("04/21/2015", "10:19 PM") are converted to what the field stores; ambiguous or
+  invalid ones are refused with the format to use.
+- Typing into a read-only field is refused at once instead of after 10 seconds, and errors name
+  the element covering a target instead of quoting Playwright's call log.
+- `drag` between positions moves in steps of about 5 pixels instead of always 12 moves, so
+  drawing areas and sliders that sample the pointer see the whole path.
+- Tool calls sent together no longer interfere with each other: calls in one session now take
+  turns, where a second one could lose its element and time out.
+- `scroll` accepts "top" and "bottom" as the direction, and `act`'s scroll step accepts them too.
+- `scroll` moves the largest scrollable panel when the page itself cannot scroll, and says so
+  when nothing moved instead of reporting success.
+- `check_checkbox` and `act` cope with pages that re-render a checkbox while it is being changed.
+- `inspect_element` gives an element's position on the screenshot, and `run_javascript` says how
+  to convert the positions it returns, so clicks at `x`, `y` land when screenshots are downscaled.
+- `act` lists the valid actions when given an unknown one.
+- `get_page_content` no longer includes the page's scripts and styles in its markdown.
+
 ## [0.9.0] - 2026-12-20
 
 ### Changed

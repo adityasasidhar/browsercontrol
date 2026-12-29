@@ -13,6 +13,9 @@ BROWSER_ENGINES = ("chromium", "firefox")
 RESPONSE_MODES = ("image", "text", "diff", "none")
 IMAGE_FORMATS = ("png", "jpeg", "webp")
 
+# Whether the server lists every tool, or a few plus a search for the rest (tools/_on_demand.py).
+TOOL_LOADING = ("all", "on-demand")
+
 # Tool groups for BROWSER_TOOLSETS. "core" is the everyday set for browsing tasks.
 TOOLSETS = (
     "navigation",
@@ -163,6 +166,8 @@ class Config:
     image_max_width: int = 1024
     # Tool groups to register; every group by default.
     toolsets: set[str] = field(default_factory=lambda: set(TOOLSETS))
+    # "on-demand" lists only the everyday tools and lets the agent search for the others.
+    tool_loading: str = "all"
 
     # Logging
     log_level: str = "INFO"
@@ -255,6 +260,7 @@ class Config:
         if os.getenv("BROWSER_IMAGE_MAX_WIDTH"):
             config.image_max_width = max(0, int(os.getenv("BROWSER_IMAGE_MAX_WIDTH", "1024")))
         config.toolsets = parse_toolsets(os.getenv("BROWSER_TOOLSETS", ""))
+        config.tool_loading = _choice("BROWSER_TOOL_LOADING", "all", TOOL_LOADING)
 
         # Logging
         config.log_level = os.getenv("LOG_LEVEL", "INFO")

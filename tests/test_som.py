@@ -50,6 +50,9 @@ class FakeTab:
         self.collects += 1
         return [dict(e) for e in self.elements], "doc"
 
+    async def text(self) -> list[str]:
+        return []
+
     async def capture(self) -> bytes:
         self.captures += 1
         return b"png"

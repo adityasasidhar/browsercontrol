@@ -16,6 +16,7 @@ from browsercontrol.firefox.attachment import FirefoxAttachment
 from browsercontrol.firefox.messages import ARIA_UNAVAILABLE, FULL_PAGE_UNAVAILABLE
 from browsercontrol.pointer import HIDE_POINTER_STYLE
 from browsercontrol.session import _unique_path
+from browsercontrol.tools._actions import image_scale
 from browsercontrol.tools._firefox_mode import FIREFOX_NOTICES, firefox_call
 from browsercontrol.tools._summary import get_screenshot_with_summary
 
@@ -26,6 +27,13 @@ MAX_TREE_CHARS = 20_000
 MAX_MARKDOWN_CHARS = 30_000
 
 # Form fields report their value; everything else its rendered text.
+# Script calls that measure positions in page pixels.
+_MEASURES = re.compile(
+    r"getBoundingClientRect|getClientRects|offset(?:Left|Top)|(?:client|page)[XY]"
+)
+
+PAGE_TEXT_JS = "() => document.body ? document.body.innerText.trim() : ''"
+
 READ_TEXT_JS = """
 (el) => {
     if (['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)) return String(el.value ?? '');
@@ -83,11 +91,36 @@ def _format_js_value(value: Any) -> str:
     return str(value)
 
 
+def _units_note(script: str) -> str:
+    """Say how page positions map to click(x, y) when screenshots are downscaled."""
+    scale = image_scale(browser)
+    if scale == 1 or not _MEASURES.search(script):
+        return ""
+    return (
+        f"\n\nNote: positions from JavaScript are page pixels. For click(x, y), multiply "
+        f"them by {scale:g} to get screenshot pixels."
+    )
+
+
+def _page_text(text: str) -> str:
+    if len(text) > MAX_TEXT_CHARS:
+        text = text[:MAX_TEXT_CHARS] + "\n... [text truncated]"
+    return f"Page text:\n{text}"
+
+
 def _markdown(html: str) -> str:
     """The page's HTML as markdown, without SoM tags, cut at MAX_MARKDOWN_CHARS."""
-    from markdownify import markdownify
+    from markdownify import MarkdownConverter
 
-    markdown = markdownify(strip_marks(html), heading_style="ATX", strip=["script", "style"])
+    class PageConverter(MarkdownConverter):  # type: ignore[misc, unused-ignore]
+        """Leaves out elements a reader never sees; markdownify's ``strip`` keeps their text."""
+
+        def _drop(self, el: Any, text: str, parent_tags: Any) -> str:
+            return ""
+
+        convert_script = convert_style = convert_noscript = convert_template = _drop
+
+    markdown = PageConverter(heading_style="ATX").convert(strip_marks(html))
     if len(markdown) > MAX_MARKDOWN_CHARS:
         markdown = markdown[:MAX_MARKDOWN_CHARS] + "\n\n... [content truncated]"
     return markdown
@@ -107,16 +140,16 @@ def register_content_tools(mcp: FastMCP) -> None:
         try:
             await browser.ensure_started()
             markdown = _markdown(await browser.page.content())
-            image, summary = await get_screenshot_with_summary(browser)
+            image, summary = await get_screenshot_with_summary(browser, only_if_changed=True)
             return f"{markdown}\n\n---\n{summary}", image
 
         except Exception as e:
             logger.error(f"Get page content failed: {e}")
             raise RuntimeError(f"Get page content failed: {e}")
 
-    async def _get_text(element_id: int) -> str:
+    async def _get_text(element_id: int | None) -> str:
         """
-        Get the full, current text of an element by its ID.
+        Get the full, current text of an element by its ID, or of the page without one.
 
         Reads the live page, so it returns the whole text (not the truncated
         label from the summary). Form fields return their current value.
@@ -126,6 +159,8 @@ def register_content_tools(mcp: FastMCP) -> None:
         """
         try:
             await browser.ensure_started()
+            if element_id is None:
+                return _page_text(str(await browser.page.evaluate(PAGE_TEXT_JS)))
             try:
                 locator = await browser.resolve_element(element_id)
             except ElementError as e:
@@ -194,7 +229,7 @@ def register_content_tools(mcp: FastMCP) -> None:
         try:
             if format == "text":
                 if element_id is None:
-                    return 'Error: get_page_content(format="text") needs element_id.'
+                    return _page_text(_markdown((await firefox.page_html())[0]))
                 try:
                     ref = await browser.resolve_ref(element_id)
                     return _element_text(element_id, await firefox.read_text(ref))
@@ -205,7 +240,7 @@ def register_content_tools(mcp: FastMCP) -> None:
             html, title, url = await firefox.page_html()
             if format == "info":
                 return f"Title: {title}\nURL: {url}"
-            image, summary = await get_screenshot_with_summary(browser)
+            image, summary = await get_screenshot_with_summary(browser, only_if_changed=True)
             return f"{_markdown(html)}\n\n---\n{summary}", image
         except FIREFOX_NOTICES:
             raise
@@ -237,25 +272,20 @@ def register_content_tools(mcp: FastMCP) -> None:
         """
         Read the page as text.
 
-        - "markdown" (default): the whole page as markdown, plus the screenshot.
-        - "text": the full, current text of element_id (form fields give their
-          value), not the truncated label from the summary.
-        - "aria": the accessibility tree (ARIA snapshot) of the page, or of
-          element_id. Much cheaper than a screenshot: use it to read text-heavy
-          pages or to learn their structure (headings, landmarks, lists, links,
-          form controls) before acting.
-        - "info": just the page title and URL.
+        - "markdown": the whole page.
+        - "text": the visible text of the page, or of element_id.
+        - "aria": the accessibility tree of the page or element_id. The cheapest way to learn
+          the structure of a text-heavy page.
+        - "info": title and URL.
 
         Args:
-            format: "markdown" (default), "text", "aria", or "info"
-            element_id: The element to read, for "text" (required) and "aria"
-            depth: For "aria": maximum nesting depth to include; omit for the full tree
+            format: What to return
+            element_id: Only this element, for "text" and "aria"
+            depth: Nesting limit, for "aria"
         """
         if (firefox := browser.firefox) is not None:
             return await firefox_call(browser, _ff_page_content(firefox, format, element_id))
         if format == "text":
-            if element_id is None:
-                return 'Error: get_page_content(format="text") needs element_id.'
             return await _get_text(element_id)
         if format == "aria":
             return await _get_accessibility_tree(element_id, depth)
@@ -268,24 +298,21 @@ def register_content_tools(mcp: FastMCP) -> None:
         """
         Run JavaScript in the page and return its result (objects as JSON).
 
-        The script is an expression, such as "document.title", or a function, such
-        as "() => { const n = 1; return n + 1; }", which is called. A bare statement
-        like "return 1" is not valid on its own: wrap it in a function. A returned
-        promise is awaited. A JavaScript error is reported as text, not raised. Use
-        it to read state, inspect variables, or change the page.
+        Pass an expression or a function, not a bare "return". Promises are awaited, and errors
+        are returned as text.
 
         Args:
-            script: JavaScript code to run, e.g. "document.title" or "() => window.myApp.state"
+            script: e.g. "document.title" or "() => window.myApp.state"
         """
         try:
             await browser.ensure_started()
             logger.info(f"Executing JavaScript: {script[:50]}...")
             try:
                 value = await browser.page.evaluate(script)
-                result = f"Result: {_format_js_value(value)}"
+                result = f"Result: {_format_js_value(value)}" + _units_note(script)
             except PlaywrightError as e:
                 result = f"JavaScript error: {str(e).splitlines()[0]}"
-            image, summary = await get_screenshot_with_summary(browser)
+            image, summary = await get_screenshot_with_summary(browser, only_if_changed=True)
             return f"{result}\n\n{summary}", image
 
         except Exception as e:
@@ -298,8 +325,8 @@ def register_content_tools(mcp: FastMCP) -> None:
         Take a screenshot of the page.
 
         Args:
-            annotate: If True, overlay numbered element markers (default). If False, clean screenshot.
-            full_page: If True, capture the full scrollable page.
+            annotate: Draw the element numbers
+            full_page: The whole page, not just the view
         """
         if browser.firefox is not None:
             return await firefox_call(browser, _ff_screenshot(annotate, full_page))
@@ -336,22 +363,15 @@ def register_content_tools(mcp: FastMCP) -> None:
     @mcp.tool()
     async def set_response_mode(mode: str) -> str:
         """
-        Choose how much each tool result shows, to save tokens. Applies to this session.
+        Choose what results show in this session, to save tokens.
 
-        Modes:
-        - image: annotated screenshot plus element list (default).
-        - text: element list and URL only, no image. Cheapest way to work on forms and
-          text pages.
-        - diff: a new screenshot only on a new page or when most elements changed;
-          otherwise only the changes: new elements (+) and gone ones (-). The rest
-          keep their IDs.
-        - none: just an element count. Call screenshot() to look.
-
-        screenshot() always returns an image, whatever the mode.
+        - image: screenshot and element list.
+        - text: element list only.
+        - diff: a screenshot when the page changed a lot, else only the changed elements.
+        - none: an element count.
 
         Args:
-            mode: One of "image", "text", "diff", "none", or "default" for the
-                server's BROWSER_RESPONSE_MODE.
+            mode: One of these, or "default" for the server's setting
         """
         await browser.ensure_started()
         choice = mode.strip().lower()
@@ -370,12 +390,12 @@ def register_content_tools(mcp: FastMCP) -> None:
         file_name: str | None = None, landscape: bool = False, print_background: bool = True
     ) -> str:
         """
-        Save the current page as a PDF in the downloads directory (needs headless Chromium).
+        Save the page as a PDF in the downloads directory (headless Chromium only).
 
         Args:
-            file_name: File name for the PDF (directories are stripped). Defaults to the page title.
-            landscape: Print in landscape orientation.
-            print_background: Include background colors and images.
+            file_name: Defaults to the page title
+            landscape: Landscape orientation
+            print_background: Include background colors and images
         """
         try:
             await browser.ensure_started()

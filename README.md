@@ -119,6 +119,19 @@ The agent reads the picture to understand the page, then picks a number for its 
 
 This is called [Set of Marks](https://adityasasidhar.github.io/browsercontrol/concepts/set-of-marks). It works on any site, including ones with messy markup, iframes, and shadow DOM.
 
+## Benchmark
+
+The same agent and model on 34 [MiniWoB++](https://miniwob.farama.org/) web tasks, such as filling in forms, picking dates and dragging items, with only the browser server changed:
+
+| | BrowserControl | Playwright MCP | Chrome DevTools MCP |
+|---|---|---|---|
+| **Steps per task** | **7.0** | 9.9 | 10.9 |
+| **Task time (median)** | **14.9s** | 18.9s | 23.6s |
+| **Input tokens per task** | **77,425** | 83,777 | 150,964 |
+| **Tasks passed** | **34/34** | 32/34 | 33/34 |
+
+<sub>One round per server in December 2026: OpenCode with DeepSeek V4.1 Flash, `@playwright/mcp` 0.0.88, `chrome-devtools-mcp` 1.17.0, and OpenCode's own on-demand tool loading turned off. BrowserControl was improved using these same tasks, and it ran later than the other two, so times are approximate. The differences in tasks passed are small enough to be chance. MiniWoB++ pages are much smaller than most real sites. To run it yourself, see [`evals/`](https://github.com/adityasasidhar/browsercontrol/tree/main/evals).</sub>
+
 ## What your agent can do
 
 | | |
@@ -199,6 +212,8 @@ BROWSER_AUTH_TOKEN="$(openssl rand -hex 32)" uvx browsercontrol --transport http
 ```json
 "env": { "BROWSER_TOOLSETS": "core" }
 ```
+
+To keep every tool but list only the everyday ones, set `BROWSER_TOOL_LOADING` to `on-demand`: the agent searches for the others when it needs them.
 
 For full-size, lossless screenshots instead, set `BROWSER_IMAGE_MAX_WIDTH` to `0` and `BROWSER_IMAGE_FORMAT` to `png`.
 

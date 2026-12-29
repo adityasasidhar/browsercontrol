@@ -9,6 +9,7 @@ from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
 from browsercontrol.browser import BrowserManager, browser
 from browsercontrol.firefox.messages import REFUSED_TOOL
 from browsercontrol.firefox.tab import FirefoxRestrictedError, NoSharedTabError
+from browsercontrol.tools._on_demand import CALL_TOOL, SEARCH_TOOL
 
 T = TypeVar("T")
 
@@ -37,6 +38,10 @@ FIREFOX_TOOLS = frozenset(
 )
 
 
+# On-demand loading's own tools. The tool that call_tool runs is checked by its own name.
+PROXY_TOOLS = frozenset({CALL_TOOL, SEARCH_TOOL})
+
+
 class FirefoxModeMiddleware(Middleware):
     """While attached to Firefox, refuse every tool outside ``FIREFOX_TOOLS`` with one message."""
 
@@ -44,7 +49,7 @@ class FirefoxModeMiddleware(Middleware):
         self, context: MiddlewareContext[Any], call_next: CallNext[Any, Any]
     ) -> Any:
         name = getattr(context.message, "name", "")
-        if browser.firefox is not None and name not in FIREFOX_TOOLS:
+        if browser.firefox is not None and name not in FIREFOX_TOOLS | PROXY_TOOLS:
             available = ", ".join(sorted(FIREFOX_TOOLS))
             raise ToolError(REFUSED_TOOL.format(tool=name, available=available))
         return await call_next(context)

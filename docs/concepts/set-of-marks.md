@@ -23,12 +23,15 @@ An element is numbered when it is **interactive**, **in the viewport**, and **no
 - elements with a role such as `button`, `link`, `tab`, `menuitem`, `checkbox`, `radio`, `switch`, `option`, `combobox`, or `textbox`
 - `contenteditable` regions, `[onclick]`, and focusable `[tabindex]` elements
 - elements that start a `cursor: pointer` area, which catches framework click handlers that leave no attribute behind
+- elements a page made clickable from JavaScript (a `click`, `dblclick`, `mousedown`, or `pointerdown` listener, or an `onclick` property). A list, table, or other wrapper that listens for clicks on its children, a part of a button or link, and anything over a quarter of the viewport are left out
+
+Listeners are recorded from the moment a page opens. In a Chrome you attached over CDP that covers only the tabs the agent opens, and in Firefox through the extension it is not available.
 
 **In the viewport** means at least partly on screen. Off-screen controls get no number until you scroll to them or `find` them.
 
 **Not covered** means the element itself is what you would click at that spot. A control under a cookie banner, modal, or sticky header gets no number. There is one exception: checkboxes, radios, and file inputs that a site makes transparent and replaces with a styled stand-in are still numbered, because they still work.
 
-Detection runs in **every frame**, cross-origin iframes included, and descends into **open shadow roots**. The text list uses form labels and ARIA labels to identify fields and icon buttons. **Disabled** controls are numbered too, drawn grey, and listed as `(disabled)`, so the agent can see that a button exists but needs something first.
+Detection runs in **every frame**, cross-origin iframes included, and descends into **open shadow roots**. The text list uses form labels and ARIA labels to identify fields and icon buttons, and an element with no text is listed by its id or class. **Disabled** controls are numbered too, drawn grey, and listed as `(disabled)`, so the agent can see that a button exists but needs something first.
 
 ## Where a number sits {#labels}
 

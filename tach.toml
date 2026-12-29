@@ -10,9 +10,11 @@ paths = [
     "browsercontrol.marks",
     "browsercontrol.navigation_policy",
     "browsercontrol.output",
+    "browsercontrol.page_text",
     "browsercontrol.session",
     "browsercontrol.som",
     "browsercontrol.stable_ids",
+    "browsercontrol.turns",
 ]
 cannot_depend_on = ["browsercontrol.server", "browsercontrol.tools"]
 

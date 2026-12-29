@@ -749,6 +749,7 @@ class TestCreateSessionClaimsItsName:
             mgr.opened += 1  # type: ignore[attr-defined]
             context = MagicMock()
             context.new_page = AsyncMock(return_value=MagicMock())
+            context.add_init_script = AsyncMock()
             return context
 
         base = MagicMock()

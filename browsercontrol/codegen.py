@@ -394,6 +394,18 @@ def _page_step(action: dict[str, Any], py: bool, setup: dict[str, str]) -> list[
     pages = "page.context.pages" if py else "page.context().pages()"
     if kind.startswith("emulate_"):
         return _emulate_step(action, py, setup)
+    if kind == "drag_at":
+        x, y, to_x, to_y = (
+            _num(round(float(action[axis]), 2)) for axis in ("x", "y", "to_x", "to_y")
+        )
+        count = int(action.get("steps", 12))
+        steps = f"steps={count}" if py else f"{{ steps: {count} }}"
+        return [
+            f"{aw}page.mouse.move({x}, {y}){end}",
+            f"{aw}page.mouse.down(){end}",
+            f"{aw}page.mouse.move({to_x}, {to_y}, {steps}){end}",
+            f"{aw}page.mouse.up(){end}",
+        ]
     if kind == "click_at":
         x, y = (_num(round(float(action[axis]), 2)) for axis in ("x", "y"))
         button, count = action.get("button", "left"), int(action.get("click_count", 1))
@@ -479,6 +491,12 @@ def _step(
         return [f"{aw}page.keyboard.press({_q(action['key'])}){end}"] * int(action.get("count", 1))
     if kind == "scroll":
         return [f"{aw}page.mouse.wheel({action.get('dx', 0)}, {action.get('dy', 0)}){end}"]
+    if kind == "scroll_at":  # A panel: the wheel scrolls whatever is under the mouse.
+        x, y = (_num(round(float(action[axis]), 2)) for axis in ("x", "y"))
+        return [
+            f"{aw}page.mouse.move({x}, {y}){end}",
+            f"{aw}page.mouse.wheel({action['dx']}, {action['dy']}){end}",
+        ]
     if kind == "wait":
         fn = "wait_for_timeout" if py else "waitForTimeout"
         return [f"{aw}page.{fn}({int(action['ms'])}){end}"]

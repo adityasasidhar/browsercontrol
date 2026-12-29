@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Request Task</title>
+<link rel="stylesheet" type="text/css" href="../core/core.css">
+<script src="../core/core.js"></script>
+<script>
+var code = function () {
+  var out = '';
+  for (var i = 0; i < 6; i++) out += core.sample('ABCDEFGHJKLMNPQRSTUVWXYZ23456789'.split(''));
+  return out;
+};
+var finish = function (ok) { core.endEpisode(ok ? 1 : -1); };
+var genProblem = function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var secret = code();
+  $('send').onclick = function () {
+    fetch('ping', { method: 'POST', body: JSON.stringify({ kind: 'order', code: secret }) });
+  };
+  $('submit').onclick = function () { finish($('answer').value.trim() === secret); };
+};
+window.onload = function () { core.startEpisode(); };
+</script>
+</head>
+<body>
+<div id="wrap"><div id="query">Click Send. The page then sends a network request. Type the "code" value from that request's body into the text field and click Submit.</div><div id="area"><button id="send">Send</button><br><input type="text" id="answer"><button id="submit">Submit</button></div></div>
+</body>
+</html>

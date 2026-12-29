@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Hover Task</title>
+<link rel="stylesheet" type="text/css" href="../core/core.css">
+<script src="../core/core.js"></script>
+<script>
+var code = function () {
+  var out = '';
+  for (var i = 0; i < 6; i++) out += core.sample('ABCDEFGHJKLMNPQRSTUVWXYZ23456789'.split(''));
+  return out;
+};
+var finish = function (ok) { core.endEpisode(ok ? 1 : -1); };
+var genProblem = function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var secret = code();
+  $('box').onmouseenter = function () { $('box').textContent = secret; };
+  $('box').onmouseleave = function () { $('box').textContent = 'Box'; };
+  $('submit').onclick = function () { finish($('answer').value.trim() === secret); };
+};
+window.onload = function () { core.startEpisode(); };
+</script>
+</head>
+<body>
+<div id="wrap"><div id="query">Point the mouse at the grey box to see a code. Type it into the text field and click Submit.</div><div id="area"><div id="box" role="button" style="background:#ccc;width:100px;height:40px;cursor:pointer">Box</div><input type="text" id="answer"><button id="submit">Submit</button></div></div>
+</body>
+</html>

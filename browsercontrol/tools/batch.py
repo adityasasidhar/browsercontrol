@@ -23,9 +23,20 @@ from browsercontrol.firefox.messages import (
 )
 from browsercontrol.navigation_policy import check_navigation_allowed
 from browsercontrol.pointer import track_pointer
+from browsercontrol.tools._actions import (
+    NOT_SCROLLED,
+    click_point,
+    drag_ends,
+    enter_text,
+    explain,
+    image_scale,
+    one_end,
+    scroll_by,
+    set_checkbox,
+)
+from browsercontrol.tools._dates import picker_value
 from browsercontrol.tools._firefox_mode import FIREFOX_NOTICES, firefox_call
 from browsercontrol.tools._summary import get_screenshot_with_summary
-from browsercontrol.tools.interaction import EDIT_KIND_JS
 
 logger = logging.getLogger(__name__)
 
@@ -58,6 +69,37 @@ class TabChangedError(RuntimeError):
         super().__init__(BATCH_TAB_CHANGED)
 
 
+IS_NATIVE_INPUT_JS = "el => el.tagName === 'INPUT'"
+CLICK_ACTIONS = ("click", "double_click", "right_click")
+
+
+def _check_action(action: Any, available: tuple[str, ...]) -> None:
+    if action not in available:
+        raise ValueError(f"unknown action {action!r}; use one of: {', '.join(available)}")
+
+
+def _click_kind(action: str) -> tuple[str, int]:
+    """The mouse button and click count of a click action."""
+    return ("right" if action == "right_click" else "left", 2 if action == "double_click" else 1)
+
+
+def _element_id(step: dict[str, Any]) -> int:
+    value = _need(step, "element_id")
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        raise ValueError(
+            f"element_id must be a number shown on the screenshot, not {value!r}"
+        ) from None
+
+
+def _point(step: dict[str, Any]) -> tuple[float, float] | None:
+    """The screenshot position a click step gives instead of an element_id."""
+    if step.get("element_id") is not None or (step.get("x") is None and step.get("y") is None):
+        return None
+    return float(_need(step, "x")), float(_need(step, "y"))
+
+
 def _need(step: dict[str, Any], key: str) -> Any:
     if step.get(key) is None:
         raise ValueError(f"'{step.get('action')}' needs '{key}'")
@@ -68,14 +110,17 @@ def _ms(step: dict[str, Any], key: str, default: float) -> int:
     return int(float(step.get(key, default)) * 1000)
 
 
-def _scroll_delta(step: dict[str, Any]) -> tuple[str, int, int, int]:
-    """A scroll step's direction, distance in pixels, and (dx, dy)."""
+def _scroll_delta(step: dict[str, Any]) -> tuple[str, str, int, int]:
+    """A scroll step's direction, how far as text, and (dx, dy)."""
     direction = step.get("direction", "down")
     amount = step.get("amount", "medium")
+    for edge, name, sign in (("top", "up", -1), ("bottom", "down", 1)):
+        if edge in (direction, amount):
+            return name, f"to the {edge}", 0, sign * 1_000_000
     pixels = SCROLL_AMOUNTS.get(str(amount)) or int(amount)
     dx = {"left": -pixels, "right": pixels}.get(direction, 0)
     dy = {"up": -pixels, "down": pixels}.get(direction, 0)
-    return direction, pixels, dx, dy
+    return direction, f"{pixels}px", dx, dy
 
 
 def _check_steps(steps: list[dict[str, Any]]) -> None:
@@ -101,7 +146,7 @@ async def _run_steps(
             lines.append(f"  {index}. ok: {result}")
         except Exception as e:
             failed += 1
-            lines.append(f"  {index}. FAILED ({step.get('action')}): {e}")
+            lines.append(f"  {index}. FAILED ({step.get('action')}): {explain(e)}")
             if stop_on_error or isinstance(e, fatal):
                 skipped = len(steps) - index
                 if skipped:
@@ -112,7 +157,8 @@ async def _run_steps(
 
 async def _run_step(step: dict[str, Any]) -> str:
     """Execute one step against the current page. Raises on failure."""
-    action = step.get("action")
+    action: Any = step.get("action")
+    _check_action(action, STEP_ACTIONS)
     page = browser.page
 
     if action == "navigate":
@@ -143,20 +189,46 @@ async def _run_step(step: dict[str, Any]) -> str:
         await page.locator(selector).first.wait_for(timeout=timeout)
         return f"saw selector {selector!r}"
     if action == "scroll":
-        direction, pixels, dx, dy = _scroll_delta(step)
-        await page.evaluate("([x, y]) => window.scrollBy(x, y)", [dx, dy])
-        browser.log_action("scroll", dx=dx, dy=dy)
-        return f"scrolled {direction} {pixels}px"
+        direction, distance, dx, dy = _scroll_delta(step)
+        fit = str(step.get("amount", "medium")) in SCROLL_AMOUNTS
+        where = await scroll_by(browser, dx, dy, fit=fit)
+        if where is None:
+            raise ValueError(NOT_SCROLLED.format(direction=direction))
+        return f"scrolled {direction}{where}" if where else f"scrolled {direction} {distance}"
 
-    element_id = int(_need(step, "element_id"))
+    if action == "drag":
+        if step.get("element_id") is None and step.get("x") is None:
+            _need(step, "element_id")
+        if step.get("target_id") is None and step.get("to_x") is None:
+            _need(step, "target_id")
+        ends = (
+            one_end("element_id", step.get("element_id"), "x", step.get("x"), "y", step.get("y")),
+            one_end(
+                "target_id",
+                step.get("target_id"),
+                "to_x",
+                step.get("to_x"),
+                "to_y",
+                step.get("to_y"),
+            ),
+        )
+        await drag_ends(browser, *ends)
+        await browser.settle(1500)
+        names = [f"[{end}]" if isinstance(end, int) else str(end) for end in ends]
+        return f"dragged {names[0]} onto {names[1]}"
+    if action in CLICK_ACTIONS and (point := _point(step)) is not None:
+        hit = await click_point(browser, *point, *_click_kind(action))
+        await browser.settle(1500)
+        return f"{action.replace('_', '-')}ed at ({point[0]:g}, {point[1]:g}){hit}"
+
+    element_id = _element_id(step)
     locator = await browser.resolve_element(element_id)
     target = await browser.codegen_target(locator)
 
-    if action in ("click", "double_click", "right_click"):
+    if action in CLICK_ACTIONS:
         if await locator.is_disabled():
             raise ValueError(f"element {element_id} is disabled")
-        button = "right" if action == "right_click" else "left"
-        count = 2 if action == "double_click" else 1
+        button, count = _click_kind(action)
         async with track_pointer(page):
             await locator.click(
                 button=button,  # type: ignore[arg-type]
@@ -172,10 +244,7 @@ async def _run_step(step: dict[str, Any]) -> str:
         browser.log_action("hover", target)
         return f"hovered [{element_id}]"
     if action == "type":
-        text = str(_need(step, "text"))
-        if await locator.evaluate(EDIT_KIND_JS) == "none":
-            raise ValueError(f"element {element_id} is not a text field")
-        await locator.fill(text, timeout=ACTION_TIMEOUT_MS)
+        text = await enter_text(browser, locator, element_id, str(_need(step, "text")))
         browser.log_action("fill", target, text=text)
         shown = "*" * len(text) if target and target.get("password") else repr(text)
         return f"typed {shown} into [{element_id}]"
@@ -186,20 +255,14 @@ async def _run_step(step: dict[str, Any]) -> str:
         return f"selected {option!r} in [{element_id}]"
     if action == "check":
         checked = bool(step.get("checked", True))
-        async with track_pointer(page):
-            await locator.set_checked(checked, timeout=ACTION_TIMEOUT_MS)
+        if await locator.evaluate(IS_NATIVE_INPUT_JS, timeout=ACTION_TIMEOUT_MS):
+            await set_checkbox(browser, locator, element_id, checked)
+        else:  # A role="checkbox" or role="switch" widget.
+            async with track_pointer(page):
+                await locator.set_checked(checked, timeout=ACTION_TIMEOUT_MS)
         browser.log_action("check", target, checked=checked)
         return f"{'checked' if checked else 'unchecked'} [{element_id}]"
-    if action == "drag":
-        target_id = int(_need(step, "target_id"))
-        dest = await browser.resolve_element(target_id)
-        dest_desc = await browser.codegen_target(dest)
-        async with track_pointer(page):
-            await locator.drag_to(dest, timeout=ACTION_TIMEOUT_MS)
-        browser.log_action("drag", target, dest=dest_desc)
-        await browser.settle(1500)
-        return f"dragged [{element_id}] onto [{target_id}]"
-    raise ValueError(f"unknown action {action!r}; use one of: {', '.join(STEP_ACTIONS)}")
+    raise AssertionError(f"no executor for {action!r}")
 
 
 def _ff_check_tab(firefox: FirefoxAttachment, start_tab: int) -> None:
@@ -218,14 +281,11 @@ async def _ff_run_step(
     another tab, the step fails with ``TabChangedError`` rather than act elsewhere.
     """
     _ff_check_tab(firefox, start_tab)
-    action = step.get("action")
+    action: Any = step.get("action")
     if action in ("hover", "drag"):
         available = ", ".join(FIREFOX_STEP_ACTIONS)
         raise ValueError(STEP_UNAVAILABLE.format(action=action, available=available))
-    if action not in FIREFOX_STEP_ACTIONS:
-        raise ValueError(
-            f"unknown action {action!r}; use one of: {', '.join(FIREFOX_STEP_ACTIONS)}"
-        )
+    _check_action(action, FIREFOX_STEP_ACTIONS)
 
     if action == "navigate":
         url = _need(step, "url")
@@ -252,21 +312,29 @@ async def _ff_run_step(
             raise TimeoutError(f"timed out after {timeout}ms waiting for {what}")
         return f"saw {what}"
     if action == "scroll":
-        direction, pixels, dx, dy = _scroll_delta(step)
+        direction, distance, dx, dy = _scroll_delta(step)
         await firefox.scroll(dx, dy)
-        return f"scrolled {direction} {pixels}px"
+        return f"scrolled {direction} {distance}"
 
-    element_id = int(_need(step, "element_id"))
+    if action in CLICK_ACTIONS and (point := _point(step)) is not None:
+        scale = image_scale(browser)
+        result = await firefox.click_at(point[0] / scale, point[1] / scale, *_click_kind(action))
+        if result.mutations == 0 and not result.url_changed:
+            notes.append(NO_REACTION)
+        await browser.settle(1500)
+        return f"{action.replace('_', '-')}ed at ({point[0]:g}, {point[1]:g})"
+
+    element_id = _element_id(step)
     ref = await browser.resolve_ref(element_id)
     if ref.tab_id != start_tab:  # Resolving applied tab events that moved the agent's tab.
         raise TabChangedError()
     try:
         if action == "type":
-            text = str(_need(step, "text"))
+            elem = browser.get_element_map().get(element_id, {})
+            text = picker_value(str(elem.get("type", "")), str(_need(step, "text")))
             filled = await firefox.fill(ref, text)
             if filled.kind == "none":
                 raise ValueError(f"element {element_id} is not a text field")
-            elem = browser.get_element_map().get(element_id, {})
             secret = filled.password or elem.get("type") == "password"
             shown = "*" * len(text) if secret else repr(text)
             return f"typed {shown} into [{element_id}]"
@@ -278,9 +346,7 @@ async def _ff_run_step(
             checked = bool(step.get("checked", True))
             await firefox.check(ref, checked)
             return f"{'checked' if checked else 'unchecked'} [{element_id}]"
-        button = "right" if action == "right_click" else "left"
-        count = 2 if action == "double_click" else 1
-        result = await firefox.click(ref, button, count)
+        result = await firefox.click(ref, *_click_kind(action))
     except ElementDisabledError:
         raise ValueError(f"element {element_id} is disabled") from None
     if result.mutations == 0 and not result.url_changed:
@@ -328,14 +394,10 @@ def register_batch_tools(mcp: FastMCP) -> None:
         steps: list[dict[str, Any]], stop_on_error: bool = True
     ) -> str | tuple[str, Image]:
         """
-        Run several steps in one call and return one screenshot at the end.
+        Run several steps in one call, with one screenshot at the end.
 
-        Element IDs are stable, so they stay valid while earlier steps change the
-        page, as long as the element is still on it. A step whose element is gone
-        (e.g. after a navigation) fails as stale, so batch steps on the current page
-        and navigate last.
-
-        Each step is an object with "action" plus its fields:
+        Element numbers stay valid between steps while the element is on the page, so
+        navigate last. Each step is an object:
           {"action": "click"|"double_click"|"right_click"|"hover", "element_id": 3}
           {"action": "type", "element_id": 4, "text": "hello"}
           {"action": "select", "element_id": 5, "option": "Canada"}
@@ -346,10 +408,11 @@ def register_batch_tools(mcp: FastMCP) -> None:
           {"action": "navigate", "url": "https://example.com"}
           {"action": "wait", "seconds": 1}
           {"action": "wait_for", "text": "Saved"}  (or "selector")
+        Without a number, click takes x, y and drag takes x, y, to_x, to_y.
 
         Args:
-            steps: The steps to run in order (at most 25)
-            stop_on_error: Stop at the first failing step (default True)
+            steps: Up to 25, run in order
+            stop_on_error: Stop at the first failing step
         """
         if (firefox := browser.firefox) is not None:
             return await firefox_call(browser, _ff_act(firefox, steps, stop_on_error))

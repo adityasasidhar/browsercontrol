@@ -6,7 +6,7 @@ from fastmcp.utilities.types import Image
 from browsercontrol.browser import browser
 from browsercontrol.elements import ACTION_TIMEOUT_MS, ElementError
 from browsercontrol.firefox.attachment import ElementDisabledError, FirefoxAttachment
-from browsercontrol.pointer import track_pointer
+from browsercontrol.tools._actions import explain, set_checkbox
 from browsercontrol.tools._firefox_mode import FIREFOX_NOTICES, firefox_call
 from browsercontrol.tools._summary import (
     disabled_result,
@@ -15,36 +15,6 @@ from browsercontrol.tools._summary import (
 )
 
 logger = logging.getLogger(__name__)
-
-# What a real click at the input's centre would hit: "self" (the input or one of
-# its labels), "standin" (a styled replacement right next to it), or "covered"
-# (something unrelated, such as a modal, sits on top).
-CHECK_HIT_JS = """
-el => {
-    const parentOf = (n) =>
-        n.parentElement || (n.parentNode instanceof ShadowRoot ? n.parentNode.host : null);
-    const contains = (a, n) => {
-        for (let c = n; c; c = c instanceof ShadowRoot ? c.host : (c.assignedSlot || c.parentNode)) {
-            if (c === a) return true;
-        }
-        return false;
-    };
-    const r = el.getBoundingClientRect();
-    const root = el.getRootNode();
-    const probe = typeof root.elementFromPoint === 'function' ? root : document;
-    const hit = probe.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-    if (!hit) return 'covered';
-    if (contains(el, hit)) return 'self';
-    if (Array.from(el.labels || []).some((l) => contains(l, hit))) return 'self';
-    let anc = el;
-    for (let i = 0; i < 3; i++) {
-        const up = parentOf(anc);
-        if (!up || up === document.body || up === document.documentElement) break;
-        anc = up;
-    }
-    return anc !== el && contains(anc, hit) ? 'standin' : 'covered';
-}
-"""
 
 
 def register_form_tools(mcp: FastMCP) -> None:
@@ -103,11 +73,11 @@ def register_form_tools(mcp: FastMCP) -> None:
     @mcp.tool()
     async def select_option(element_id: int, option: str) -> str | tuple[str, Image]:
         """
-        Select an option from a dropdown by element ID.
+        Select an option in a dropdown.
 
         Args:
-            element_id: The number label of the select element
-            option: The value or visible text of the option to select
+            element_id: Its number on the screenshot
+            option: Its value or visible text
         """
         if (firefox := browser.firefox) is not None:
             return await firefox_call(browser, _ff_select(firefox, element_id, option))
@@ -160,19 +130,16 @@ def register_form_tools(mcp: FastMCP) -> None:
 
         except Exception as e:
             logger.error(f"Select option failed: {e}")
-            raise RuntimeError(f"Select option failed: {e}")
+            raise RuntimeError(f"Select option failed: {explain(e)}") from None
 
     @mcp.tool()
     async def check_checkbox(element_id: int, check: bool = True) -> str | tuple[str, Image]:
         """
-        Check or uncheck a checkbox (or select a radio button) by element ID.
-
-        Idempotent: it sets the state rather than toggling. Works on inputs hidden
-        under a styled replacement, but refuses one covered by a dialog or banner.
+        Set a checkbox or radio button on or off (not a toggle).
 
         Args:
-            element_id: The number label of the checkbox
-            check: True to check, False to uncheck
+            element_id: Its number on the screenshot
+            check: On or off
         """
         if (firefox := browser.firefox) is not None:
             return await firefox_call(browser, _ff_check(firefox, element_id, check))
@@ -184,72 +151,30 @@ def register_form_tools(mcp: FastMCP) -> None:
                 return await element_error_result(browser, e)
 
             logger.info(f"{'Checking' if check else 'Unchecking'} element {element_id}")
-
-            input_type = await element.evaluate(
-                "el => el.tagName.toLowerCase() === 'input' ? (el.type || '').toLowerCase() : ''"
-            )
-            if input_type not in ("checkbox", "radio"):
-                raise ValueError(
-                    f"Element {element_id} is not a checkbox or radio button. "
-                    "check_checkbox only works on those inputs."
-                )
-            if not check and input_type == "radio":
-                raise ValueError(
-                    f"Element {element_id} is a radio button, which cannot be unchecked. "
-                    "Select a different radio in the group instead."
-                )
-
-            if await element.is_disabled():
+            if await element.is_disabled(timeout=ACTION_TIMEOUT_MS):
                 return await disabled_result(browser, element_id, "changed")
-
-            await element.scroll_into_view_if_needed(timeout=ACTION_TIMEOUT_MS)
             target = await browser.codegen_target(element)
-            hit = await element.evaluate(CHECK_HIT_JS)
-            if hit == "self":
-                # check()/uncheck() are idempotent state setters, unlike a raw click.
-                async with track_pointer(browser.page):
-                    if check:
-                        await element.check(timeout=ACTION_TIMEOUT_MS)
-                    else:
-                        await element.uncheck(timeout=ACTION_TIMEOUT_MS)
-            elif hit == "standin":
-                # The real input is hidden under a styled replacement, so a mouse
-                # click would land on the replacement. Click the input directly,
-                # only when its state needs to change, so it stays idempotent.
-                if await element.evaluate("el => el.checked") != check:
-                    await element.dispatch_event("click")
-            else:
-                raise ValueError(
-                    f"Element {element_id} is covered by another element (for example a "
-                    "dialog or banner). Close or dismiss it first."
-                )
-
-            is_checked = await element.evaluate("el => el.checked")
-            if is_checked != check:
-                raise ValueError(
-                    f"Element {element_id} did not change: checked is still {is_checked}. "
-                    "The page may be preventing the change."
-                )
+            await set_checkbox(browser, element, element_id, check)
             browser.log_action("check", target, checked=check)
             image, summary = await get_screenshot_with_summary(browser)
             action = "Checked" if check else "Unchecked"
             return (
-                f"{action} element {element_id} (checked is now {is_checked})\n\n{summary}",
+                f"{action} element {element_id} (checked is now {check})\n\n{summary}",
                 image,
             )
 
         except Exception as e:
             logger.error(f"Check checkbox failed: {e}")
-            raise RuntimeError(f"Check checkbox failed: {e}")
+            raise RuntimeError(f"Check checkbox failed: {explain(e)}") from None
 
     @mcp.tool()
     async def upload_file(element_id: int, file_path: str) -> tuple[str, Image]:
         """
-        Upload a file to a file input element.
+        Upload a file to a file input.
 
         Args:
-            element_id: The number label of the file input
-            file_path: The absolute path to the file to upload
+            element_id: Its number on the screenshot
+            file_path: Absolute path
         """
         try:
             import pathlib

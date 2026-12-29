@@ -10,6 +10,7 @@ from browsercontrol.config import config
 from browsercontrol.elements import ElementError
 from browsercontrol.firefox.attachment import FirefoxAttachment
 from browsercontrol.navigation_policy import NavigationBlockedError, check_navigation_allowed
+from browsercontrol.tools._actions import NOT_SCROLLED, scroll_by
 from browsercontrol.tools._firefox_mode import FIREFOX_NOTICES, firefox_call
 from browsercontrol.tools._summary import element_error_result, get_screenshot_with_summary
 
@@ -159,11 +160,10 @@ def register_navigation_tools(mcp: FastMCP) -> None:
     @mcp.tool()
     async def navigate(url: str) -> str | tuple[str, Image]:
         """
-        Open a URL, or move through history. Returns the annotated screenshot.
+        Open a URL, or go back, forward or reload.
 
         Args:
-            url: The URL to open, or "back", "forward", or "reload" to go back,
-                go forward, or refresh the current page.
+            url: A URL, or "back", "forward" or "reload"
         """
         kind = url.strip().lower()
         if (firefox := browser.firefox) is not None:
@@ -176,20 +176,23 @@ def register_navigation_tools(mcp: FastMCP) -> None:
 
     @mcp.tool()
     async def scroll(
-        direction: Literal["up", "down", "left", "right"] = "down",
+        direction: Literal["up", "down", "left", "right", "top", "bottom"] = "down",
         amount: str = "medium",
         element_id: int | None = None,
     ) -> str | tuple[str, Image]:
         """
         Scroll the page, or bring one element into view.
 
+        If the page itself cannot scroll, the largest scrollable panel in view does.
+
         Args:
-            direction: "up", "down", "left", or "right"
-            amount: "small" (100px), "medium" (400px), "large" (800px),
-                    "page" (full viewport), "top", "bottom", or pixels like "500"
-            element_id: Scroll this element (number label) into the middle of the
-                viewport instead; direction and amount are ignored
+            direction: Which way, or straight to the top or bottom
+            amount: "small" (100px), "medium" (400px), "large" (800px), "page", "top", "bottom",
+                or pixels like "500"
+            element_id: Bring this element into view instead
         """
+        if direction in ("top", "bottom"):
+            amount = direction
         if (firefox := browser.firefox) is not None:
             return await firefox_call(browser, _ff_scroll(firefox, direction, amount, element_id))
         try:
@@ -207,34 +210,22 @@ def register_navigation_tools(mcp: FastMCP) -> None:
                 image, summary = await get_screenshot_with_summary(browser)
                 return f"Scrolled to element {element_id}\n\n{summary}", image
 
-            if amount == "top":
-                await browser.page.evaluate("window.scrollTo(0, 0)")
-                browser.log_action("scroll", dx=0, dy=-1_000_000)
-                image, summary = await get_screenshot_with_summary(browser)
-                return f"Scrolled to top\n\n{summary}", image
-
-            if amount == "bottom":
-                await browser.page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
-                browser.log_action("scroll", dx=0, dy=1_000_000)
-                image, summary = await get_screenshot_with_summary(browser)
-                return f"Scrolled to bottom\n\n{summary}", image
-
-            pixels = _scroll_pixels(amount)
-
-            if direction == "up":
-                await browser.page.evaluate(f"window.scrollBy(0, -{pixels})")
-            elif direction == "down":
-                await browser.page.evaluate(f"window.scrollBy(0, {pixels})")
-            elif direction == "left":
-                await browser.page.evaluate(f"window.scrollBy(-{pixels}, 0)")
-            elif direction == "right":
-                await browser.page.evaluate(f"window.scrollBy({pixels}, 0)")
-
-            dx = {"left": -pixels, "right": pixels}.get(direction, 0)
-            dy = {"up": -pixels, "down": pixels}.get(direction, 0)
-            browser.log_action("scroll", dx=dx, dy=dy)
+            if amount in ("top", "bottom"):
+                direction = "up" if amount == "top" else "down"
+                where = await scroll_by(browser, 0, -1_000_000 if amount == "top" else 1_000_000)
+                done = f"Scrolled to {amount}"
+            else:
+                pixels = _scroll_pixels(amount)
+                dx = {"left": -pixels, "right": pixels}.get(direction, 0)
+                dy = {"up": -pixels, "down": pixels}.get(direction, 0)
+                where = await scroll_by(browser, dx, dy, fit=amount in SCROLL_AMOUNTS)
+                done = (
+                    f"Scrolled {direction} by {pixels}px" if not where else f"Scrolled {direction}"
+                )
             image, summary = await get_screenshot_with_summary(browser)
-            return f"Scrolled {direction} by {pixels}px\n\n{summary}", image
+            if where is None:
+                done, where = NOT_SCROLLED.format(direction=direction), "."
+            return f"{done}{where}\n\n{summary}", image
 
         except Exception as e:
             logger.error(f"Scroll failed: {e}")

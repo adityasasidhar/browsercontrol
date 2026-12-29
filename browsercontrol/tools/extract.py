@@ -293,33 +293,21 @@ def register_extract_tools(mcp: FastMCP) -> None:
         limit: int = 100,
     ) -> str:
         """
-        Extract structured data from the page: fields by selector, a table, or links.
+        Extract fields, a table, or links from the page as structured data.
 
-        kind="schema" (default) reads the fields in schema. Each value is a CSS
-        selector, optionally with "@attr" to read an attribute ("a@href", "img@src";
-        href/src come back absolute). Without @attr you get the text (or a form
-        field's value). A one-item list returns every match, and an object with
-        "_selector" scopes its fields to that element. Example:
-
-          {"title": "h1",
-           "products": [{"_selector": ".product", "name": "h3", "price": ".price",
-                         "url": "a@href"}],
-           "tags": [".tag"]}
-
-        Selectors use the main document (not iframes or shadow DOM).
-
-        kind="table" reads an HTML <table> or ARIA table/grid: the one holding
-        element_id, else table number index. kind="links" lists the page's links as
-        JSON (text, absolute href, visible).
+        "schema" maps names to CSS selectors, with "@attr" to read an attribute. A one-item list
+        returns every match; an object with "_selector" scopes its fields. Not for iframes or
+        shadow DOM. Example:
+          {"title": "h1", "products": [{"_selector": ".product", "name": "h3", "url": "a@href"}]}
 
         Args:
-            kind: "schema" (default), "table", or "links"
-            schema: For "schema": the fields to extract, as described above
-            element_id: For "table": an element inside (or containing) the table
-            index: For "table": which table on the page, 1-based, when element_id is omitted
-            output_format: For "table": "json" (rows keyed by header), "markdown", or "csv"
-            contains: For "links": only links whose text or URL contains this (case-insensitive)
-            limit: For "links": maximum number of links to return (default 100)
+            kind: What to extract
+            schema: The fields, for "schema"
+            element_id: For "table": an element in it
+            index: For "table": which one, from 1
+            output_format: For "table"
+            contains: For "links": text or URL filter
+            limit: For "links": how many at most
         """
         if kind == "table":
             return await _extract_table(element_id, index, output_format)

@@ -18,6 +18,7 @@ from browsercontrol.browser import browser
 from browsercontrol.config import config
 from browsercontrol.session import Session, url_matches
 from browsercontrol.tools._summary import get_screenshot_with_summary
+from browsercontrol.turns import let_others_run
 
 logger = logging.getLogger(__name__)
 
@@ -226,19 +227,16 @@ def register_network_tools(mcp: FastMCP) -> None:
         """
         Answer matching requests with a canned response, or block them, in every tab.
 
-        Use it to test error states (status=500), stub an API, or block trackers
-        (abort=True). Replaces any earlier mock with the same pattern. remove=True
-        takes mocks away again, so requests reach the network.
+        Replaces an earlier mock with the same pattern.
 
         Args:
-            url_pattern: Substring of the URL, a glob like "**/api/users*", or "re:<regex>"
-            status: HTTP status to return (default 200)
-            body: Response body (e.g. a JSON string)
-            content_type: Content-Type of the body (default application/json)
+            url_pattern: Substring, glob like "**/api/users*", or "re:<regex>"
+            status: HTTP status
+            body: Response body
+            content_type: Type of the body
             headers: Extra response headers
-            abort: Fail matching requests with a network error instead of responding
-            remove: Remove the mock for url_pattern (or every mock, if url_pattern is
-                omitted) instead of adding one
+            abort: Block the requests instead
+            remove: Remove this mock, or all without url_pattern
         """
         if remove:
             return await _clear_mocks(url_pattern)
@@ -249,11 +247,11 @@ def register_network_tools(mcp: FastMCP) -> None:
     @mcp.tool()
     async def get_request_details(request_id: int, include_body: bool = True) -> str:
         """
-        Show one captured request in full: headers, POST data, response headers and body.
+        Show a captured request's headers, POST data, and response.
 
         Args:
-            request_id: The #id shown by get_network_requests or wait_for_response
-            include_body: Include the response body (text, truncated; binary as base64)
+            request_id: #id from get_network_requests or wait_for_response
+            include_body: Include the response body (truncated)
         """
         try:
             await browser.ensure_started()
@@ -292,15 +290,14 @@ def register_network_tools(mcp: FastMCP) -> None:
         url_pattern: str, status: int | None = None, timeout_seconds: float = 10.0
     ) -> tuple[str, Image]:
         """
-        Wait for a network response whose URL matches, e.g. the API call a click triggered.
+        Wait for a network response whose URL matches.
 
-        Responses that arrived during the previous tool call count, so call this
-        right after the action that sends the request.
+        Call it right after the action that sends the request: responses during that call count.
 
         Args:
-            url_pattern: Substring of the URL, a glob like "**/api/save*", or "re:<regex>"
-            status: Only accept this HTTP status
-            timeout_seconds: Give up after this long (default 10)
+            url_pattern: Substring, glob like "**/api/save*", or "re:<regex>"
+            status: Only this HTTP status
+            timeout_seconds: Give up after this long
         """
         try:
             await browser.ensure_started()
@@ -322,11 +319,13 @@ def register_network_tools(mcp: FastMCP) -> None:
             )
             if entry is None:
                 try:
-                    response = await browser.page.wait_for_event(
-                        "response",
-                        predicate=lambda r: accepts(r.url, r.status),
-                        timeout=timeout_seconds * 1000,
-                    )
+                    # The request may come from a call that was sent along with this one.
+                    async with let_others_run():
+                        response = await browser.page.wait_for_event(
+                            "response",
+                            predicate=lambda r: accepts(r.url, r.status),
+                            timeout=timeout_seconds * 1000,
+                        )
                 except Exception:
                     image, summary = await get_screenshot_with_summary(browser)
                     return (
@@ -360,13 +359,11 @@ def register_network_tools(mcp: FastMCP) -> None:
     @mcp.tool()
     async def export_har(name: str = "", include_bodies: bool = False) -> str:
         """
-        Save the captured network traffic (last 100 requests) as a HAR file.
-
-        Open it in Chrome DevTools (Network > Import) or any HAR viewer.
+        Save the last 100 network requests as a HAR file.
 
         Args:
-            name: File name without extension (default: timestamp)
-            include_bodies: Also save response bodies (up to 1MB each)
+            name: File name without extension
+            include_bodies: Save response bodies too, up to 1MB each
         """
         try:
             await browser.ensure_started()

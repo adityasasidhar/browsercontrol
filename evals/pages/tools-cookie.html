@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Cookie Task</title>
+<link rel="stylesheet" type="text/css" href="../core/core.css">
+<script src="../core/core.js"></script>
+<script>
+var code = function () {
+  var out = '';
+  for (var i = 0; i < 6; i++) out += core.sample('ABCDEFGHJKLMNPQRSTUVWXYZ23456789'.split(''));
+  return out;
+};
+var finish = function (ok) { core.endEpisode(ok ? 1 : -1); };
+var genProblem = function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var name = 'pref_' + core.randi(10, 99), secret = code();
+  $('query').textContent =
+    'Set a cookie for this site named ' + name + ' with the value ' + secret + ', then click Check.';
+  $('go').onclick = function () {
+    finish(document.cookie.split('; ').indexOf(name + '=' + secret) >= 0);
+  };
+};
+window.onload = function () { core.startEpisode(); };
+</script>
+</head>
+<body>
+<div id="wrap"><div id="query"></div><div id="area"><button id="go">Check</button></div></div>
+</body>
+</html>

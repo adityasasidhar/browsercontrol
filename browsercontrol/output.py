@@ -23,6 +23,9 @@ logger = logging.getLogger(__name__)
 # text: element list only, no image.
 # diff: an image only when the page changed a lot; otherwise the element list with changes marked.
 # none: no image and no element list, just a count; call screenshot() to look.
+#
+# "changed" is not a mode an agent can choose. Tools that read the page rather than act on
+# it use it in place of "image", to skip a screenshot identical to the last one.
 
 # In diff mode, a new image is sent once this share of elements appeared or disappeared.
 DIFF_IMAGE_THRESHOLD = 0.5
@@ -94,7 +97,13 @@ def element_label(elem: dict[str, Any]) -> str:
     # Collapse whitespace so multi-line text (e.g. a <select>'s options)
     # cannot break the one-line-per-element format.
     text = " ".join((elem.get("text") or "").split())[:40]
-    return f"{label} - {text}" if text else label
+    if text:
+        return f"{label} - {text}"
+    # An icon or a bare field: its id or class is the only name it has.
+    if elem.get("id"):
+        return f"{label} #{str(elem['id'])[:30]}"
+    classes = str(elem.get("className") or "").split()
+    return f"{label} .{'.'.join(classes)[:30]}" if classes else label
 
 
 def diff_elements(previous: ElementMap, current: ElementMap) -> tuple[set[int], list[str]]:
@@ -108,6 +117,14 @@ def diff_elements(previous: ElementMap, current: ElementMap) -> tuple[set[int], 
     return added, removed
 
 
+def _looks(elem_map: ElementMap) -> dict[int, tuple[Any, ...]]:
+    """What the screenshot shows of each element: its label and its box."""
+    return {
+        eid: (element_label(e), *(round(e.get(k) or 0) for k in ("x", "y", "width", "height")))
+        for eid, e in elem_map.items()
+    }
+
+
 def wants_image(
     mode: str,
     previous: ElementMap | None,
@@ -118,6 +135,8 @@ def wants_image(
     """Whether a result in ``mode`` should carry a new screenshot."""
     if mode == "image":
         return True
+    if mode == "changed":
+        return previous is None or previous_url != url or _looks(previous) != _looks(current)
     if mode != "diff":
         return False
     if previous is None or previous_url != url:

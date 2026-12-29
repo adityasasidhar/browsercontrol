@@ -28,13 +28,13 @@ Returns text, or text and a fresh annotated screenshot, depending on the action 
 | Parameter | Type | Default | Description |
 | --- | --- | --- | --- |
 | `format` | `Literal["markdown", "text", "aria", "info"]` | `"markdown"` | "markdown" (default), "text", "aria", or "info" |
-| `element_id` | `int \| None` | `None` | The element to read, for "text" (required) and "aria" |
+| `element_id` | `int \| None` | `None` | The element to read, for "text" and "aria"; omit for the whole page |
 | `depth` | `int \| None` | `None` | For "aria": maximum nesting depth to include; omit for the full tree |
 
 | `format` | Returns |
 | --- | --- |
-| `markdown` | The page as Markdown, with scripts and styles stripped, cut off at 30,000 characters, plus the annotated screenshot. |
-| `text` | The full, current text of `element_id` (required), read from the live element, so it is the whole text rather than the 40-character label from the element list (up to 10,000 characters). Form fields return their current value. Text only. |
+| `markdown` | The page as Markdown, with scripts and styles stripped, cut off at 30,000 characters, plus the annotated screenshot if the elements changed since the last one. |
+| `text` | The visible text of the page, or the full, current text of `element_id`, read from the live element, so it is the whole text rather than the 40-character label from the element list (up to 10,000 characters). Form fields return their current value. Text only. |
 | `aria` | Playwright's YAML-like ARIA snapshot of the page, or of `element_id`: roles, accessible names, and text, nested as the page is (up to 20,000 characters; pass `depth` or `element_id` to narrow a larger tree). It is much cheaper than a screenshot, so use it to read text-heavy pages or to find headings, landmarks, and form controls before acting. Element IDs still come from the annotated screenshot. Text only. |
 | `info` | Just the page title and URL. Text only. |
 
@@ -113,7 +113,7 @@ Returns text and a fresh annotated screenshot.
 | --- | --- | --- | --- |
 | `script` | `str` | required | JavaScript code to run, e.g. "document.title" or "() => window.myApp.state" |
 
-Evaluates JavaScript in the page and returns the result, with a fresh screenshot. Objects and arrays come back as JSON, `null` and `undefined` as `undefined`, and a promise is awaited. A JavaScript error comes back as `JavaScript error: …` text rather than failing the call. Use it to read state, inspect variables, or debug; for acting on the page, numbered tools are safer.
+Evaluates JavaScript in the page and returns the result. A fresh screenshot comes with it only if the interactive elements changed (appeared, disappeared, moved, or were relabelled) since the last one; call `screenshot()` to see other changes. Positions measured in JavaScript are page pixels, so when screenshots are downscaled the result says what to multiply them by for `click(x, y)`. Objects and arrays come back as JSON, `null` and `undefined` as `undefined`, and a promise is awaited. A JavaScript error comes back as `JavaScript error: …` text rather than failing the call. Use it to read state, inspect variables, or debug; for acting on the page, numbered tools are safer.
 
 ```text
 → run_javascript("document.title")

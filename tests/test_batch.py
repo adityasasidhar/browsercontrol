@@ -75,7 +75,11 @@ class TestStepActionsAreHandled:
     """Every advertised action must have an executor, so a new one cannot be forgotten."""
 
     @pytest.mark.parametrize("action", STEP_ACTIONS)
-    async def test_run_step_handles_every_action(self, manager: Any, action: str) -> None:
+    async def test_run_step_handles_every_action(
+        self, manager: Any, locator: AsyncMock, mock_page: Any, action: str
+    ) -> None:
+        mock_page.evaluate.return_value = {"moved": [0, 1], "panel": None}
+        locator.evaluate.return_value = False if action == "check" else "fill"
         result = await _run_step({"action": action, **FULL_STEP})
         assert isinstance(result, str)
         assert result
@@ -194,11 +198,18 @@ class TestPageSteps:
     async def test_scroll(
         self, manager: Any, mock_page: Any, step: dict[str, Any], dx: int, dy: int
     ) -> None:
+        mock_page.evaluate.return_value = {"moved": [dx or 1, dy], "panel": None}
         result = await _run_step(step)
 
-        mock_page.evaluate.assert_awaited_once_with("([x, y]) => window.scrollBy(x, y)", [dx, dy])
+        assert mock_page.evaluate.await_args.args[1][:2] == [dx, dy]
         manager.log_action.assert_called_once_with("scroll", dx=dx, dy=dy)
         assert result.startswith("scrolled ")
+
+    async def test_scroll_that_moves_nothing_fails(self, manager: Any, mock_page: Any) -> None:
+        mock_page.evaluate.return_value = {"moved": [0, 0], "panel": None}
+        with pytest.raises(ValueError, match="Nothing on screen can scroll down"):
+            await _run_step({"action": "scroll"})
+        manager.log_action.assert_not_called()
 
     def test_scroll_amounts_match_the_scroll_tool(self) -> None:
         assert SCROLL_AMOUNTS == {"small": 100, "medium": 400, "large": 800, "page": 720}
@@ -296,7 +307,7 @@ class TestElementSteps:
     ) -> None:
         locator.evaluate.return_value = "none"
 
-        with pytest.raises(ValueError, match="element 5 is not a text field"):
+        with pytest.raises(ValueError, match=r"Element 5 .* is not a text field"):
             await _run_step({"action": "type", "element_id": 5, "text": "x"})
 
         locator.fill.assert_not_awaited()
@@ -327,6 +338,7 @@ class TestElementSteps:
         checked: bool,
         word: str,
     ) -> None:
+        locator.evaluate.return_value = False  # A role="checkbox" widget, not an <input>.
         result = await _run_step({"action": "check", "element_id": 8, **step_extra})
 
         locator.set_checked.assert_awaited_once_with(checked, timeout=ACTION_TIMEOUT_MS)

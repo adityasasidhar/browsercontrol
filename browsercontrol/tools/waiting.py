@@ -98,20 +98,17 @@ def register_waiting_tools(mcp: FastMCP) -> None:
         seconds: float | None = None,
     ) -> str | tuple[str, Image]:
         """
-        Wait until a condition holds, or for a fixed time.
+        Wait for text, a CSS selector and/or network_idle, or for a fixed time.
 
-        Give text, a CSS selector, and/or network_idle. With none, it waits for the
-        page to settle (load, network quiet, DOM quiet). Returns the screenshot
-        either way and says whether the wait timed out. Pass seconds only for a
-        plain pause (animations); prefer a condition.
+        With no arguments, waits for the page to settle. Says if it timed out.
 
         Args:
-            text: Wait for an element containing this text
-            selector: Wait for an element matching this CSS selector
-            state: "visible" (default), "hidden", "attached", or "detached"
-            network_idle: Also wait until no request has been in flight for 500ms
-            timeout_seconds: Give up after this long (default 10)
-            seconds: Just pause this long, then return the screenshot (no condition)
+            text: Text to wait for
+            selector: CSS selector to wait for
+            state: What the element must be
+            network_idle: Wait until no request ran for 500ms
+            timeout_seconds: Give up after this long
+            seconds: Only pause this long; prefer a condition
         """
         if (firefox := browser.firefox) is not None:
             return await firefox_call(
@@ -167,15 +164,13 @@ def register_waiting_tools(mcp: FastMCP) -> None:
     @mcp.tool()
     async def handle_dialog(accept: bool = True, prompt_text: str | None = None) -> str:
         """
-        Choose how to answer the next JS dialog (alert, confirm, prompt, beforeunload).
+        Choose how to answer the next JS dialog; call it before the action that opens it.
 
-        Call it before the action that opens the dialog. Without it, confirms and
-        prompts are dismissed and alerts acknowledged; either way the next
-        screenshot's text reports the dialog and how it was answered.
+        Otherwise confirms and prompts are dismissed and alerts accepted.
 
         Args:
-            accept: True to press OK, False to press Cancel
-            prompt_text: Text to enter into a prompt() dialog (only used when accepting)
+            accept: OK, or Cancel if false
+            prompt_text: Text for a prompt()
         """
         await browser.ensure_started()
         browser.session.dialog_policy = {"accept": accept, "prompt_text": prompt_text}
@@ -192,7 +187,9 @@ def register_waiting_tools(mcp: FastMCP) -> None:
 
     @mcp.tool()
     async def list_downloads() -> str:
-        """List files downloaded in this session, with where they were saved."""
+        """
+        List this session's downloaded files and where they were saved.
+        """
         await browser.ensure_started()
         downloads = browser.session.downloads
         if not downloads:

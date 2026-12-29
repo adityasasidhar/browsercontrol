@@ -30,15 +30,13 @@ class TestGetPageContent:
         mock_page.content.return_value = "<html><body><h1>Test</h1><p>Content</p></body></html>"
 
         with patch("browsercontrol.tools.content.browser", mock_browser_manager):
-            with patch("markdownify.markdownify") as mock_md:
-                mock_md.return_value = "# Test\n\nContent"
-                mock_browser_manager.page = mock_page
+            mock_browser_manager.page = mock_page
 
-                tool = await mcp_server.get_tool("get_page_content")
-                result = await tool.fn()
+            tool = await mcp_server.get_tool("get_page_content")
+            result = await tool.fn()
 
-                assert "# Test" in result[0]
-                assert "Content" in result[0]
+            assert "# Test" in result[0]
+            assert "Content" in result[0]
 
 
 class TestGetText:
@@ -280,3 +278,20 @@ class TestSavePdf:
             with pytest.raises(RuntimeError, match="BROWSER_HEADLESS=true"):
                 await tool.fn()
         assert list(tmp_path.iterdir()) == []
+
+
+def test_markdown_leaves_out_code_and_keeps_the_text_around_it() -> None:
+    from browsercontrol.tools.content import _markdown
+
+    html = (
+        "<html><head><style>.a { color: red }</style><script>var secret = 1;</script></head>"
+        "<body><h1>Title</h1><script type='application/json'>{\"k\": 2}</script>"
+        "<p>Before <script>inline()</script>after</p><template><b>later</b></template>"
+        "<noscript>Enable JavaScript</noscript><pre>var shown = 3;</pre></body></html>"
+    )
+    markdown = _markdown(html)
+    for hidden in ("color: red", "secret", '"k"', "inline()", "later", "Enable JavaScript"):
+        assert hidden not in markdown
+    assert "# Title" in markdown
+    assert "Before after" in markdown
+    assert "var shown = 3;" in markdown

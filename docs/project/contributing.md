@@ -50,7 +50,7 @@ Pre-commit also runs actionlint on the GitHub Actions workflows, `uv-lock` to ke
 
 ## Add a tool
 
-1. Put it in the matching module under `browsercontrol/tools/` and decorate it with `@mcp.tool()`. Its docstring and parameter descriptions are what clients see, so make them actionable.
+1. Put it in the matching module under `browsercontrol/tools/` and decorate it with `@mcp.tool()`. Its docstring and parameter descriptions are what clients see, so make them actionable. They are also sent to the model on every step, so keep them short.
 2. Start with `await browser.ensure_started()`. Resolve elements with `await browser.resolve_element(id)` and catch `ElementError` with `element_error_result`. Never act at stored coordinates.
 3. Return `tuple[str, Image]` built with `get_screenshot_with_summary(browser)` if the tool changes the page, or `str` if it only reads.
 4. For element actions, call `browser.codegen_target(locator)` before acting and `browser.log_action(...)` after, so [`export_test`](/reference/recording#export_test) can reproduce it. Add a step to `act` if it makes sense in a batch.
