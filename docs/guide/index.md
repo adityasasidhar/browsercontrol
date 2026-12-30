@@ -5,7 +5,7 @@ description: What BrowserControl is, what an agent sees when it uses it, and whe
 
 # Introduction
 
-BrowserControl is a local [MCP](https://modelcontextprotocol.io) server that gives an AI agent a real Chromium or Firefox browser. Your MCP client starts it, the agent calls its tools, and every tool that changes the page answers with a fresh screenshot of it.
+BrowserControl is a local [MCP](https://modelcontextprotocol.io) server that gives an AI agent a real Chromium or Firefox browser. Your MCP client starts it, the agent calls its tools, and by default every tool that changes the page answers with a fresh screenshot of it.
 
 ## What the agent sees
 
@@ -27,7 +27,7 @@ To use a control, the agent passes its number: `type_text(3, "hello")`, then `cl
 
 ## The one rule
 
-Numbers belong to the screenshot they came from. Every action returns a new screenshot with a new map, and a control that was <Mark n="7">Submit</Mark> a moment ago may be number 9 now. An agent should read the newest map before every action that takes an ID.
+A number stays with its element. A control that was <Mark n="7">Submit</Mark> a moment ago is still number 7 for as long as it stays on the page. Elements that appear get new numbers, and numbering restarts on a new page.
 
 If an ID has gone out of date, BrowserControl doesn't guess. It refuses to act and returns a fresh screenshot to pick again from.
 

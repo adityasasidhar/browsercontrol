@@ -23,7 +23,7 @@ description: Check a page on phones and tablets, in dark mode, and in other time
 | A phone, quickly | `emulate(device="iPhone 13")` | Screen size, user agent, and touch input, then a reload |
 | A phone, exactly | `session("create", "phone", device="iPhone 13")` | A new context created as that device, pixel ratio and mobile layout viewport included |
 
-Device pixel ratio and the mobile layout viewport can only be set when a browser context is created, which is why the exact option opens a new [session](/concepts/sessions). `list_devices("iphone")` shows the available names (about 140 phones, tablets, and desktops).
+Device pixel ratio and the mobile layout viewport can only be set when a browser context is created, which is why the exact option opens a new [session](/concepts/sessions). `list_devices("iphone")` shows the available names (about 200 phones, tablets, and desktops).
 
 ## Other conditions
 

@@ -33,8 +33,8 @@ Returns text, or text and a fresh annotated screenshot, depending on the action 
 
 | `format` | Returns |
 | --- | --- |
-| `markdown` | The page as Markdown, with scripts and styles stripped, cut off at 30,000 characters, plus the annotated screenshot if the elements changed since the last one. |
-| `text` | The visible text of the page, or the full, current text of `element_id`, read from the live element, so it is the whole text rather than the 40-character label from the element list (up to 10,000 characters). Form fields return their current value. Text only. |
+| `markdown` | The page as Markdown, with scripts and styles stripped, cut off at 30,000 characters, plus the annotated screenshot if the page changed since the last one (a new URL, or elements added, removed, moved, resized, or relabelled). |
+| `text` | The visible text of the page, or the full, current text of `element_id`, read from the live element, so it is the whole text rather than the 40-character label from the element list (up to 10,000 characters). Form fields return their current value. In [your own Firefox](/recipes/your-firefox), the whole page's text is converted from its HTML, so it can include hidden text. Text only. |
 | `aria` | Playwright's YAML-like ARIA snapshot of the page, or of `element_id`: roles, accessible names, and text, nested as the page is (up to 20,000 characters; pass `depth` or `element_id` to narrow a larger tree). It is much cheaper than a screenshot, so use it to read text-heavy pages or to find headings, landmarks, and form controls before acting. Element IDs still come from the annotated screenshot. Text only. |
 | `info` | Just the page title and URL. Text only. |
 

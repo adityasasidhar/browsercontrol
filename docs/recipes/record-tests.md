@@ -62,7 +62,7 @@ def test_login_flow(page: Page) -> None:
     page.get_by_label("Email", exact=True).fill("user@example.com")
     page.get_by_label("Password", exact=True).fill(os.environ["BC_SECRET_1"])
     page.get_by_role("button", name="Sign in", exact=True).click()
-    expect(page.get_by_text("Dashboard").first).to_be_visible()
+    expect(page.get_by_text("Dashboard").filter(visible=True).first).to_be_visible()
 ```
 
 The response includes the file path (`test_login_flow.py` or `login_flow.spec.ts` in `~/.browsercontrol/generated_tests`) and the command to run it.

@@ -5,7 +5,7 @@
 <h3 align="center">Un navegador real para tu agente de IA</h3>
 
 <p align="center">
-  Automatización de navegador con Set of Marks · servidor MCP · <b>80 herramientas</b>
+  Automatización de navegador con Set of Marks · servidor MCP · <b>39 herramientas</b>
 </p>
 
 <p align="center">
@@ -15,7 +15,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/github/license/adityasasidhar/browsercontrol" alt="Licencia MIT"></a>
   <br>
   <a href="https://adityasasidhar.github.io/browsercontrol/"><img src="https://img.shields.io/badge/docs-en_inglés-7c5cff?logo=readthedocs&logoColor=white" alt="Documentación"></a>
-  <a href="https://adityasasidhar.github.io/browsercontrol/reference/"><img src="https://img.shields.io/badge/MCP-80_herramientas-7c5cff?logo=modelcontextprotocol&logoColor=white" alt="80 herramientas MCP"></a>
+  <a href="https://adityasasidhar.github.io/browsercontrol/reference/"><img src="https://img.shields.io/badge/MCP-39_herramientas-7c5cff?logo=modelcontextprotocol&logoColor=white" alt="39 herramientas MCP"></a>
   <a href="https://registry.modelcontextprotocol.io/v0/servers?search=io.github.adityasasidhar/browsercontrol"><img src="https://img.shields.io/badge/Registro_MCP-publicado-555" alt="Registro MCP"></a>
 </p>
 
@@ -27,7 +27,7 @@
 
 <p align="center">
   <b>BrowserControl es un servidor <a href="https://modelcontextprotocol.io">MCP</a> que permite a Claude, Codex, Cursor, VS Code o cualquier otro cliente MCP manejar un navegador Chromium o Firefox real en tu equipo.</b>
-  Después de cada acción, el agente recibe una captura de pantalla con <b>un recuadro numerado sobre cada botón, enlace y campo</b>, y la misma lista en texto.
+  Después de actuar sobre una página, el agente recibe una captura de pantalla con <b>un recuadro numerado sobre cada botón, enlace y campo</b>, y la misma lista en texto.
   Para pulsar el botón marcado con el 5, llama a <code>click(5)</code>. Sin selectores CSS y sin adivinar coordenadas.
 </p>
 
@@ -107,7 +107,7 @@ Reinicia el cliente y listo. La configuración para Claude Desktop, Gemini CLI, 
 | **Probar casos límite** | Simular o bloquear respuestas de una API, ralentizar la red, quedarse sin conexión y emular móviles, ubicaciones, zonas horarias y el modo oscuro. |
 | **Grabar** | Guardar trazas de Playwright y convertir lo que hizo el agente en un test de Playwright que se puede ejecutar. |
 
-Consulta [las 80 herramientas](https://adityasasidhar.github.io/browsercontrol/reference/), con todos sus parámetros.
+Consulta [las 39 herramientas](https://adityasasidhar.github.io/browsercontrol/reference/), con todos sus parámetros.
 
 ## Configuraciones habituales
 
@@ -131,8 +131,11 @@ Consulta [las 80 herramientas](https://adityasasidhar.github.io/browsercontrol/r
 
 ```bash
 uvx browsercontrol --transport http
-uvx browsercontrol --transport http --isolate-clients   # una sesión separada por cliente
+BROWSER_AUTH_TOKENS="alice:$(openssl rand -hex 32),bob:$(openssl rand -hex 32)" \
+  uvx browsercontrol --transport http --isolate-clients   # una sesión separada por cliente
 ```
+
+El aislamiento necesita un token por cliente: los clientes que usan el protocolo MCP actual se distinguen por su token con nombre en `BROWSER_AUTH_TOKENS`.
 
 **Limitar adónde puede ir.** Permite solo ciertos sitios con `BROWSER_ALLOWED_DOMAINS` (separados por comas; incluye subdominios). Las herramientas de navegación rechazan todo lo demás, y siempre rechazan las URL `javascript:`, `file:`, `data:` y `chrome:` salvo que definas `BROWSER_ALLOW_UNSAFE_SCHEMES=true`:
 
@@ -146,13 +149,23 @@ uvx browsercontrol --transport http --isolate-clients   # una sesión separada p
 BROWSER_AUTH_TOKEN="$(openssl rand -hex 32)" uvx browsercontrol --transport http
 ```
 
+**Gastar menos tokens.** Las capturas son la mayor parte del consumo de tokens de un agente, así que por defecto se envían en WebP y con 1024 píxeles de ancho. Para gastar menos, ofrece solo las herramientas de uso diario, o pide al agente que llame a `set_response_mode("diff")` para recibir una captura solo cuando la página cambie:
+
+```json
+"env": { "BROWSER_TOOLSETS": "core" }
+```
+
+Para conservar todas las herramientas pero listar solo las de uso diario, define `BROWSER_TOOL_LOADING` como `on-demand`: el agente busca las demás cuando las necesita.
+
+Para capturas a tamaño completo y sin pérdida, define `BROWSER_IMAGE_MAX_WIDTH` como `0` y `BROWSER_IMAGE_FORMAT` como `png`.
+
 Todos los ajustes están en [Configuración](https://adityasasidhar.github.io/browsercontrol/reference/configuration).
 
 ## Conviene saber
 
 - **Se ejecuta en local.** El navegador corre en tu equipo. Nada pasa por un servidor de BrowserControl.
 - **Las sesiones se conservan.** Los perfiles están en `~/.browsercontrol/user_data` (Chromium) y `~/.browsercontrol/user_data-firefox` (Firefox), así que los sitios donde inicias sesión siguen con la sesión abierta entre usos.
-- **Está pensado para modelos con visión.** Cada acción devuelve una imagen. Eso le da al agente la imagen completa, pero gasta más tokens que las herramientas solo de texto. Mira [cómo se compara](https://adityasasidhar.github.io/browsercontrol/concepts/comparison) con otros enfoques.
+- **Está pensado para modelos con visión.** Por defecto, las acciones devuelven una imagen. Eso le da al agente la imagen completa, pero gasta más tokens que las herramientas solo de texto; `set_response_mode` reduce o desactiva las imágenes. Mira [cómo se compara](https://adityasasidhar.github.io/browsercontrol/concepts/comparison) con otros enfoques.
 - **El modo HTTP no tiene autenticación salvo que definas `BROWSER_AUTH_TOKEN`.** Mantenlo en `127.0.0.1` salvo que definas un token o pongas algo delante.
 - **¿Algo no funciona?** Revisa la [solución de problemas](https://adityasasidhar.github.io/browsercontrol/help/troubleshooting) o [abre un issue](https://github.com/adityasasidhar/browsercontrol/issues).
 

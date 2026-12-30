@@ -63,7 +63,7 @@ Returns text and a fresh annotated screenshot.
 | `status` | `int \| None` | `None` | Only accept this HTTP status |
 | `timeout_seconds` | `float` | `10.0` | Give up after this long (default 10) |
 
-Waits for a response whose URL matches and returns its `#id`, status, timing, and a body preview. Responses that arrived during the previous tool call count, so call it right after the action that sends the request.
+Waits for a response whose URL matches and returns its `#id`, status, timing, and, for a text body of up to 100,000 bytes, its first 2,000 characters. Responses that arrived during the previous tool call count, so call it right after the action that sends the request.
 
 ```text
 → click(12)
@@ -87,7 +87,7 @@ Returns text only.
 | `request_id` | `int` | required | The #id shown by get_network_requests or wait_for_response |
 | `include_body` | `bool` | `True` | Include the response body (text, truncated; binary as base64) |
 
-Request headers, POST data, response headers, and the response body (text up to 10,000 characters, binary as base64) for an `#id` from `get_network_requests` or `wait_for_response`. Bodies are read on demand and may be gone once the page has navigated away.
+Request headers, POST data (up to 10,000 characters), response headers, and the response body (text up to 10,000 characters, binary as base64) for an `#id` from `get_network_requests` or `wait_for_response`. Bodies are read on demand and may be gone once the page has navigated away.
 
 ## `export_har` {#export_har}
 
@@ -102,9 +102,9 @@ Returns text only.
 | Parameter | Type | Default | Description |
 | --- | --- | --- | --- |
 | `name` | `str` | `""` | File name without extension (default: timestamp) |
-| `include_bodies` | `bool` | `False` | Also save response bodies (up to 1MB each) |
+| `include_bodies` | `bool` | `False` | Also save response bodies (bodies over 1,000,000 bytes are left out) |
 
-Writes the captured requests (the last 100) to `<recordings dir>/<name>.har`. Open it in Chrome DevTools (Network → Import HAR) or any HAR viewer. `include_bodies=True` adds response bodies.
+Writes the captured requests (the last 100) to `<recordings dir>/<name>.har`. Open it in Chrome DevTools (Network → Import HAR) or any HAR viewer. `include_bodies=True` adds response bodies. A body over 1,000,000 bytes isn't cut short: it is left out, with the reason.
 
 ## See also
 

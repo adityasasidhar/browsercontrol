@@ -34,7 +34,7 @@
 
 <p align="center">
   <b>BrowserControl is an <a href="https://modelcontextprotocol.io">MCP</a> server that lets Claude, Codex, Cursor, VS Code, or any other MCP client drive a real Chromium or Firefox browser on your machine.</b>
-  After every action, the agent gets back a screenshot with a <b>numbered box on every button, link, and field</b>, plus the same list as text.
+  After acting on a page, the agent gets back a screenshot with a <b>numbered box on every button, link, and field</b>, plus the same list as text.
   To press the button marked 5, it calls <code>click(5)</code>. No CSS selectors, no guessing coordinates.
 </p>
 
@@ -192,7 +192,7 @@ Every setting is listed in [Configuration](https://adityasasidhar.github.io/brow
 
 - **It runs locally.** The browser runs on your machine. Nothing goes through a BrowserControl server.
 - **Logins are kept.** Profiles in `~/.browsercontrol` keep you signed in between runs.
-- **It's built for vision models.** Every action returns an image. That gives the agent the full picture, but uses more tokens than text-only tools. See [how it compares](https://adityasasidhar.github.io/browsercontrol/concepts/comparison) to other approaches.
+- **It's built for vision models.** By default, actions return an image. That gives the agent the full picture, but uses more tokens than text-only tools; `set_response_mode` turns images down or off. See [how it compares](https://adityasasidhar.github.io/browsercontrol/concepts/comparison) to other approaches.
 - **The HTTP mode has no authentication unless you set `BROWSER_AUTH_TOKEN`.** Keep it on `127.0.0.1` unless you set a token or put something in front of it.
 - **Something not working?** Check [Troubleshooting](https://adityasasidhar.github.io/browsercontrol/help/troubleshooting), or [open an issue](https://github.com/adityasasidhar/browsercontrol/issues).
 

@@ -35,13 +35,13 @@ Ask:
 The agent works in three moves:
 
 1. `type_text(3, "BrowserControl demo")`. The response is a **new** screenshot and map.
-2. It finds Submit again **in that new map** and calls `click` with its current number.
+2. It checks that Submit is still in that new map and calls `click` with its number.
 3. It checks the result in the returned screenshot, or reads the page with `get_page_content()`.
 
 </div>
 
 ::: tip Why look up Submit again?
-Typing doesn't visibly change the form, but it does produce a new screenshot, and numbering is rebuilt from scratch every time. Here Submit probably kept number 2. On a page that shifts, it wouldn't. Reading the latest map costs nothing, while acting on an old number gets a [stale element](/concepts/set-of-marks#stale-ids) error at best.
+Submit keeps number 2 for as long as it stays on the page, because [numbers are stable](/concepts/set-of-marks#stable-ids). The newest map is still worth reading: it shows elements that have appeared or gone, and a number whose element left the page gets a [stale element](/concepts/set-of-marks#stale-ids) error.
 :::
 
 ## Do it in one call

@@ -25,7 +25,7 @@ BrowserControl records console messages, uncaught errors, and network traffic fo
 → navigate("http://localhost:3000/users")
 ```
 
-If `localhost` refuses the connection, BrowserControl retries with `127.0.0.1` on its own.
+In Chromium, if `localhost` refuses the connection, BrowserControl retries with `127.0.0.1` on its own.
 
 ### Start with uncaught errors
 

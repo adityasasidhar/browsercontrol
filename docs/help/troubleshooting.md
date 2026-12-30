@@ -123,7 +123,7 @@ That's intended: `type_text` replaces the field's value. To append, read it with
 
 ## Localhost {#localhost}
 
-BrowserControl retries `localhost` as `127.0.0.1` when the connection is refused, and Chromium bypasses proxies for loopback addresses. If it still fails:
+In Chromium, BrowserControl retries `localhost` as `127.0.0.1` when the connection is refused (in Firefox, try `127.0.0.1` yourself). Chromium also bypasses proxies for loopback addresses. If it still fails:
 
 - Check the dev server is up: `curl http://localhost:3000`.
 - If it listens only on IPv6 or another interface, use that address.

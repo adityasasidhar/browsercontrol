@@ -70,7 +70,7 @@ def test_checkout(page: Page) -> None:
     page.get_by_label("Password", exact=True).fill(os.environ["BC_SECRET_1"])
     page.once("dialog", lambda dialog: dialog.accept())
     page.get_by_role("button", name="Pay", exact=True).click()
-    expect(page.get_by_text("Order confirmed").first).to_be_visible()
+    expect(page.get_by_text("Order confirmed").filter(visible=True).first).to_be_visible()
 ```
 
 Elements are located by test id, role and name, label, placeholder, or text, falling back to a CSS path, each checked against the live page. Covers navigation, clicks (also at `x`, `y`), typing, keys, selects, checkboxes, uploads, drags, scrolls, waits for text, dialog answers, request mocks and their removal, tabs, and `emulate` settings. Emulated timezones, network throttling, and a device's user agent and touch input become comments, because Playwright sets them only when it creates a context. Typed passwords become `BC_SECRET_n` environment variables. Review the file before committing.

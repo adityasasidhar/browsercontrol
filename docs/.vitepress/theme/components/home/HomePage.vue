@@ -32,7 +32,7 @@ const clients = [
           the page.
         </h1>
         <p class="hero-lede">
-          BrowserControl is a local MCP server that gives AI agents a real Chromium browser.
+          BrowserControl is a local MCP server that gives AI agents a real Chromium or Firefox browser.
           Every action returns a screenshot with a number on everything clickable, so your
           agent says <code>click(7)</code> instead of guessing selectors.
         </p>
@@ -95,7 +95,7 @@ const clients = [
             <span class="look-box" style="left: 10%; top: 54%; width: 80%; height: 26%"><b>3</b></span>
           </div>
           <h3><span class="loop-n">3</span> Look</h3>
-          <p>A fresh screenshot comes back with numbered boxes and a matching text list. Old numbers are gone; new ones take their place.</p>
+          <p>A fresh screenshot comes back with numbered boxes and a matching text list. Elements still on the page keep their numbers; new ones get new numbers.</p>
         </li>
       </ol>
     </section>

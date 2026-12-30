@@ -95,7 +95,7 @@ export BROWSER_AUTH_TOKENS="alice:$(openssl rand -hex 32),bob:$(openssl rand -he
 uvx browsercontrol --transport http --isolate-clients
 ```
 
-Each client then sends its own token in the same `Authorization: Bearer <token>` header. Names may use letters, digits, `.`, `_`, and `-`; malformed entries and repeated names or tokens are skipped with a warning that never includes the token. `BROWSER_AUTH_TOKEN` can be set as well, as a shared token that names no client.
+Each client then sends its own token in the same `Authorization: Bearer <token>` header. Names are 1–64 characters: letters, digits, `.`, `_`, and `-`; malformed entries and repeated names or tokens are skipped with a warning that never includes the token. `BROWSER_AUTH_TOKEN` can be set as well, as a shared token that names no client.
 
 The token is read from the environment only. There is deliberately no `--auth-token` flag, because command-line arguments show up in process lists. It also applies to `--transport sse`.
 

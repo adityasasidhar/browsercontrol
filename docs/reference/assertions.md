@@ -33,7 +33,7 @@ Give exactly one of `text`, `url`, or `value`; anything else is an error, as is 
 
 | Check | Passes when | In the exported test |
 | --- | --- | --- |
-| `text` | An element with that text is visible on the page; with `element_id`, that element's text contains it. `present=False` inverts either check. | `expect(page.get_by_text("...").first).to_be_visible()`, or `to_contain_text` / `not_to_contain_text` on the element's locator |
+| `text` | An element with that text is visible on the page; with `element_id`, that element's text contains it. `present=False` inverts either check. | `expect(page.get_by_text("...").filter(visible=True).first).to_be_visible()`, or `to_contain_text` / `not_to_contain_text` on the element's locator |
 | `url` | The current URL matches the pattern: `re:` for a regular expression, `*` or `?` for a glob, anything else a substring. | `expect(page).to_have_url(...)` |
 | `value` | The input, textarea, or select `element_id` holds exactly that value. | `expect(locator).to_have_value(...)`. Values of password fields are never recorded, so their check becomes a comment. |
 

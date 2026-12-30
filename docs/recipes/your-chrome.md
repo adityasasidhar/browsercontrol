@@ -78,7 +78,7 @@ The agent opens a tab of its own rather than taking over the one you're looking 
 
 ### Work as usual
 
-Every tool works the same: numbered screenshots, `find`, `act`, extraction, network capture, recording. [Isolated sessions](/concepts/sessions#isolated-sessions) created while attached open as incognito-like contexts in your Chrome.
+Tools work as usual: numbered screenshots, `find`, `act`, extraction, network capture, recording. The exception is [`save_pdf`](/reference/content#save_pdf), which Chrome supports only when it runs headless. [Isolated sessions](/concepts/sessions#isolated-sessions) created while attached open as incognito-like contexts in your Chrome.
 
 ### Detach
 

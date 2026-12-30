@@ -37,7 +37,7 @@ BrowserControl can also work in your everyday Firefox, through its extension. Yo
 connect(browser="firefox")
 ```
 
-While attached, BrowserControl's own browser is closed and only the tools that work in Firefox are offered; isolated sessions need BrowserControl's own browser. Disconnecting leaves Firefox open. The full walkthrough, and what Firefox can't do, is in [Use your own Firefox](/recipes/your-firefox).
+While attached, BrowserControl's own browser is closed and only the tools that work in Firefox run (the others are refused with a message that lists them); isolated sessions need BrowserControl's own browser. Disconnecting leaves Firefox open. The full walkthrough, and what Firefox can't do, is in [Use your own Firefox](/recipes/your-firefox).
 
 ## Isolated sessions
 

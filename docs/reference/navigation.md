@@ -27,7 +27,7 @@ Returns text and a fresh annotated screenshot.
 | --- | --- | --- | --- |
 | `url` | `str` | required | The URL to open, or "back", "forward", or "reload" to go back, go forward, or refresh the current page. |
 
-Opens the URL in the current tab and waits for it to settle. `http`, `https`, and `about:blank` URLs work. `javascript:`, `file:`, `data:`, and `chrome:` URLs are blocked unless [`BROWSER_ALLOW_UNSAFE_SCHEMES`](/reference/configuration#navigation-policy) is `true`, and when [`BROWSER_ALLOWED_DOMAINS`](/reference/configuration#navigation-policy) is set, so is any host outside it. A blocked URL returns an error that names the URL and the setting. If a `localhost` URL refuses the connection, it retries with `127.0.0.1`. Navigation times out after [`BROWSER_TIMEOUT`](/reference/configuration#browser_timeout) (30 s).
+Opens the URL in the current tab and waits for it to settle. `http`, `https`, and `about:blank` URLs work. `javascript:`, `file:`, `data:`, and `chrome:` URLs are blocked unless [`BROWSER_ALLOW_UNSAFE_SCHEMES`](/reference/configuration#navigation-policy) is `true`, and when [`BROWSER_ALLOWED_DOMAINS`](/reference/configuration#navigation-policy) is set, so is any host outside it. A blocked URL returns an error that names the URL and the setting. In Chromium (not Firefox), if a `localhost` URL refuses the connection, it retries with `127.0.0.1`. Navigation times out after [`BROWSER_TIMEOUT`](/reference/configuration#browser_timeout) (30 s).
 
 Three words move through the tab's history instead (case doesn't matter):
 
@@ -86,7 +86,7 @@ Returns text and a fresh annotated screenshot.
 | Parameter | Type | Default | Description |
 | --- | --- | --- | --- |
 | `direction` | `Literal["up", "down", "left", "right", "top", "bottom"]` | `"down"` | "up", "down", "left", or "right"; "top" and "bottom" go straight there, whatever the amount |
-| `amount` | `str` | `"medium"` | "small" (100px), "medium" (400px), "large" (800px), "page" (full viewport), "top", "bottom", or pixels like "500" |
+| `amount` | `str` | `"medium"` | "small" (100px), "medium" (400px), "large" (800px), "page" (720px, one default viewport height), "top", "bottom", or pixels like "500" |
 | `element_id` | `int \| None` | `None` | Scroll this element (number label) into the middle of the viewport instead; direction and amount are ignored |
 
 | `amount` | Distance |
@@ -104,7 +104,7 @@ Returns text and a fresh annotated screenshot.
 → scroll("down", "bottom")
 ```
 
-When the page itself cannot scroll that way, the largest scrollable panel on screen moves instead, and a named amount is kept below the panel's own size so nothing is skipped. The result says which panel moved, or that nothing on screen could scroll.
+When the page itself cannot scroll that way, the largest scrollable panel on screen moves instead, and a named amount is kept below the panel's own size so nothing is skipped. The result says which panel moved, or that nothing on screen could scroll. In [your own Firefox](/recipes/your-firefox), the scrollable box in the middle of the viewport moves, else the page; the amount isn't reduced to fit the box, and the result doesn't say which one moved.
 
 With `element_id`, it scrolls that element into the middle of the viewport instead, which also works inside nested scroll containers; `direction` and `amount` are ignored. To reach something that has no number yet, use [`find`](#find).
 

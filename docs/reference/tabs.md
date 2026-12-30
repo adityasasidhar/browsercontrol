@@ -32,7 +32,7 @@ Returns text, or text and a fresh annotated screenshot, depending on the action 
 | `list` | Lists the open tabs with their indexes, titles, and URLs. `*` marks the active tab. | text |
 | `new` | Opens a tab, at `url` if given (else blank), and switches to it. The URL goes through the same [navigation policy](/reference/configuration#navigation-policy) as `navigate`. | text + screenshot |
 | `switch` | Focuses tab `index` and returns its screenshot and element map. | text + screenshot |
-| `close` | Closes tab `index`. Closing the active tab switches to another open one, and the indexes after it shift down by one. | text + screenshot |
+| `close` | Closes tab `index`. Closing the active tab switches to another open one, and the indexes after it shift down by one. If it was the last tab, a new blank one opens; in your own Firefox, no tab is left to act on. | text + screenshot |
 
 `switch` and `close` need `index`.
 

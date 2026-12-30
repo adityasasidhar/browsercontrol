@@ -10,9 +10,10 @@ const REPO = 'https://github.com/adityasasidhar/browsercontrol'
 const pyproject = readFileSync(new URL('../../pyproject.toml', import.meta.url), 'utf8')
 const VERSION = pyproject.match(/^version\s*=\s*"([^"]+)"/m)?.[1]
 if (!VERSION) throw new Error('docs config: could not read version from pyproject.toml')
+const TOOL_COUNT: number = JSON.parse(readFileSync(new URL('../public/tools.json', import.meta.url), 'utf8')).count
 
 const description =
-  'A local MCP server that gives AI agents a real Chromium or Firefox browser. Every action returns a screenshot with numbered boxes on what can be clicked, so agents act with click(7) instead of guessing selectors.'
+  'A local MCP server that gives AI agents a real Chromium or Firefox browser. Actions return a screenshot with numbered boxes on what can be clicked, so agents act with click(7) instead of guessing selectors.'
 
 const reference: DefaultTheme.SidebarItem[] = [
   { text: 'All tools', link: '/reference/' },
@@ -159,14 +160,15 @@ export default defineConfig({
         domain: SITE,
         title: 'BrowserControl',
         description:
-          'A local MCP server for browser automation. BrowserControl marks interactive elements in Chromium screenshots with numbered boxes, and agents refer to those numbers in tool calls such as `click(7)`.',
+          'A local MCP server for browser automation. BrowserControl marks interactive elements in Chromium or Firefox screenshots with numbered boxes, and agents refer to those numbers in tool calls such as `click(7)`.',
         details: [
-          'Python 3.11.5+, built on FastMCP and Playwright. MIT licensed. 79 MCP tools; a machine-readable catalog of every tool with its parameters is at ' +
+          'Python 3.11.5+, built on FastMCP and Playwright. MIT licensed. ' +
+            `${TOOL_COUNT} MCP tools; a machine-readable catalog of every tool with its parameters is at ` +
             `${SITE}${BASE}tools.json.`,
           '',
           'Two rules govern correct use:',
           '',
-          '- **Element IDs are ephemeral.** The element map is rebuilt after every action and screenshot. An ID is valid only against the most recent screenshot; never plan two actions from one screenshot. Use `act` to batch steps against one map.',
+          '- **Element IDs stay with their elements.** An element keeps its number while it stays on the page; new elements get new numbers, and numbering restarts on a new page. An ID whose element is gone is refused as stale; pick again from the fresh map in the error. Use `act` to batch several steps.',
           '- **Only what is visible in the viewport is numbered.** A missing number usually means "scroll" or "covered by an overlay", not "absent". `find(query)` searches the whole page, including off-screen content, iframes, and shadow DOM.',
           '',
           `If you are an agent driving BrowserControl, read the agent skill first: ${REPO}/blob/main/skills/browsercontrol/SKILL.md`,

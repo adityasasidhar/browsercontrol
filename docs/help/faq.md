@@ -29,9 +29,9 @@ Firefox gives extensions no way to send real mouse and keyboard input, so in [yo
 
 Only if you start Chrome with remote debugging and attach with `connect`. Even then it opens its own tab and doesn't touch yours unless asked. By default it uses a separate browser with its own profile. In Firefox, it sees only the tabs you share through its extension.
 
-## Why do numbers change after every action?
+## Do numbers change after every action?
 
-Because the page might have changed. Each screenshot is numbered from scratch, so a number always means what you see right now. See [Set of Marks](/concepts/set-of-marks).
+No. An element keeps its number for as long as it stays on the page, and new elements get new numbers. Numbering restarts on a new page. A number whose element is gone is refused, not applied to something else. See [Set of Marks](/concepts/set-of-marks#stable-ids).
 
 ## Can several agents use it at once?
 

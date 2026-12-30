@@ -5,7 +5,7 @@ description: Click, type, press keys, hover, drag, and batch several steps into 
 
 # Interaction
 
-Act on numbered elements. Every tool here returns a fresh annotated screenshot, so the next call has new numbers.
+Act on numbered elements. Every tool here returns the current element list, with an annotated screenshot unless the [response mode](/reference/content#set_response_mode) leaves it out. An element [keeps its number](/concepts/set-of-marks#stable-ids) while it stays on the page.
 
 | Tool | Does | Returns |
 | --- | --- | --- |

@@ -77,7 +77,7 @@ Returns text only.
 | --- | --- | --- | --- |
 | `contains` | `str` | `""` | Only names containing this (case-insensitive), e.g. "iphone" |
 
-Playwright's device catalog: about 140 phones, tablets, and desktops. `contains` filters by name.
+Playwright's device catalog: about 200 phones, tablets, and desktops. `contains` filters by name.
 
 ## See also
 

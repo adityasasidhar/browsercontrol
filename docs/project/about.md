@@ -17,7 +17,7 @@ Every design decision is measured against two questions. Does it make an agent m
 | --- | --- |
 | **Language** | Python 3.11.5+ |
 | **Built on** | [FastMCP](https://gofastmcp.com), [Playwright](https://playwright.dev/python/), [Pillow](https://python-pillow.org) |
-| **Browser** | Chromium, or your own Chrome over CDP |
+| **Browser** | Chromium or Firefox, your own Chrome over CDP, or your own Firefox through the extension |
 | **Quality** | mypy strict, ruff, bandit; tests on Linux, Windows, and macOS |
 | **License** | [MIT](https://github.com/adityasasidhar/browsercontrol/blob/main/LICENSE) |
 

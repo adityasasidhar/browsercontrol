@@ -26,7 +26,7 @@ There are several good ways to give an agent a browser. They differ mostly in **
 
 **Trade-offs**
 
-- Each step returns an image, which costs more tokens than a short text snapshot. The text list helps a text-only model, but the approach is designed for vision models.
+- By default each action returns an image, which costs more tokens than a short text snapshot. The text list helps a text-only model, but the approach is designed for vision models.
 - Only what's on screen is numbered, so long pages need `find` or scrolling.
 
 ## Accessibility snapshots
@@ -72,5 +72,5 @@ Choose it when you want:
 - **Vision and text together**, with targets the model can't get wrong by guessing.
 - **Everything local.** BrowserControl calls no model and needs no API key. The browser, its profile, and its captured traffic stay on your machine.
 - **A full toolbox** in one server: debugging, network mocking, emulation, recording, and test export, alongside the clicks.
-- **Your real browser**: a persistent logged-in profile, or your own Chrome attached over CDP.
+- **Your real browser**: a persistent logged-in profile, your own Chrome attached over CDP, or tabs you share from your own Firefox.
 - **To see the page**: layout and visual bugs, mobile and dark-mode checks, and UIs where the picture matters.

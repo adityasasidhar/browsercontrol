@@ -70,9 +70,9 @@ Returns text and a fresh annotated screenshot.
 | Parameter | Type | Default | Description |
 | --- | --- | --- | --- |
 | `element_id` | `int` | required | The number label of the file input |
-| `file_path` | `str` | required | The absolute path to the file to upload |
+| `file_path` | `str` | required | Path to the file to upload; a relative path is resolved against the server's working directory |
 
-Sets the file on an `<input type="file">` directly, with no native file picker involved. Use an absolute path on the machine running BrowserControl; one file per call.
+Sets the file on an `<input type="file">` directly, with no native file picker involved. The file is on the machine running BrowserControl. Prefer an absolute path, since a relative one is resolved against the server's working directory. One file per call.
 
 ```text
 → upload_file(8, "/home/me/Documents/resume.pdf")
