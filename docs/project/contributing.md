@@ -106,7 +106,7 @@ The tag must match `project.version` in `pyproject.toml`, and the workflow refus
 
 ### Firefox extension
 
-The extension is published on addons.mozilla.org (AMO) from the maintainer's AMO account, by hand; the release workflow doesn't submit it. Submit a new version when `extension/firefox/` changed since the last submission:
+The extension is submitted to addons.mozilla.org (AMO) from the maintainer's AMO account, by hand; the release workflow doesn't submit it. Until the listing is public, the READMEs and [Use your own Firefox](/recipes/your-firefox) tell users to load it from the repository; update them when it goes live. Submit a new version when `extension/firefox/` changed since the last submission:
 
 1. After the release commit (which bumped `extension/firefox/addon/manifest.json`), build the package from the tag:
 
