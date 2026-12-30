@@ -16,6 +16,7 @@ import argparse
 import json
 import os
 import random
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -62,6 +63,22 @@ def install() -> None:
     source = "https://github.com/agi-inc/agisdk"
     subprocess.run(["git", "clone", "-q", source, str(SDK)], check=True)
     subprocess.run(["git", "-C", str(SDK), "checkout", "-q", COMMIT], check=True)
+
+
+def behind_proxy(chrome: str, folder: Path) -> str:
+    """A Chrome launcher that drops BrowserControl's `--no-proxy-server`.
+
+    On a machine that reaches the sites only through a proxy, that flag leaves this one server
+    unable to open anything, while the others use the proxy.
+    """
+    wrapper = folder / "chrome"
+    wrapper.write_text(
+        "#!/bin/bash\n"
+        'for arg; do [[ $arg == --no-proxy-server ]] || keep+=("$arg"); done\n'
+        f'exec {shlex.quote(chrome)} "${{keep[@]}}"\n'
+    )
+    wrapper.chmod(0o700)
+    return str(wrapper)
 
 
 def load_tasks() -> dict[str, dict[str, Any]]:
@@ -141,6 +158,9 @@ class RealRunner(Runner):
                 server = arms.server_config(arm, self.chrome, tmp, keep_profile=True)
                 server["environment"]["BCE_EPISODE"] = token
                 server["environment"]["TZ"] = TIMEZONE
+                if arm.startswith("browsercontrol") and os.environ.get("HTTPS_PROXY"):
+                    launcher = behind_proxy(self.chrome, tmp)
+                    server["environment"]["BROWSER_EXECUTABLE_PATH"] = launcher
                 body = opencode_config(server, self.args.steps, self.extra, SYSTEM)
                 prompt = PROMPT.format(url=url, goal=spec["goal"])
                 stdout, stderr, launched, wall = run_agent(self.args, token, prompt, body, tmp)
