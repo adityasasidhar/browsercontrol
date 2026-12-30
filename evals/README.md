@@ -10,6 +10,7 @@ uv run evals/run.py --selfcheck                                # free: a scripte
 uv run evals/run.py --model minimax-coding-plan/DeepSeek-Flash       # smoke: 3 tasks x 3 servers
 uv run evals/run.py --suite core --seeds 0,1,2                 # 34 tasks x 3 servers x 3 seeds
 uv run evals/run.py --suite tools                              # 5 tasks that need a special tool
+uv run evals/real.py --tasks gomail-4,udriver-3               # REAL v2; all 111 tasks by default
 python3 evals/report.py evals/results/<run>                    # rebuild the report
 ```
 

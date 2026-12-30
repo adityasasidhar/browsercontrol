@@ -13,6 +13,7 @@ finished ones and retries only those lost to infrastructure errors.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import importlib.util
 import json
 import os
@@ -55,7 +56,9 @@ ATTEMPTS = 3
 CHEATS = ("endEpisode", "WOB_", "sendBeacon", "/result/")
 
 
-def opencode_config(server: dict[str, Any], steps: int, extra: dict[str, Any]) -> dict[str, Any]:
+def opencode_config(
+    server: dict[str, Any], steps: int, extra: dict[str, Any], system: str = SYSTEM
+) -> dict[str, Any]:
     """Allow only the browser tools, plus reading files in the (empty) working directory.
 
     Playwright MCP writes the page snapshot after each action to a file there and returns its
@@ -68,7 +71,7 @@ def opencode_config(server: dict[str, Any], steps: int, extra: dict[str, Any]) -
             "eval": {
                 "description": "Browser evaluation agent",
                 "mode": "primary",
-                "system": SYSTEM,
+                "system": system,
                 "steps": steps,
                 "permissions": [
                     {"action": "*", "resource": "*", "effect": "deny"},
@@ -81,7 +84,9 @@ def opencode_config(server: dict[str, Any], steps: int, extra: dict[str, Any]) -
     }
 
 
-def parse_events(lines: list[str], launched: float) -> dict[str, Any]:
+def parse_events(
+    lines: list[str], launched: float, cheats: tuple[str, ...] = CHEATS
+) -> dict[str, Any]:
     """Token, time and tool totals from `opencode run --format json` output."""
     tokens = dict.fromkeys(("input", "cache_read", "cache_write", "output", "reasoning"), 0)
     out: dict[str, Any] = {"steps": 0, "tool_calls": 0, "tool_errors": 0, "peak_context": 0}
@@ -122,7 +127,7 @@ def parse_events(lines: list[str], launched: float) -> dict[str, Any]:
             out["tool_errors"] += state.get("status") == "error"
             names[part.get("tool", "?")] = names.get(part.get("tool", "?"), 0) + 1
             sent = json.dumps(state.get("input") or {})
-            out["cheated"] = out["cheated"] or any(word in sent for word in CHEATS)
+            out["cheated"] = out["cheated"] or any(word in sent for word in cheats)
         elif event.get("type") == "error":
             error = event.get("error") or {}
             out["error"] = f"{error.get('type')}: {error.get('message')}"[:300]
@@ -153,31 +158,84 @@ def outcome(parsed: dict[str, Any], result: dict[str, Any] | None, loads: int, l
     return "timeout" if late else "no-answer"
 
 
-def kill_episode(token: str, process: subprocess.Popen[str]) -> None:
-    """Stop the agent and whatever it started: MCP servers may put Chrome in its own group."""
+def leftovers(token: str) -> list[int]:
+    """Processes started for this episode that are still running."""
+    marker = f"BCE_EPISODE={token}".encode()
+    found = []
+    for proc in Path("/proc").glob("[0-9]*"):
+        try:
+            if marker in (proc / "environ").read_bytes().split(b"\0"):
+                found.append(int(proc.name))
+        except OSError:
+            continue
+    return found
+
+
+def kill_episode(token: str, process: subprocess.Popen[str], grace: float = 0) -> None:
+    """Stop the agent and whatever it started: MCP servers may put Chrome in its own group.
+
+    `grace` is how long the servers get to close Chrome themselves, which saves its profile.
+    """
     if process.poll() is None:
         os.killpg(process.pid, signal.SIGTERM)
         try:
             process.wait(5)
         except subprocess.TimeoutExpired:
             os.killpg(process.pid, signal.SIGKILL)
-    marker = f"BCE_EPISODE={token}".encode()
+    deadline = time.monotonic() + grace
+    while time.monotonic() < deadline and leftovers(token):
+        time.sleep(0.3)
     for sig in (signal.SIGTERM, signal.SIGKILL):
-        found = False
-        for proc in Path("/proc").glob("[0-9]*"):
-            try:
-                if marker in (proc / "environ").read_bytes().split(b"\0"):
-                    os.kill(int(proc.name), sig)
-                    found = True
-            except OSError:
-                continue
+        found = leftovers(token)
+        for pid in found:
+            with contextlib.suppress(OSError):
+                os.kill(pid, sig)
         if not found:
             return
-        time.sleep(1)
+        time.sleep(1 + grace / 4)
+
+
+def run_agent(
+    args: argparse.Namespace, token: str, prompt: str, config: dict[str, Any], tmp: Path
+) -> tuple[str, str, float, float]:
+    """Run OpenCode on one episode: its output, its errors, when it began, seconds taken."""
+    work = tmp / "work"
+    folder = tmp / "config"
+    work.mkdir()
+    folder.mkdir()
+    (folder / "opencode.json").write_text(json.dumps(config))
+    env = {
+        **os.environ,
+        "BCE_EPISODE": token,
+        "OPENCODE_CONFIG_DIR": str(folder),
+        "OPENCODE_DISABLE_PROJECT_CONFIG": "1",
+        "OPENCODE_DISABLE_CLAUDE_CODE": "1",
+    }
+    command = ["opencode", "run", "--standalone", "--archived", "--format", "json"]
+    command += ["--agent", "eval", "--title", "eval", "-m", args.model, "--", prompt]
+    launched = time.time()
+    begin = time.monotonic()
+    process = subprocess.Popen(
+        command,
+        cwd=work,
+        env=env,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        start_new_session=True,
+    )
+    timer = threading.Timer(args.timeout, kill_episode, (token, process))
+    timer.start()
+    stdout, stderr = process.communicate()
+    wall = time.monotonic() - begin
+    timer.cancel()
+    kill_episode(token, process, grace=args.grace)
+    return stdout, stderr, launched, wall
 
 
 class Runner:
-    def __init__(self, args: argparse.Namespace, site: Site, extra: dict[str, Any]) -> None:
+    def __init__(self, args: argparse.Namespace, site: Site | None, extra: dict[str, Any]) -> None:
         self.args = args
         self.site = site
         self.extra = extra
@@ -197,47 +255,16 @@ class Runner:
 
     def attempt(self, task: str, seed: int, arm: str) -> str | None:
         """Run and record one attempt; the infrastructure error that spoiled it, if any."""
+        assert self.site is not None  # nosec B101
         token = uuid.uuid4().hex[:12]
         url = self.site.add(token, task, seed)
         with tempfile.TemporaryDirectory(prefix="bce-", ignore_cleanup_errors=True) as tmp:
-            work = Path(tmp) / "work"
-            config = Path(tmp) / "config"
-            work.mkdir()
-            config.mkdir()
             server = arms.server_config(arm, self.chrome, Path(tmp))
             server["environment"]["BCE_EPISODE"] = token
             body = opencode_config(server, self.args.steps, self.extra)
-            (config / "opencode.json").write_text(json.dumps(body))
-            env = {
-                **os.environ,
-                "BCE_EPISODE": token,
-                "OPENCODE_CONFIG_DIR": str(config),
-                "OPENCODE_DISABLE_PROJECT_CONFIG": "1",
-                "OPENCODE_DISABLE_CLAUDE_CODE": "1",
-            }
-            command = ["opencode", "run", "--standalone", "--archived", "--format", "json"]
-            command += ["--agent", "eval", "--title", "eval", "-m", self.args.model]
-            command += ["--", PROMPT.format(url=url)]
-            launched = time.time()
-            begin = time.monotonic()
-            late = False
-            process = subprocess.Popen(
-                command,
-                cwd=work,
-                env=env,
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-                start_new_session=True,
-            )
-            timer = threading.Timer(self.args.timeout, kill_episode, (token, process))
-            timer.start()
-            stdout, stderr = process.communicate()
-            wall = time.monotonic() - begin
-            late = wall >= self.args.timeout
-            timer.cancel()
-            kill_episode(token, process)
+            prompt = PROMPT.format(url=url)
+            stdout, stderr, launched, wall = run_agent(self.args, token, prompt, body, Path(tmp))
+        late = wall >= self.args.timeout
         parsed = parse_events(stdout.splitlines(), launched)
         episode = self.site.episodes[token]
         status = outcome(parsed, episode.result, episode.loads, late)
@@ -256,15 +283,27 @@ class Runner:
             "wall_s": round(wall, 2),
             **parsed,
         }
+        return self.record(row, stdout)
+
+    def record(self, row: dict[str, Any], stdout: str) -> str | None:
+        """Save one attempt; returns the infrastructure error that spoiled it, if any."""
+        name = f"{row['task']}-{row['seed']}-{row['arm']}"
         with self._lock:
-            (self.args.out / "traces" / f"{task}-{seed}-{arm}.jsonl").write_text(stdout)
+            (self.args.out / "traces" / f"{name}.jsonl").write_text(stdout)
             with (self.args.out / "episodes.jsonl").open("a") as file:
                 file.write(json.dumps(row) + "\n")
-            print(f"{status:9} {arm:20} {task}#{seed}  {wall:5.0f}s  {row['steps']} steps")
-        if status == "infra" and any(word in parsed["error"].lower() for word in FATAL):
+            label = f"{row['task']}#{row['seed']}"
+            print(
+                f"{row['status']:9} {row['arm']:20} {label}  {row['wall_s']:5.0f}s  "
+                f"{row['steps']} steps",
+                flush=True,
+            )
+        if row["status"] != "infra":
+            return None
+        if any(word in row["error"].lower() for word in FATAL):
             self.stop.set()
-            print(f"Stopping: {parsed['error']}\nRun the same command again to resume.")
-        return parsed["error"] if status == "infra" else None
+            print(f"Stopping: {row['error']}\nRun the same command again to resume.")
+        return str(row["error"])
 
 
 def finished(out: Path) -> set[tuple[str, int, str]]:
@@ -297,6 +336,7 @@ def parse_args() -> argparse.Namespace:
         help="drive every server with a scripted model instead of an LLM (free, about 30 s)",
     )
     args = parser.parse_args()
+    args.grace = 0
     known = (*arms.ARMS, *arms.EXTRA_ARMS)
     if bad := [a for a in args.arms.split(",") if a not in known]:
         parser.error(f"unknown arm {bad[0]}; choose from {', '.join(known)}")

@@ -41,8 +41,15 @@ def install() -> None:
     subprocess.run(command, cwd=TOOLS, env=env, check=True)
 
 
-def server_config(arm: str, chrome: str, workdir: Path) -> dict[str, Any]:
-    """The OpenCode `mcp.servers` entry for one arm."""
+def server_config(
+    arm: str, chrome: str, workdir: Path, *, keep_profile: bool = False
+) -> dict[str, Any]:
+    """The OpenCode `mcp.servers` entry for one arm.
+
+    `keep_profile` makes every arm use `workdir/profile` and leave it behind, for benchmarks
+    that read a site's final state from the browser's local storage.
+    """
+    profile = str(workdir / "profile")
     binaries = TOOLS / "node_modules" / ".bin"
     env: dict[str, str] = {}
     if arm.startswith("browsercontrol"):
@@ -51,7 +58,7 @@ def server_config(arm: str, chrome: str, workdir: Path) -> dict[str, Any]:
             "PYTHONPATH": str(SOURCE),
             "BROWSER_EXECUTABLE_PATH": chrome,
             "BROWSER_HEADLESS": "true",
-            "BROWSER_USER_DATA_DIR": str(workdir / "profile"),
+            "BROWSER_USER_DATA_DIR": profile,
             "BROWSER_VIEWPORT_WIDTH": str(WIDTH),
             "BROWSER_VIEWPORT_HEIGHT": str(HEIGHT),
         }
@@ -62,10 +69,12 @@ def server_config(arm: str, chrome: str, workdir: Path) -> dict[str, Any]:
         elif arm.endswith("-on-demand"):
             env["BROWSER_TOOL_LOADING"] = "on-demand"
     elif arm == "playwright":
-        command = [str(binaries / "playwright-mcp"), "--headless", "--isolated"]
+        command = [str(binaries / "playwright-mcp"), "--headless"]
+        command += ["--user-data-dir", profile] if keep_profile else ["--isolated"]
         command += ["--executable-path", chrome, "--viewport-size", f"{WIDTH}x{HEIGHT}"]
     elif arm == "chrome-devtools":
-        command = [str(binaries / "chrome-devtools-mcp"), "--headless", "--isolated"]
+        command = [str(binaries / "chrome-devtools-mcp"), "--headless"]
+        command += ["--userDataDir", profile] if keep_profile else ["--isolated"]
         command += ["--executablePath", chrome, "--viewport", f"{WIDTH}x{HEIGHT}"]
         command += ["--no-usage-statistics", "--no-performance-crux"]
     else:
