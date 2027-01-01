@@ -1,0 +1,72 @@
+{
+  "duration": 23.82,
+  "steps": [
+    {
+      "act": 0.0,
+      "played": 0.0,
+      "speed": 3,
+      "url": "excalidraw.com/"
+    },
+    {
+      "act": 1.96,
+      "played": 2.41,
+      "speed": 1.5,
+      "url": "excalidraw.com/"
+    },
+    {
+      "act": 4.11,
+      "played": 4.63,
+      "speed": 3,
+      "url": "excalidraw.com/"
+    },
+    {
+      "act": 5.97,
+      "played": 6.42,
+      "speed": 1.3,
+      "url": "excalidraw.com/"
+    },
+    {
+      "act": 8.12,
+      "played": 8.57,
+      "speed": 1.7,
+      "url": "excalidraw.com/"
+    },
+    {
+      "act": 10.27,
+      "played": 10.72,
+      "speed": 1.4,
+      "url": "excalidraw.com/"
+    },
+    {
+      "act": 12.42,
+      "played": 12.94,
+      "speed": 3,
+      "url": "excalidraw.com/"
+    },
+    {
+      "act": 14.28,
+      "played": 14.73,
+      "speed": 1.2,
+      "url": "excalidraw.com/"
+    },
+    {
+      "act": 16.43,
+      "played": 16.88,
+      "speed": 1.7,
+      "url": "excalidraw.com/"
+    },
+    {
+      "act": 18.58,
+      "played": 19.03,
+      "speed": 1.3,
+      "url": "excalidraw.com/"
+    },
+    {
+      "act": 20.73,
+      "played": 21.18,
+      "speed": 2.7,
+      "url": "excalidraw.com/"
+    }
+  ],
+  "output": null
+}

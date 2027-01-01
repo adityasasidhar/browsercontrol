@@ -2,6 +2,7 @@
 import { withBase } from 'vitepress'
 import FeatureGrid from './FeatureGrid.vue'
 import AgentSection from './AgentSection.vue'
+import HeroDemos from './HeroDemos.vue'
 import Benchmarks from '../Benchmarks.vue'
 import InstallBox from '../InstallBox.vue'
 import { data } from '../../tools.data'
@@ -45,13 +46,7 @@ const clients = [
         </div>
       </div>
       <div class="hero-demo">
-        <img
-          class="hero-demo-img"
-          :src="withBase('/images/demo.webp')"
-          width="731"
-          height="488"
-          alt="Real recording on nationalrail.co.uk: the agent rejects the cookie banner, opens the journey planner, types Kings Cross and Edinburgh into numbered fields and picks each station from the suggestions, unticks a Booking.com box, and gets times and prices"
-        />
+        <HeroDemos />
       </div>
     </section>
 
@@ -173,11 +168,6 @@ const clients = [
   position: relative;
   top: -20px;
   min-width: 0;
-}
-.hero-demo-img {
-  display: block;
-  width: 100%;
-  height: auto;
 }
 .hero > *,
 .hero-install,

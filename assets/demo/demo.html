@@ -1,8 +1,11 @@
 <!doctype html>
 <!--
-  Compositor for assets/demo.webp. It shows a real recording: the page is the Playwright
-  trace's screencast from recording(action="start"/"stop"), and the numbered boxes are the
-  annotated screenshots the tools returned. render.py builds the plan and calls render(t).
+  Compositor for the demos. It shows a real recording: the page is the browser's own
+  screencast, and the numbered boxes are the annotated screenshots the tools returned.
+  render.py builds the plan and calls render(t).
+
+  Two layouts: the README's (a browser window over a transcript, 860x794), and body.web
+  (only the page, 1280x800), where the docs site draws the window and the calls itself.
 -->
 <html>
 <head>
@@ -51,6 +54,14 @@
   .ln.res .ok { color: #6ee7b7; }
   .ln.meta { color: #5d5880; }
   .tcaret { display: inline-block; width: 7px; height: 14px; background: #ff3b6b; vertical-align: -2px; }
+  /* Docs site: the page alone. A smaller viewport (a phone) sits on a plain backdrop. */
+  html:has(body.web), body.web { width: 1280px; height: 800px; }
+  .web .win { width: 1280px; height: 800px; border-radius: 0; box-shadow: none; }
+  .web .chrome, .web .term, .web .blank, .web .win::after { display: none; }
+  .web .vp { top: 0; width: 1280px; height: 800px; background: #3a3a38; }
+  .web .cursor { width: 32px; height: 32px; }
+  .web .vp img.small { border-radius: 20px; outline: 1px solid rgba(255,255,255,0.3); }
+
   .win::after, .term::after { content: ''; position: absolute; inset: 0; border-radius: 12px; background: repeating-linear-gradient(0deg, rgba(0,0,0,0.06) 0 1px, transparent 1px 3px); pointer-events: none; }
 </style>
 </head>
@@ -76,7 +87,7 @@
 </div>
 
 <script>
-const S = 860 / 1280;  // page pixels -> viewport pixels
+let W = 860, H = 537.5;  // the page's box in the frame
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const ease = x => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
 const $ = id => document.getElementById(id);
@@ -85,6 +96,7 @@ let PLAN = null;
 // Map each group to absolute phase times.
 function setup(plan) {
   PLAN = plan;
+  if (plan.web) return setupWeb(plan);
   let t = 400;
   for (const g of plan.groups) {
     g.t0 = t;
@@ -96,6 +108,26 @@ function setup(plan) {
     t = g.tScan + 320;
   }
   plan.end = t + 3200;
+  return plan.end;
+}
+
+// The docs site shows only the page: no transcript and no scan line, the numbered boxes fade
+// in. The video opens on the first page already numbered: that frame is also the poster.
+function setupWeb(plan) {
+  document.body.classList.add('web');
+  W = 1280; H = 800;
+  let t = 0;
+  for (const [i, g] of plan.groups.entries()) {
+    const aim = i === 0 ? 0 : 1;
+    g.t0 = t;
+    g.tType = t + 220 * aim;
+    g.tMove = g.tType + (g.target ? 480 : 120) * aim;
+    g.tClick = g.tMove + 160 * aim;
+    g.tPlay = g.tClick + (i === 0 ? 0 : g.image ? g.play : 150);
+    g.tScan = g.tPlay + (i > 0 && g.image ? 200 : 0);
+    t = g.tScan + (i === 0 ? 1100 : g.image ? 640 : 2600);
+  }
+  plan.end = t + 1800;
   return plan.end;
 }
 
@@ -119,7 +151,25 @@ function typed(html, n) {
   return out + '</span>'.repeat(Math.max(0, o - c));
 }
 
-const center = b => ({ x: (b.x + b.w / 2) * S, y: (b.y + b.h / 2) * S });
+// Where a page of this size sits in the frame: filling it, or centred if it is a phone.
+function place(w, h) {
+  if (w > h) return { x: 0, y: 0, k: W / w, small: false };
+  const k = (H * 0.93) / h;
+  return { x: (W - w * k) / 2, y: (H - h * k) / 2, k, small: true };
+}
+function toFrame(g, x, y) {
+  const p = place(g.viewport.width, g.viewport.height);
+  return { x: p.x + x * p.k, y: p.y + y * p.k };
+}
+const center = g => toFrame(g, g.target.x + g.target.w / 2, g.target.y + g.target.h / 2);
+
+// The real pointer position during a drag, at a wall-clock time.
+function pointerAt(g, wall) {
+  let at = g.path[0];
+  for (const p of g.path) { if (p[0] > wall) break; at = p; }
+  return toFrame(g, at[1], at[2]);
+}
+const restAt = g => (g.path && g.path.length ? pointerAt(g, Infinity) : center(g));
 
 async function render(t) {
   const G = PLAN.groups;
@@ -130,7 +180,9 @@ async function render(t) {
   // Page: before the action, the agent's view (the previous annotated screenshot);
   // during it, the screencast; after it, the new annotated screenshot revealed by the scan.
   let base = null, som = null, reveal = 0, beamY = null;
-  if (t < g.tClick) {
+  if (k === 0 && PLAN.web) {
+    base = frameAt(g.wallEnd); som = g.image; reveal = 1;
+  } else if (t < g.tClick || !g.image) {
     som = prev ? prev.image : null;
     base = prev ? frameAt(prev.wallEnd) : null;
     reveal = 1;
@@ -143,7 +195,7 @@ async function render(t) {
     base = frameAt(g.wallEnd);
     som = g.image;
     const u = clamp((t - g.tPlay) / (g.tScan - g.tPlay));
-    reveal = u; beamY = u < 1 ? u : null;
+    reveal = u; beamY = u < 1 && !PLAN.web ? u : null;
   }
   $('blank').style.opacity = base ? 0 : 1;
   const loads = [];
@@ -156,11 +208,11 @@ async function render(t) {
   };
   setSrc($('base'), base); $('base').style.opacity = base ? 1 : 0;
   setSrc($('som'), som);
-  $('som').style.opacity = som ? 1 : 0;
-  $('som').style.clipPath = `inset(0 0 ${100 - 100 * reveal}% 0)`;
+  $('som').style.opacity = som ? (PLAN.web ? reveal : 1) : 0;
+  $('som').style.clipPath = PLAN.web ? 'none' : `inset(0 0 ${100 - 100 * reveal}% 0)`;
   const beam = $('beam');
   beam.style.opacity = beamY == null ? 0 : 1;
-  if (beamY != null) beam.style.top = `${beamY * 537.5 - 60}px`;
+  if (beamY != null) beam.style.top = `${beamY * H - 60}px`;
 
   // Address bar and fast-forward badge
   const urlNow = t < g.tClick ? (prev ? prev.url : '') : g.url;
@@ -173,9 +225,12 @@ async function render(t) {
   // Cursor
   const cur = $('cursor');
   let pos = null;
-  const last = (() => { for (let j = k - 1; j >= 0; j--) if (G[j].target) return center(G[j].target); return { x: 700, y: 480 }; })();
-  if (g.target) {
-    const to = center(g.target);
+  const last = (() => { for (let j = k - 1; j >= 0; j--) if (G[j].target) return restAt(G[j]); return { x: 0.8 * W, y: 0.9 * H }; })();
+  if (g.path && t >= g.tClick) {
+    const u = clamp((t - g.tClick) / (g.tPlay - g.tClick));
+    pos = pointerAt(g, g.wallStart + u * (g.wallEnd - g.wallStart));
+  } else if (g.target) {
+    const to = center(g);
     const u = ease(clamp((t - g.tType) / (g.tMove - g.tType)));
     pos = { x: last.x + (to.x - last.x) * u, y: last.y + (to.y - last.y) * u };
   } else pos = last;
@@ -194,7 +249,7 @@ async function render(t) {
 
   // Transcript
   let html = '';
-  for (let j = Math.max(0, k - 2); j <= k; j++) {
+  for (let j = Math.max(0, k - 2); j <= k && !PLAN.web; j++) {
     const x = G[j];
     const n = Math.floor((t - x.t0 - 140) / 16);
     const done = n >= x.callPlain.length;
@@ -204,9 +259,19 @@ async function render(t) {
   if (t >= g.tScan && Math.floor(t / 450) % 2 === 0) html += '<div class="ln call"><span class="tcaret"></span></div>';
   $('lines').innerHTML = html;
 
-  document.body.style.opacity = 1 - Math.max(1 - clamp(t / 400), clamp((t - (PLAN.end - 450)) / 450));
+  if (!PLAN.web) document.body.style.opacity = 1 - Math.max(1 - clamp(t / 400), clamp((t - (PLAN.end - 450)) / 450));
   await Promise.all(loads);
-  return true;
+  for (const img of [$('base'), $('som')]) {
+    if (!img.naturalWidth) continue;
+    const p = place(img.naturalWidth, img.naturalHeight);
+    img.classList.toggle('small', p.small);
+    Object.assign(img.style, {
+      left: `${p.x}px`, top: `${p.y}px`,
+      width: `${img.naturalWidth * p.k}px`, height: `${img.naturalHeight * p.k}px`,
+    });
+  }
+  // Same string, same picture: render.py reuses the last frame.
+  return [base, som, reveal, beamY, pos.x, pos.y, pressed, rp.style.opacity, rp.style.width].join();
 }
 window.setup = setup; window.render = render;
 </script>

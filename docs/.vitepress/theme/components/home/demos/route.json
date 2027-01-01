@@ -1,0 +1,36 @@
+{
+  "duration": 12.01,
+  "steps": [
+    {
+      "act": 0.0,
+      "played": 0.0,
+      "speed": 3,
+      "url": "www.openstreetmap.org/directions"
+    },
+    {
+      "act": 1.96,
+      "played": 2.41,
+      "speed": 2.3,
+      "url": "www.openstreetmap.org/directions"
+    },
+    {
+      "act": 4.11,
+      "played": 4.56,
+      "speed": 1.4,
+      "url": "www.openstreetmap.org/directions"
+    },
+    {
+      "act": 6.26,
+      "played": 6.71,
+      "speed": 1.3,
+      "url": "www.openstreetmap.org/directions"
+    },
+    {
+      "act": 8.05,
+      "played": 9.37,
+      "speed": 3,
+      "url": "www.openstreetmap.org/directions?engine=fossgis_osrm_foot…"
+    }
+  ],
+  "output": null
+}

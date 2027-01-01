@@ -23,6 +23,8 @@ repos:
       - id: check-json
       - id: check-added-large-files
         args: [--maxkb=1000]
+        # The home page's recordings are lossless video on purpose.
+        exclude: '^docs/public/demos/'
       - id: check-merge-conflict
       - id: check-case-conflict
       - id: mixed-line-ending

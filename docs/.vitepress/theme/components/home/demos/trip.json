@@ -1,0 +1,48 @@
+{
+  "duration": 17.35,
+  "steps": [
+    {
+      "act": 0.0,
+      "played": 0.0,
+      "speed": 3,
+      "url": "www.ns.nl/en"
+    },
+    {
+      "act": 1.96,
+      "played": 2.7,
+      "speed": 3,
+      "url": "www.ns.nl/en"
+    },
+    {
+      "act": 4.4,
+      "played": 5.05,
+      "speed": 3,
+      "url": "www.ns.nl/en"
+    },
+    {
+      "act": 6.75,
+      "played": 7.2,
+      "speed": 2.0,
+      "url": "www.ns.nl/en"
+    },
+    {
+      "act": 8.9,
+      "played": 9.36,
+      "speed": 3,
+      "url": "www.ns.nl/en"
+    },
+    {
+      "act": 11.06,
+      "played": 11.51,
+      "speed": 2.0,
+      "url": "www.ns.nl/en"
+    },
+    {
+      "act": 13.21,
+      "played": 14.71,
+      "speed": 3,
+      "url": "www.ns.nl/en/journeyplanner/?vertrek=Amsterdam%20Cent…"
+    }
+  ],
+  "output": null
+}
