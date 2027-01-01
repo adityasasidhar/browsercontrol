@@ -110,7 +110,7 @@ export default defineConfig({
   sitemap: { hostname: `${SITE}${BASE}` },
 
   head: [
-    ['link', { rel: 'icon', type: 'image/svg+xml', href: `${BASE}images/favicon.svg` }],
+    ['link', { rel: 'icon', type: 'image/png', sizes: '96x96', href: `${BASE}images/favicon.png` }],
     ['meta', { name: 'theme-color', content: '#111111' }],
     ['meta', { property: 'og:type', content: 'website' }],
     ['meta', { property: 'og:site_name', content: 'BrowserControl' }],

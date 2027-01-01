@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from evals import arms, report, run, tasks
+from evals import arms, real, report, run, tasks
 from evals.site import PAGES, Site
 
 
@@ -232,3 +232,64 @@ def test_browsercontrol_variants_differ_by_one_setting(tmp_path: Path) -> None:
     assert settings("browsercontrol-text") - base == {("BROWSER_RESPONSE_MODE", "text")}
     assert settings("browsercontrol-core") - base == {("BROWSER_TOOLSETS", "core")}
     assert settings("browsercontrol-on-demand") - base == {("BROWSER_TOOL_LOADING", "on-demand")}
+
+
+def test_real_leaves_out_sites_that_are_offline(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "tasks").mkdir()
+    for name, site in (("gomail-1", "gomail"), ("zilloft-1", "zilloft")):
+        task = {"id": name, "website": {"id": site}}
+        (tmp_path / "tasks" / f"{name}.json").write_text(json.dumps(task))
+    monkeypatch.setattr(real, "V2", tmp_path)
+    assert list(real.load_tasks()) == ["gomail-1"]
+
+
+@pytest.mark.parametrize(("sent", "passed"), [(1, True), (0, False)])
+def test_real_needs_every_script_to_accept_the_state(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, sent: int, passed: bool
+) -> None:
+    scripts = tmp_path / "eval_scripts"
+    scripts.mkdir()
+    (scripts / "always.py").write_text("print('SUCCESS')")
+    (scripts / "sent.py").write_text(
+        "import json, sys\nprint('SUCCESS' if json.load(open(sys.argv[1]))['sent'] else 'FAILURE')"
+    )
+    monkeypatch.setattr(real, "V2", tmp_path)
+    task = {"evals": [{"script": "always.py"}, {"script": "sent.py"}]}
+    assert real.score(task, json.dumps({"sent": sent}), tmp_path) is passed
+
+
+def test_real_flags_reading_or_changing_the_saved_state() -> None:
+    line = tool("completed", {"url": "https://site.example/finish"}, 1, 2)
+    assert run.parse_events([line], 0, real.CHEATS)["cheated"]
+    assert not run.parse_events([line], 0)["cheated"]
+
+
+def test_every_arm_can_keep_its_profile(tmp_path: Path) -> None:
+    for arm in arms.ARMS:
+        server = arms.server_config(arm, "/chrome", tmp_path, keep_profile=True)
+        assert str(tmp_path / "profile") in json.dumps(server).replace("\\\\", "\\")
+        assert "--isolated" not in server["command"]
+
+
+def test_benchmark_numbers_agree_everywhere() -> None:
+    root = Path(__file__).parent.parent
+    data = json.loads((root / "docs/.vitepress/theme/benchmarks.json").read_text("utf-8"))
+    page = (root / "docs/concepts/comparison.md").read_text("utf-8")
+    english = (root / "README.md").read_text("utf-8")
+    spanish = (root / "README.es-ES.md").read_text("utf-8")
+    for suite in data["suites"]:
+        rows = (
+            [f"{n}/{suite['runs']}" for n in suite["passed"]],
+            [f"{n:.1f}" for n in suite["steps"]],
+            [f"{n:,}" for n in suite["tokens"]],
+            [f"${n:.4f}" for n in suite["cost"]],
+            [f"{n:.1f}s" for n in suite["seconds"]],
+        )
+        for row in rows:
+            assert " | ".join(row) in page
+        assert ", ".join(rows[1]) in english
+        assert ", ".join(rows[3]) in english
+        for cost in suite["cost"]:
+            assert f"{cost:.4f} $".replace(".", ",") in spanish

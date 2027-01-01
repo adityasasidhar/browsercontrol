@@ -10,6 +10,7 @@ uv run evals/run.py --selfcheck                                # free: a scripte
 uv run evals/run.py --model minimax-coding-plan/DeepSeek-Flash       # smoke: 3 tasks x 3 servers
 uv run evals/run.py --suite core --seeds 0,1,2                 # 34 tasks x 3 servers x 3 seeds
 uv run evals/run.py --suite tools                              # 5 tasks that need a special tool
+uv run evals/real.py --tasks gomail-4,udriver-3                # two REAL tasks x 3 servers
 python3 evals/report.py evals/results/<run>                    # rebuild the report
 ```
 
@@ -48,13 +49,40 @@ provider credit.
 - MiniWoB++ pages are tiny. They test control and widgets, and they understate the cost of large
   snapshots on real sites, so do not generalise token results to the whole web.
 
+## REAL
+
+[REAL](https://github.com/agi-inc/agisdk) has everyday tasks on copies of popular sites, hosted by
+its authors. `real.py` runs its v2 tasks with the same agent, servers and report as `run.py`. The
+first run downloads REAL's tasks and scoring scripts, at a fixed commit, to `evals/.tools/`.
+
+- Without `--tasks` it runs all 111 tasks whose site is online, on three servers. On DeepSeek V4.1
+  Flash that took about 90 s and 0.5-1.1M input tokens per episode, so start with a few tasks.
+- One of REAL's own scripts per task decides from the site's saved state, with no LLM judge. Nothing
+  is sent to REAL's leaderboard, so these are not official scores.
+- Opening a site's `/config`, `/finish` or `/submit` page, or writing to its local storage, counts
+  as a failure.
+- Browsers run in Los Angeles time. East of Greenwich the scripts read a correct date as the day
+  before.
+
+The published results are one round of 100 tasks, one episode at a time. Know these limits before
+quoting your own:
+
+- The 10 `zilloft` tasks are left out because the site is offline.
+- The published run also leaves out 11 `topwork` tasks: the site often reports no changes after
+  real ones, which their scripts read as a failure. `real.py` does run them.
+- Six tasks cannot be passed here, whatever the agent does: `gocalendar-11` (its script is empty),
+  `networkin-19` (its script reads a key the state does not have), and `staynb-5`, `-9`, `-14` and
+  `-17` (the site never saves the filters they check). They count as failures for every server.
+- Some other scripts reject reasonable answers. `omnizon-29`, for example, accepts only one of the
+  desks sold as 40 inches.
+
 ## Other benchmarks
 
 | Benchmark | Tasks | Scoring | Use it for |
 |---|---|---|---|
 | **MiniWoB++** (built in) | 34 selected | In the page | Cheap, repeatable; widgets and pointer work |
 | [WebArena-Verified](https://github.com/ServiceNow/webarena-verified) | 812, or 258 "hard" | Deterministic, from the answer and network trace | The next one to add: realistic self-hosted sites with large pages |
-| [REAL](https://arxiv.org/abs/2504.11543) | 112 on 11 site replicas | State checks; LLM judge for retrieval tasks | Realistic consumer sites without hosting WebArena |
+| [REAL](https://arxiv.org/abs/2504.11543) v2 (built in) | 121 on 11 site replicas | Scripts that read the site's saved state | Realistic consumer sites without hosting WebArena |
 | [Online-Mind2Web](https://github.com/OSU-NLP-Group/Online-Mind2Web) | 300 on 136 live sites | LLM judge | Outside validity; sites change and block bots |
 
 WebVoyager is not recommended: it covers 15 live sites, and its high scores

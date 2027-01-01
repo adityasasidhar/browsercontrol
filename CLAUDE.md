@@ -44,6 +44,7 @@ browsercontrol                                # Run the installed server (also: 
 browsercontrol --transport http --port 8000   # Streamable HTTP at /mcp (add --isolate-clients)
 
 uv run evals/run.py --selfcheck            # Benchmark harness check with a scripted model (free)
+uv run python assets/benchmark/render.py   # Redraw the README charts from docs/.vitepress/theme/benchmarks.json
 ```
 
 `evals/` compares BrowserControl with Playwright MCP and Chrome DevTools MCP (see `evals/README.md`).

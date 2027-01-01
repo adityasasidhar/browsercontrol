@@ -48,14 +48,14 @@
 
 ## Benchmark
 
-The same agent and model on 34 [MiniWoB++](https://miniwob.farama.org/) web tasks, such as filling in forms, picking dates and dragging items, with only the browser server changed:
+The same agent and model on two public benchmarks, with only the browser server changed. [REAL](https://github.com/agi-inc/agisdk) has everyday tasks on working copies of popular sites, such as booking a table or answering email. [MiniWoB++](https://miniwob.farama.org/) has small tasks, such as filling in forms, picking dates and dragging items.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/adityasasidhar/browsercontrol/main/assets/benchmark-dark.png">
-  <img alt="Benchmark table. Task success: BrowserControl 98.0%, Playwright MCP 95.1%, Chrome DevTools MCP 91.2%. Steps per task: 6.7, 10.5, 11.0. Median task time: 14.4, 21.0, 23.2 seconds. Input tokens per task: 69.1K, 90.6K, 153.1K. Cost per task: $0.0023, $0.0024, $0.0036." src="https://raw.githubusercontent.com/adityasasidhar/browsercontrol/main/assets/benchmark-light.png" width="100%">
+  <img alt="Bar charts comparing BrowserControl, Playwright MCP and Chrome DevTools MCP, in that order. REAL, 100 tasks. Tasks passed: 71%, 64%, 59%. Steps per task: 21.7, 28.2, 29.4. Input tokens per task: 470K, 796K, 1.09M. Cost per task: $0.0073, $0.0101, $0.0127. Median time: 72, 68, 77 seconds. MiniWoB++, 34 tasks, three rounds. Tasks passed: 98%, 95%, 91%. Steps per task: 6.7, 10.5, 11.0. Input tokens per task: 69K, 91K, 153K. Cost per task: $0.0023, $0.0024, $0.0036. Median time: 14.4, 21.0, 23.2 seconds." src="https://raw.githubusercontent.com/adityasasidhar/browsercontrol/main/assets/benchmark-light.png" width="100%">
 </picture>
 
-<sub>Three rounds per server (102 runs each) in December 2026, with means unless noted and cost at list price: OpenCode with DeepSeek V4.1 Flash, `@playwright/mcp` 0.0.88, `chrome-devtools-mcp` 1.17.0, and OpenCode's own on-demand tool loading turned off. BrowserControl was improved using these same tasks, and it ran later than the other two, so times are approximate. The differences in tasks passed are small enough to be chance. MiniWoB++ pages are much smaller than most real sites. To run it yourself, see [`evals/`](https://github.com/adityasasidhar/browsercontrol/tree/main/evals).</sub>
+<sub>Per task, with cost at list price: OpenCode with DeepSeek V4.1 Flash, `@playwright/mcp` 0.0.88, `chrome-devtools-mcp` 1.17.0, and OpenCode's own on-demand tool loading turned off, December 2026 to January 2027. **REAL:** one round on 100 of its 121 tasks (10 were offline, and 11 had scoring we couldn't rely on). BrowserControl's lead over Playwright in tasks passed could be chance, and its mean time was the longest: 85s, against 74s and 73s. Six of the tasks could not be passed by any server. **MiniWoB++:** BrowserControl was improved using these same tasks and ran later than the other two, so times are approximate, and the differences in tasks passed could be chance. To run it yourself, see [`evals/`](https://github.com/adityasasidhar/browsercontrol/tree/main/evals).</sub>
 
 ## Install
 

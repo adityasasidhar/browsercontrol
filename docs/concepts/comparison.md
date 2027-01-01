@@ -53,15 +53,28 @@ The same agent and model on the same web tasks, with only the browser server cha
 
 <llm-only>
 
+REAL, 100 tasks, one round:
+
+| | BrowserControl | Playwright MCP | Chrome DevTools MCP |
+| --- | --- | --- | --- |
+| Tasks passed | 71/100 | 64/100 | 59/100 |
+| Steps per task | 21.7 | 28.2 | 29.4 |
+| Input tokens per task | 469,829 | 796,346 | 1,085,166 |
+| Cost per task at list price | $0.0073 | $0.0101 | $0.0127 |
+| Median time per task | 71.6s | 68.0s | 77.3s |
+| Mean time per task | 85s | 74s | 73s |
+
+MiniWoB++, 34 tasks, three rounds:
+
 | | BrowserControl | Playwright MCP | Chrome DevTools MCP |
 | --- | --- | --- | --- |
 | Tasks passed | 100/102 | 97/102 | 93/102 |
 | Steps per task | 6.7 | 10.5 | 11.0 |
-| Median time per task | 14.4s | 21.0s | 23.2s |
 | Input tokens per task | 69,103 | 90,623 | 153,107 |
 | Cost per task at list price | $0.0023 | $0.0024 | $0.0036 |
+| Median time per task | 14.4s | 21.0s | 23.2s |
 
-34 MiniWoB++ tasks, three rounds per server, December 2026, OpenCode with DeepSeek V4.1 Flash. BrowserControl was improved using these same tasks and ran later than the other two. The differences in tasks passed are small enough to be chance, and MiniWoB++ pages are much smaller than most real sites.
+OpenCode with DeepSeek V4.1 Flash, December 2026 to January 2027. REAL covers 100 of its 121 tasks: 10 were offline, and 11 had scoring we couldn't rely on. BrowserControl's lead over Playwright in tasks passed could be chance, and six of the tasks could not be passed by any server. BrowserControl was improved using the MiniWoB++ tasks and ran later than the other two there, and the differences in tasks passed could be chance.
 
 </llm-only>
 

@@ -1,0 +1,23 @@
+{
+  "servers": ["BrowserControl", "Playwright MCP", "Chrome DevTools MCP"],
+  "suites": [
+    {
+      "id": "real",
+      "passed": [71, 64, 59],
+      "runs": 100,
+      "steps": [21.7, 28.2, 29.4],
+      "seconds": [71.6, 68.0, 77.3],
+      "tokens": [469829, 796346, 1085166],
+      "cost": [0.0073, 0.0101, 0.0127]
+    },
+    {
+      "id": "miniwob",
+      "passed": [100, 97, 93],
+      "runs": 102,
+      "steps": [6.7, 10.5, 11.0],
+      "seconds": [14.4, 21.0, 23.2],
+      "tokens": [69103, 90623, 153107],
+      "cost": [0.0023, 0.0024, 0.0036]
+    }
+  ]
+}
